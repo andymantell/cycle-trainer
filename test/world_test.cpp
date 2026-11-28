@@ -218,8 +218,8 @@ int main() {
           std::set<std::pair<long, long>> onEdge;
           std::vector<float> outer(36, 0);
           int inside = 0, farLake = 0, far = 0, farSea = 0;
-          for (auto& kv : t.skirtSoup().soups())
-            for (Vector3 p : kv.second.pos) {
+          for (const Soup* s : t.skirtSoup().soups())
+            for (Vector3 p : s->pos) {
               CHECK(std::isfinite(p.y));
               if (t.inside(p.x, p.z, 0.05f)) inside++;
               if (p.x <= t.minX + 0.01f || p.x >= t.maxX - 0.01f || p.z <= t.minZ + 0.01f || p.z >= t.maxZ - 0.01f)

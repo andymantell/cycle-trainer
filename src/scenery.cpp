@@ -22,6 +22,23 @@ Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8
 Matrix place(Vector3 p, float yaw, float scale = 1) {
   return MatrixMultiply(MatrixMultiply(MatrixScale(scale, scale, scale), MatrixRotateY(yaw)), MatrixTranslate(p.x, p.y, p.z));
 }
+// Put a model in its tile: in full, and as its far stand-in unless it's
+// too small to see from where the far layer is drawn. Swaying models are
+// the trees and bushes, which get the cheaper foliage stand-in (see
+// foliageStandIn in meshes.h).
+void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  soup.at(p).append(part(name), m, tint, sway);
+  float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  // Vines don't sway, but they're plants too: rows of green from far off.
+  bool plant = sway || name == "vines";
+  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name, plant), m, tint, false);
+}
+// A piece of road or trail surface: the same in both layers.
+void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {
+  soup.at(p).append(piece, MatrixIdentity());
+  soup.farAt(p).append(piece, MatrixIdentity());
+}
+
 // The yaw that turns a model's +Z towards dir.
 float faceYaw(Vector3 dir) { return std::atan2(dir.x, dir.z); }
 // The yaw that turns a model's +X along dir.
@@ -43,7 +60,7 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       return lift(Vector3Add(p.pos, Vector3Scale(p.right, off)), 0.04f + bank);
     };
     float var = 0.9f + 0.18f * hash01(int(i), 9, 5);
-    Soup& s = out.at(a.pos);
+    Soup s;
     // The worn line wanders across the trail and narrows and widens.
     auto line = [&](size_t k, float side) {
       float m = 0.45f * noise2(float(k) / 30.0f, 0.5f, 77), w = 0.22f + 0.12f * noise2(float(k) / 11.0f, 2.5f, 78);
@@ -53,6 +70,7 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     s.quad(edge(a, -hw), edge(c, -hw), edge(c, cl), edge(a, al), shade(dirt, var));
     s.quad(edge(a, ar), edge(c, cr), edge(c, hw), edge(a, hw), shade(dirt, var * 0.97f));
     s.quad(edge(a, al), edge(c, cl), edge(c, cr), edge(a, ar), shade(worn, var));
+    putBoth(out, a.pos, s);
   }
 }
 
@@ -65,7 +83,7 @@ void roadSurface(const Road& road, const Terrain& t, TiledSoup& out) {
     if (!t.inside(a.pos.x, a.pos.z, hw + 0.5f) || !t.inside(b.pos.x, b.pos.z, hw + 0.5f)) continue;
     auto edge = [&](const RoadPoint& p, float off, float y) { return lift(Vector3Add(p.pos, Vector3Scale(p.right, off)), y); };
     float var = 0.96f + 0.08f * hash01(int(i), 7, 3);
-    Soup& s = out.at(a.pos);
+    Soup s;
     s.quad(edge(a, -hw, 0.03f), edge(b, -hw, 0.03f), edge(b, hw, 0.03f), edge(a, hw, 0.03f), shade(asphalt, var));
     for (float side : {-1.0f, 1.0f}) {
       float o0 = side * (hw - 0.25f), o1 = side * (hw - 0.4f);
@@ -73,6 +91,7 @@ void roadSurface(const Road& road, const Terrain& t, TiledSoup& out) {
     }
     if ((i / 2) % 4 == 0)  // dashed centre line: 2 m on, 6 m off
       s.quad(edge(a, -0.08f, 0.05f), edge(b, -0.08f, 0.05f), edge(b, 0.08f, 0.05f), edge(a, 0.08f, 0.05f), paint);
+    putBoth(out, a.pos, s);
   }
 }
 
@@ -82,7 +101,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  auto put = [&](const std::string& name, Matrix m, Vector3 p, bool sway = false) { soup.at(p).append(part(name), m, 1, sway); };
+  auto put = [&](const std::string& name, Matrix m, Vector3 p, bool sway = false) { putModel(soup, name, m, p, 1, sway); };
   auto ground = [&](float x, float z) { return Vector3{x, t.heightAt(x, z), z}; };
   auto clear = [&](float x, float z, float m) { return t.roadDistAt(x, z) > hw + m; };
   auto flat = [&](float x, float z, float ny) { return t.normalAt(x, z).y > ny; };
@@ -242,7 +261,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
   std::mt19937 rng(seed + 313);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  auto put = [&](const std::string& name, Matrix m, Vector3 p) { soup.at(p).append(part(name), m, 1, false); };
+  auto put = [&](const std::string& name, Matrix m, Vector3 p) { putModel(soup, name, m, p); };
   auto beside = [&](float s, float side, float off) {
     RoadPoint rp = road.at(s);
     return Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
@@ -296,17 +315,16 @@ void Scenery::upload() {
 }
 
 void Scenery::queueUpload(UploadQueue& q) {
-  soup.queueUpload(tiles, q);
+  soup.queueUpload(tiles, q, false);  // full detail is streamed in round the rider
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
 }
 
 void Scenery::unload() {
-  for (auto& t : tiles) UnloadMesh(t.mesh);
-  tiles.clear();
+  unloadTiles(tiles);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
 }
 
-Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
+Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim) {
   Scenery out;
   TiledSoup& soup = out.soup;
   const uint32_t seed = c.seed + 101;
@@ -323,7 +341,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
   auto clear = [&](float x, float z, float m) { return t.roadDistAt(x, z) > hw + m; };
   auto dry = [&](Vector3 p) { return p.y > t.waterY + 0.6f; };
   auto put = [&](const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
-    soup.at(p).append(part(name), m, tint, sway);
+    putModel(soup, name, m, p, tint, sway);
   };
 
   // Plants and rocks near the road, where the camera rides, are the full
@@ -523,6 +541,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
     cl.speed = 0.6f + 0.8f * u(rng);
     out.cloudList.push_back(cl);
   }
+  // The budget: full detail out from the road as far as it fits.
+  if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
   (void)hex;
   return out;
 }

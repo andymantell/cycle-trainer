@@ -9,6 +9,7 @@
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer ... --trainer-mode M    hills (default), erg or resistance
+//   trainer ... --lod auto|near|far  level of detail: as normal, or all full / all far stand-ins
 //   trainer --no-update             don't look for a newer release
 //   trainer --no-sound              don't open the sound card
 //   trainer --version               print the version
@@ -56,6 +57,7 @@
 #include "sound_settings.h"
 #include "stage.h"
 #include "updater.h"
+#include "view.h"
 #include "workout.h"
 
 namespace {
@@ -69,7 +71,7 @@ bool pressedAny(std::initializer_list<int> keys) {
 float msSince(Clock::time_point t) { return std::chrono::duration<float, std::milli>(Clock::now() - t).count(); }
 
 struct Args {
-  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed";
+  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed", lod = "auto";
   float secs = 0, zoom = 1, bench = 0;
   int difficulty = 100;
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
@@ -104,42 +106,13 @@ Args parse(int argc, char** argv) {
     else if (s == "--model") a.model = next();
     else if (s == "--yaw") a.yaw = std::stof(next());
     else if (s == "--pitch") a.pitch = std::stof(next());
+    else if (s == "--lod") a.lod = next();
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--trainer-mode") a.trainerMode = next();
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
   return a;
 }
-
-// The ride's road, stage after stage.
-struct Journey {
-  WorkoutStream stream;
-  bool classic = false;
-  int built = 0;           // stages handed out so far
-  float elevation = 1450;  // where the next stage starts
-  Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {}
-
-  Course nextCourse() {
-    Course c;
-    if (classic && built == 0) {
-      c = loadCourse(dataRoot() + "/courses/col_des_marmottes.json");
-    } else {
-      unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
-      Bike bike = Bike(stream.spec().bike);
-      std::vector<Segment> segs = stream.nextStage(3000);
-      if (bike == Bike::Mtb) segs = trailify(segs, seed);
-      c = makeCourse("", segs, elevation, seed);
-      c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
-      c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
-                           : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
-    }
-    c.bike = Bike(stream.spec().bike);
-    c.roadWidth = bikeWidth(c.bike);
-    elevation = c.startElevation + c.heightAt(c.length);
-    built++;
-    return c;
-  }
-};
 
 // Where the camera sits relative to what it looks at.
 Vector3 cameraOffset(float dist, float yawDeg, float pitchDeg) {
@@ -197,37 +170,33 @@ BlockView blockOf(const Stage& st) {
 long gDrawn[2] = {0, 0};
 
 void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D& cam, float viewRadius, float clock,
-               const Rider* rider, const Ride* ride, Matrix bike) {
-  Vector3 target = cam.target;
+               const Rider* rider, const Ride* ride, Matrix bike, const std::string& lod) {
   // A tile is drawn if it is near enough and some of it is inside this
-  // pass's view: the camera's, or the box the sun's shadow map covers.
-  // The pad is for what the wind sways and for the edge of the shadow blur.
-  Matrix viewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-  auto near = [&](const Tile& tile) {
-    Vector3 c = Vector3Scale(Vector3Add(tile.box.min, tile.box.max), 0.5f);
-    float half = std::max(tile.box.max.x - tile.box.min.x, tile.box.max.z - tile.box.min.z) / 2;
-    if (Vector2Distance({c.x, c.z}, {target.x, target.z}) >= viewRadius + half) return false;
-    if (!boxInView(tile.box, viewProj, 2.0f)) return false;
-    gDrawn[pass == Pass::Scene] += tile.mesh.triangleCount;
-    return true;
+  // pass's view (the camera's, or the box the sun's shadow map covers);
+  // close to the camera in full, further off as its far stand-ins.
+  TileView v;
+  v.viewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+  v.camViewProj = viewProjOf(cam, float(GetScreenWidth()) / float(GetScreenHeight()));
+  v.shadow = pass == Pass::Shadow;
+  v.target = cam.target;
+  v.viewRadius = viewRadius;
+  v.eye = cam.position;
+  v.forceFar = lod == "far";
+  v.forceNear = lod == "near";
+  auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
+    for (auto& tile : tiles)
+      if (const Mesh* m = tileMesh(tile, v, scenery)) {
+        gDrawn[pass == Pass::Scene] += m->triangleCount;
+        DrawMesh(*m, mat, MatrixIdentity());
+      }
   };
-  // What stands on the land throws short shadows (the land itself can
-  // throw long ones), so in the shadow pass a scenery tile is only worth
-  // drawing if it is within a shadow's length of what the camera sees.
-  const float kShadowReach = 20;
-  Matrix camViewProj = MatrixMultiply(
-      GetCameraMatrix(cam), MatrixPerspective(cam.fovy * DEG2RAD, double(GetScreenWidth()) / GetScreenHeight(), 1.0, 20000.0));
-  for (auto& tile : st.terrain->tiles)
-    if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
-  for (auto& tile : st.scenery.tiles) {
-    if (pass == Pass::Shadow && !boxInView(tile.box, camViewProj, kShadowReach)) continue;
-    if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
-  }
+  draw(st.terrain->tiles, false);
+  draw(st.scenery.tiles, true);
   if (pass == Pass::Scene) {
     // The land out to the horizon: only in view of the camera (no shadows
     // out there), however far away.
     for (auto& tile : st.terrain->skirt)
-      if (boxInView(tile.box, viewProj, 2.0f)) {
+      if (boxInView(tile.box, v.viewProj, 2.0f)) {
         gDrawn[1] += tile.mesh.triangleCount;
         DrawMesh(tile.mesh, mat, MatrixIdentity());
       }
@@ -491,6 +460,7 @@ int main(int argc, char** argv) {
                 stage->index + 1, stage->course.name.c_str(), stage->course.length / 1000, stage->buildMs,
                 stage->uploadVerts, stage->uploadFrames, stage->uploadWorstMs, unloadMs);
     ride.s = std::max(0.0f, over);
+    stage->streamNear(stage->road.at(ride.s).pos, 0);  // normally already done too
     lastSeg = -1;
     summitShown = false;
     if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
@@ -615,12 +585,17 @@ int main(int argc, char** argv) {
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
       if (!paused && !confirmEnd && trans < 0) cues.update(ride.s, ride.v);
-      // The next stage, once built, goes up to the GPU a slice a frame.
+      // Full detail round the rider, sent a few tiles a frame as they come
+      // into range; then, with what's left of the frame's budget, the next
+      // stage once it's built: all of it but full detail, then full detail
+      // round its start.
+      long left = kUploadBudget - stage->streamNear(stage->road.at(ride.s).pos, shotMode ? 0 : kUploadBudget);
       if (!next && nextF.valid() && nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         next = nextF.get();
-      if (next) next->uploadSome(kUploadBudget);
+      if (next && left > 0 && !next->uploadSome(left)) left = 0;
+      if (next && left > 0) next->streamNear(next->road.at(0).pos, left);
       // Off the end of the stage: fly out, swap, fly in.
-      if (ride.s > stage->course.length && trans < 0 && next && next->uploaded) trans = 0;
+      if (ride.s > stage->course.length && trans < 0 && next && next->uploaded && next->nearPending == 0) trans = 0;
       ride.s = std::min(ride.s, stage->road.last() - 20);
       if (trans >= 0) {
         float before = trans;
@@ -718,7 +693,7 @@ int main(int argc, char** argv) {
       bool withRider = state == State::Riding;
       renderer.frame(cam, cam.target, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
         drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock,
-                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike);
+                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike, args.lod);
       });
     } else {
       DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), light.skyTop, light.skyHorizon);

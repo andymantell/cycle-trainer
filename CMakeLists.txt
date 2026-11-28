@@ -47,6 +47,7 @@ add_executable(trainer
   src/workout.cpp
   src/stage.cpp
   src/sheet.cpp
+  src/view.cpp
   src/biome.cpp
   src/profile.cpp
   src/strava.cpp
@@ -72,6 +73,9 @@ pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 target_include_directories(trainer PRIVATE src third_party/qrcodegen)
 target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads PkgConfig::GIO)
 target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+# meshes.cpp reads the models with raylib's copy of cgltf. Only that file
+# gets raylib's external headers: they include a Windows-only dirent.h.
+set_source_files_properties(src/meshes.cpp PROPERTIES INCLUDE_DIRECTORIES ${raylib_SOURCE_DIR}/src/external)
 set_source_files_properties(src/paths.cpp PROPERTIES COMPILE_DEFINITIONS TRAINER_VERSION="${TRAINER_VERSION}")
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(trainer PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -154,3 +158,18 @@ target_include_directories(sound_test PRIVATE src)
 target_link_libraries(sound_test PRIVATE nlohmann_json::nlohmann_json)
 target_compile_definitions(sound_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME sound COMMAND sound_test)
+
+# How many vertices each kind of stage makes (no window needed).
+add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp
+               src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(stage_stats PRIVATE src)
+target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Level of detail and the per-stage GPU budget, on real stages (no window).
+add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp
+               src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(lod_test PRIVATE src)
+target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(lod_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME lod COMMAND lod_test)
