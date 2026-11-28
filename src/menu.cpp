@@ -8,6 +8,7 @@
 
 #include "qrcodegen.hpp"
 #include "results.h"
+#include "sound_settings.h"
 #include "strava.h"
 #include "strava_login.h"
 
@@ -48,6 +49,7 @@ MenuResult Menu::frame() {
     case Screen::Strava: stravaScreen(); break;
     case Screen::Workout: return workoutScreen();
     case Screen::History: historyScreen(); break;
+    case Screen::Sound: soundScreen(); break;
   }
   return {};
 }
@@ -104,6 +106,57 @@ void Menu::historyScreen() {
   }
 }
 
+void Menu::soundScreen() {
+  if (!mix_) {
+    screen_ = Screen::Profiles;
+    return;
+  }
+  float k = K(), W = float(GetScreenWidth());
+  title("Sound", "Every sound is made by the game itself as you ride");
+  sfx::Mix& m = *mix_;
+  enum { On, Master, Ambient, Bike, Game, Done, Count };
+  if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  float* levels[] = {nullptr, &m.master, &m.ambient, &m.bike, &m.game};
+  int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
+  if (cursor_ == On && (dir != 0 || IsKeyPressed(KEY_SPACE))) m.muted = !m.muted;
+  if (cursor_ >= Master && cursor_ <= Game && dir != 0) {
+    float& v = *levels[cursor_];
+    v = std::clamp(std::round(v * 10 + float(dir)) / 10, 0.0f, 1.0f);
+  }
+  const char* labels[] = {"Sound", "Volume", "Ambient", "Bike", "Game", ""};
+  const char* about[] = {"", "", "wind, water, birds, animals", "tyres, chain, freewheel, gears",
+                         "menus, interval beeps, summit, crowds", ""};
+  float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i < Count; i++) {
+    float y = y0 + float(i) * rh;
+    Rectangle row{x, y, cw, rh - 10 * k};
+    if (CheckCollisionPointRec(mouse, row) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i;
+    if (i == cursor_) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
+    hud_.text(labels[i], x + 24 * k, y + 12 * k, 34 * k, kInk);
+    hud_.text(about[i], x + 24 * k, y + 52 * k, 22 * k, kSoft);
+    if (i == On) {
+      hud_.text(m.muted ? "<  Off  >" : "<  On  >", x + 420 * k, y + 18 * k, 36 * k, m.muted ? kSoft : kInk);
+    } else if (i == Done) {
+      hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
+    } else {
+      float v = *levels[i];
+      Rectangle bar{x + 420 * k, y + 28 * k, 420 * k, 26 * k};
+      DrawRectangleRounded(bar, 0.5f, 8, {0, 0, 0, 30});
+      if (v > 0) DrawRectangleRounded({bar.x, bar.y, bar.width * v, bar.height}, 0.5f, 8, m.muted ? Color{150, 150, 150, 255} : kAccent);
+      hud_.text(std::to_string(int(std::lround(v * 100))) + "%", bar.x + bar.width + 30 * k, y + 16 * k, 34 * k, kInk);
+    }
+  }
+  hint("Up/Down: choose   Left/Right: change   M: mute while riding   Esc: done");
+  if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
+    saveSoundSettings(soundDir_, m);
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+  }
+}
+
 void Menu::profilesScreen() {
   auto& list = profiles_.list;
   float k = K(), W = float(GetScreenWidth());
@@ -137,7 +190,7 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   R: rides   E: edit   N: new   Delete: remove   Esc: quit");
+  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   Delete: remove   Esc: quit");
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
@@ -164,6 +217,10 @@ void Menu::profilesScreen() {
   if (IsKeyPressed(KEY_R) && cursor_ < n) {
     profiles_.last = cursor_;
     show(4);
+    return;
+  }
+  if (IsKeyPressed(KEY_S) && mix_) {
+    show(5);
     return;
   }
   if (IsKeyPressed(KEY_E) && cursor_ < n) {

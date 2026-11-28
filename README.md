@@ -26,10 +26,11 @@ cmake --build build
 ./build/trainer --windowed      # in a window
 ./build/trainer --low           # smaller shadow map, for a struggling GPU
 ./build/trainer --bench 60      # ride a climb unattended, print frame times and triangles drawn
+./build/trainer --no-sound      # leave the sound card alone
 ```
 
 **Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
-the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
+the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
 asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 50 m just goes back to the menus).
 
@@ -57,7 +58,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu|results   --screen 0-4 (which menu; 4 the ride history)   --zoom Z   --size WxH
+#   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)
 ```
 
@@ -292,6 +293,42 @@ against 254k on the coast, shadow and scene passes together), but none of
 this has been tried on the HD 4000 yet: `--bench` with `--biome` on the
 laptop will say.
 
+## Sound
+
+Every sound is made by the game as it plays (`src/synth.*`): filtered
+noise, oscillators and envelopes, no recordings. So there is nothing to
+license or download, and it all falls under this repository's MIT licence.
+It runs on raylib's audio device at 22 050 Hz in 32-frame blocks and
+costs about 0.2% of one core here (the `sound` test measures it). Without
+a sound card, or with `--no-sound`, the game is simply silent;
+screenshots never open it.
+
+- **Ambient**, each biome its own: a wind bed with gusts everywhere (a
+  howl in the snow and on the moor, whistling rock in the canyon), plus
+  an alpine stream and cowbells, rustling leaves with a robin, crows and
+  a woodpecker in the autumn woods, crickets, a hawk and echoes in the
+  canyon, ravens in the snow, waves, gulls and a distant boat horn on the
+  coast, cicadas, swallows and a village church bell in Tuscany, and a
+  skylark, curlews, red grouse and sheep on the moor. A new stage's
+  biome crossfades in over a few seconds.
+- **Bike**: air rush that builds with speed, tarmac hiss or (mountain
+  bike) dirt crunch and knobbly tyres, a chain whirr with the cadence,
+  the freewheel ticking when you stop pedalling (a louder, faster hub on
+  the mountain bike), and gear shifts from a virtual drivetrain (50/34
+  and 11-28 on the road bike, 32 and 10-51 on the mountain bike) that
+  picks the gear for your speed and cadence.
+- **Game**: menu blips, race-timer beeps (3, 2, 1, go) into each effort
+  and out of it, a double ping when an over-under's target changes, a
+  fanfare at a summit, a chime as one diorama gives way to the next, the
+  roadside crowd over a climb's last 450 m (chatter, whistles, shouts,
+  clapping and, in the Alps, cowbells) that roars at the top.
+
+**S** on the profile screen sets the volume and the ambient, bike and
+game levels, or turns sound off; **M** mutes it mid-ride. They're kept in
+`~/.config/cycle-trainer/sound.json`. To hear it all without the game,
+`build/sound_test --wav DIR` writes a WAV of each biome, the bike, the
+crowd and every cue.
+
 ## How it is put together
 
 | File | What it does |
@@ -309,6 +346,7 @@ laptop will say.
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
+| `src/synth.*`, `src/sound.*` | The sound, made in code; played through raylib's audio device |
 | `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
 | `src/sheet.*` | `--view models`: a sheet of any models, lit as in the game, for checking them |

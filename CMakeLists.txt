@@ -60,6 +60,9 @@ add_executable(trainer
   src/ftms.cpp
   src/ble_bluez.cpp
   src/ble_tool.cpp
+  src/synth.cpp
+  src/sound.cpp
+  src/sound_settings.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
@@ -136,3 +139,9 @@ add_executable(bluez_test test/bluez_test.cpp test/fake_bluez.cpp src/ble_bluez.
 target_include_directories(bluez_test PRIVATE src test)
 target_link_libraries(bluez_test PRIVATE Threads::Threads PkgConfig::GIO)
 add_test(NAME bluez COMMAND bluez_test)
+
+add_executable(sound_test test/sound_test.cpp src/synth.cpp src/sound_settings.cpp)
+target_include_directories(sound_test PRIVATE src)
+target_link_libraries(sound_test PRIVATE nlohmann_json::nlohmann_json)
+target_compile_definitions(sound_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME sound COMMAND sound_test)
