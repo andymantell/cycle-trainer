@@ -98,23 +98,14 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
       break;
     }
     case Mode::Intervals: {
-      if (spec.warmMin > 0) {
-        add(lengthFor(spec.warmMin * 0.5f, ftp * 0.6f, 1), 1.0f, "Warm-up", false, ftp * 0.6f);
-        add(lengthFor(spec.warmMin * 0.5f, ftp * 0.7f, 3), 3.0f, "Warm-up", false, ftp * 0.7f);
-      }
+      // Every part has a target power, so ERG can hold the whole session.
+      if (spec.warmMin > 0) warmUp();
       for (int r = 1; r <= spec.reps; r++) {
         float g = std::max(0.5f, pick(spec.effortGrade - 1.0f, spec.effortGrade + 1.5f));
-        float effortW = ftp * spec.effortPct / 100.0f;
-        add(lengthFor(float(spec.workMin), effortW, g), g,
-            "Effort " + std::to_string(r) + " of " + std::to_string(spec.reps), true, effortW);
-        plan_.back().target = spec.effortPct;
-        if (r < spec.reps) {
-          // Over the top, down the far side, then flat to the next one.
-          add(lengthFor(spec.restMin * 0.5f, ftp * 0.4f, -3), -3.0f, "Recover", false, ftp * 0.4f);
-          add(lengthFor(spec.restMin * 0.5f, ftp * 0.55f, 0.5f), 0.5f, "Recover", false, ftp * 0.55f);
-        }
+        block(float(spec.workMin), spec.effortPct, g, of("Effort", r, spec.reps), true);
+        if (r < spec.reps) recover(float(spec.restMin));
       }
-      if (spec.coolMin > 0) add(lengthFor(float(spec.coolMin), ftp * 0.5f, -1), -1.0f, "Cool-down", false, ftp * 0.5f);
+      if (spec.coolMin > 0) coolDown();
       break;
     }
     case Mode::SweetSpot:
