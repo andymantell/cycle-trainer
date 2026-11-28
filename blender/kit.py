@@ -413,7 +413,8 @@ def conifer(colour, height, radius, tiers, trunk, seed=0, snow=None):
         leaves = dappled(tones, 20 * seed + k, top=1.14 if not snow else 1.0, under=0.72 if not snow else 0.85)
         loft(leaves, [rim, waist], caps=(False, False))
         if k == tiers - 1:  # the top bough runs straight up to the tip, in the light
-            loft(leaves, [waist, [Vector((0, 0, z0 + step * 1.55))]], caps=(False, False))
+            tip = dappled([tone(colour, shade * 1.1), tone(colour, shade)], 20 * seed + 99) if snow else leaves
+            loft(tip, [waist, [Vector((0, 0, z0 + step * 1.55))]], caps=(False, False))
         else:
             loft(tone(colour, shade * 0.7), [waist, collar], caps=(False, False))
 
@@ -421,14 +422,20 @@ def conifer(colour, height, radius, tiers, trunk, seed=0, snow=None):
 def conifer_far(colour, height, radius, trunk, snow=None):
     """The same tree in two dozen triangles, for far from the road."""
     tube(tone(trunk, 0.9), [(0, 0, 0), (0, 0, height * 0.3)], [0.17, 0.12], n=3, caps=(False, False))
+    if snow:  # two tiers, each white round its skirt and green above
+        for k in range(2):
+            z0 = height * (0.16 + 0.36 * k)
+            r = radius * (1 - 0.4 * k)
+            top = z0 + height * (0.6 - 0.12 * k)
+            lathe([snow, tone(colour, 0.95 + 0.1 * k)], [(r, z0), (r * 0.5, z0 + (top - z0) * 0.4), (0, top)], n=4,
+                  caps=(False, False), phase=k * 0.8)
+        return
     for k in range(3):
         t = k / 3
         z0 = height * (0.14 + 0.27 * k)
         r = radius * (1 - 0.72 * t)
-        c = tone(colour, 0.92 + 0.14 * t)
-        if snow:
-            c = (lambda g: lambda centre, normal: snow if (int(math.atan2(centre.y, centre.x) * 3 / math.pi + 6) % 2) else g)(c)
-        lathe(c, [(r, z0), (0, z0 + height * (0.44 - 0.07 * k))], n=6, caps=(False, False), phase=k * 0.5)
+        lathe(tone(colour, 0.92 + 0.14 * t), [(r, z0), (0, z0 + height * (0.44 - 0.07 * k))], n=6, caps=(False, False),
+              phase=k * 0.5)
 
 
 def broadleaf(leaves, bark, crowns, trunk_top, seed=0, lean=0.0, lumps=0.13):

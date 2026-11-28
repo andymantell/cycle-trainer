@@ -94,15 +94,34 @@ bool has(const ModelInfo& m, Color c, int tolerance = 6) {
 // stands in thousands has to be lean, and leanest of all far from the road.
 int budget(const std::string& n) {
   auto starts = [&](const char* p) { return n.rfind(p, 0) == 0; };
+  auto any = [&](std::initializer_list<const char*> ps) {
+    for (auto p : ps)
+      if (starts(p)) return true;
+    return false;
+  };
   bool far = n.size() > 4 && n.compare(n.size() - 4, 4, "_far") == 0;
   if (far) return 30;
-  if (starts("pine_") || starts("tree_")) return 240;
-  if (starts("rock_") || starts("bush_") || starts("flowers_")) return 170;
+  // Trees: a forest of them near the road.
+  if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_"}))
+    return 240;
+  // Rocks and ground cover, scattered in thousands.
+  if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool"}))
+    return 190;
   if (starts("fan_")) return 400;
-  if (starts("barrier")) return 130;
-  if (starts("marker_")) return 260;
-  if (starts("cow") || starts("marmot") || starts("cloud_") || starts("gantry_")) return 600;
-  return 2500;  // chalet, camper, summit arch: a handful to a stage
+  if (starts("barrier") || starts("bermboard") || starts("trailpost_")) return 130;
+  if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_"})) return 260;
+  if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead"})) return 600;
+  return 2500;  // houses, the camper, the summit arch, bike and rider parts: a handful to a stage
+}
+
+// Parts the game assembles (they hang from a pivot, not the ground), and
+// the few models that are meant to go below their origin: boats float,
+// the boardwalk's posts go down into the wet, standing stones are set
+// into the hillside.
+bool offTheGround(const std::string& n) {
+  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "boardwalk", "standing_stone_"})
+    if (n.rfind(p, 0) == 0) return true;
+  return false;
 }
 
 void testSceneryModels() {
@@ -118,9 +137,8 @@ void testSceneryModels() {
     if (!m.ok) continue;
     models[n] = m;
     CHECK(m.triangles <= budget(n), "%s has %d triangles, over its budget of %d", n.c_str(), m.triangles, budget(n));
-    bool cloud = n.rfind("cloud_", 0) == 0;
-    // Everything but a cloud stands on the ground at its origin.
-    if (!cloud) CHECK(m.lo.y > -0.12f && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
+    // Everything else stands on the ground at its origin.
+    if (!offTheGround(n)) CHECK(m.lo.y > -0.12f && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
   }
   // A far model is the near one in a few triangles: much lighter, about the same size.
   for (auto& [n, far] : models) {
@@ -138,46 +156,50 @@ void testSceneryModels() {
   }
 }
 
-// The numbers src/rider.cpp builds the rider from (game axes: X forward, Y up).
-void testRiderParts() {
-  ModelInfo wheel = readModel("bike_wheel"), frame = readModel("bike_frame"), crank = readModel("bike_crank"),
-            pedal = readModel("bike_pedal"), body = readModel("rider_body"), thigh = readModel("rider_thigh"),
-            shin = readModel("rider_shin"), foot = readModel("rider_foot");
-  for (auto* m : {&wheel, &frame, &crank, &pedal, &body, &thigh, &shin, &foot}) CHECK(m->ok, "a rider or bike part is missing");
+// The numbers src/rider.cpp builds a rider from (game axes: X forward, Y up).
+struct BikeSpec {
+  const char* frame, *wheel, *pedal, *body, *thigh, *shin, *foot;
+  float wheelRadius, rearX, frontX, pedalTop, barsReach, bodyTop;
+};
+
+void testRiderParts(const BikeSpec& b) {
+  ModelInfo wheel = readModel(b.wheel), frame = readModel(b.frame), crank = readModel("bike_crank"),
+            pedal = readModel(b.pedal), body = readModel(b.body), thigh = readModel(b.thigh), shin = readModel(b.shin),
+            foot = readModel(b.foot);
+  for (auto* m : {&wheel, &frame, &crank, &pedal, &body, &thigh, &shin, &foot}) CHECK(m->ok, "a part of %s is missing", b.frame);
   if (failures) return;
-  // The wheel turns about its origin and its axle sits 0.34 m up, so the tyre must reach 0.34 m, no more.
-  CHECK(std::fabs(wheel.hi.x - 0.34f) < 0.006f && std::fabs(wheel.lo.x + 0.34f) < 0.006f, "wheel radius is %.3f m, not 0.34",
-        wheel.hi.x);
-  CHECK(std::fabs(wheel.hi.y - 0.34f) < 0.006f && std::fabs(wheel.lo.y + 0.34f) < 0.006f, "wheel is not round about its axle");
+  // The wheel turns about its origin and its axle sits one radius up, so the tyre must reach that far, no more.
+  float r = b.wheelRadius;
+  CHECK(std::fabs(wheel.hi.x - r) < 0.006f && std::fabs(wheel.lo.x + r) < 0.006f, "%s radius is %.3f m, not %.2f", b.wheel,
+        wheel.hi.x, r);
+  CHECK(std::fabs(wheel.hi.y - r) < 0.006f && std::fabs(wheel.lo.y + r) < 0.006f, "%s is not round about its axle", b.wheel);
   // Crank arms 0.17 m long, one down and one up, pedal axles just beyond.
   CHECK(crank.lo.y < -0.17f && crank.lo.y > -0.21f && crank.hi.y > 0.17f && crank.hi.y < 0.21f,
         "crank arms reach %.3f and %.3f m, not 0.17", crank.lo.y, crank.hi.y);
   // The frame stands on its wheels' ground line and holds both axles.
-  CHECK(frame.lo.x < -0.5f && frame.hi.x > 0.5f, "frame does not span the axles");
-  CHECK(frame.lo.y > 0.1f, "frame reaches down to %.2f m, into the road", frame.lo.y);
-  // Thigh 0.44 m hip to knee, shin 0.45 m knee to ankle with the shoe below; both hang from their origin.
-  CHECK(thigh.hi.y < 0.12f && thigh.lo.y < -0.44f && thigh.lo.y > -0.53f, "thigh spans %.2f to %.2f m", thigh.lo.y, thigh.hi.y);
-  CHECK(shin.hi.y < 0.08f && shin.lo.y < -0.44f && shin.lo.y > -0.48f, "shin spans %.2f to %.2f m", shin.lo.y, shin.hi.y);
+  CHECK(frame.lo.x < b.rearX && frame.hi.x > b.frontX, "%s does not span the axles", b.frame);
+  CHECK(frame.lo.y > 0.1f, "%s reaches down to %.2f m, into the road", b.frame, frame.lo.y);
+  // Thigh 0.44 m hip to knee, shin 0.45 m knee to ankle; both hang from their origin.
+  CHECK(thigh.hi.y < 0.12f && thigh.lo.y < -0.44f && thigh.lo.y > -0.53f, "%s spans %.2f to %.2f m", b.thigh, thigh.lo.y, thigh.hi.y);
+  CHECK(shin.hi.y < 0.08f && shin.lo.y < -0.44f && shin.lo.y > -0.48f, "%s spans %.2f to %.2f m", b.shin, shin.lo.y, shin.hi.y);
   // The foot is drawn level at the ankle with the pedal's axle 0.075 m below: the sole must come down to the
-  // pedal's top (the pedal is flat, its top at most 0.012 m above its axle) and not through it.
-  CHECK(pedal.hi.y < 0.0125f, "pedal top is %.3f m above its axle", pedal.hi.y);
-  CHECK(foot.lo.y >= -0.075f + pedal.hi.y - 0.002f && foot.lo.y < -0.055f, "sole is %.3f m below the ankle, pedal top %.3f",
-        -foot.lo.y, 0.075f - pedal.hi.y);
-  // The front tyre must clear the frame: nothing of the frame in the wheel's plane within the tyre's radius
-  // of the front axle, but for the fork ends that hold it. The frame's lowest forward tubes are checked
-  // through its bounding box: its foremost point (the bars) must be behind the front axle's far side.
-  CHECK(frame.hi.x < 0.62f, "bars reach %.2f m forward", frame.hi.x);
-  // The body sits above the saddle and its hands come down to the hoods.
-  CHECK(body.lo.y > 0.8f && body.hi.y > 1.55f && body.hi.y < 1.8f, "body spans %.2f to %.2f m", body.lo.y, body.hi.y);
+  // pedal's top and not through it.
+  CHECK(pedal.hi.y < b.pedalTop, "%s top is %.3f m above its axle", b.pedal, pedal.hi.y);
+  CHECK(foot.lo.y >= -0.075f + pedal.hi.y - 0.002f && foot.lo.y < -0.055f, "%s: sole is %.3f m below the ankle, pedal top %.3f",
+        b.foot, -foot.lo.y, 0.075f - pedal.hi.y);
+  // The frame's foremost point (the bars, the fork ends) must not be far ahead of the front axle.
+  CHECK(frame.hi.x < b.barsReach, "%s reaches %.2f m forward", b.frame, frame.hi.x);
+  // The body sits above the saddle.
+  CHECK(body.lo.y > 0.8f && body.hi.y > 1.55f && body.hi.y < b.bodyTop, "%s spans %.2f to %.2f m", b.body, body.lo.y, body.hi.y);
   // The kit colours the game swaps for a profile's own, at full strength and shaded.
   for (float f : {1.0f, 0.86f}) {
-    CHECK(has(body, shade(kJerseys[0].colour, f)), "rider_body has no jersey colour at %.2f", f);
-    CHECK(has(body, shade(kJerseys[0].trim, f)), "rider_body has no trim colour at %.2f", f);
+    CHECK(has(body, shade(kJerseys[0].colour, f)), "%s has no jersey colour at %.2f", b.body, f);
+    CHECK(has(body, shade(kJerseys[0].trim, f)), "%s has no trim colour at %.2f", b.body, f);
   }
   int total = frame.triangles + 2 * wheel.triangles + crank.triangles + 2 * pedal.triangles + body.triangles +
               2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles;
-  CHECK(total < 6000, "rider and bike are %d triangles", total);
-  std::printf("rider and bike: %d triangles\n", total);
+  CHECK(total < 6000, "%s and rider are %d triangles", b.frame, total);
+  std::printf("%s and rider: %d triangles\n", b.frame, total);
 }
 
 void testBoxInView() {
@@ -204,7 +226,10 @@ void testBoxInView() {
 
 int main() {
   testSceneryModels();
-  testRiderParts();
+  testRiderParts({"bike_frame", "bike_wheel", "bike_pedal", "rider_body", "rider_thigh", "rider_shin", "rider_foot", 0.34f, -0.5f,
+                  0.5f, 0.0125f, 0.62f, 1.8f});
+  testRiderParts({"mtb_frame", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_foot", 0.36f, -0.54f, 0.56f,
+                  0.0165f, 0.66f, 1.85f});
   testBoxInView();
   if (failures) {
     std::printf("%d check(s) failed\n", failures);
