@@ -1,0 +1,30 @@
+// The screen after a ride: what it added up to, the road's profile, and
+// "how did that feel?", whose answer nudges the difficulty for next time.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "hud.h"
+#include "ride_log.h"
+
+class ResultsScreen {
+ public:
+  explicit ResultsScreen(Hud& hud) : hud_(hud) {}
+  void open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, int difficulty, bool saved);
+  // Call between BeginDrawing/EndDrawing. True once the rider is done.
+  bool frame();
+  Feel feel() const { return feel_; }
+  std::string strava;  // a line about the Strava upload, set each frame
+
+ private:
+  Hud& hud_;
+  RideSummary s_;
+  std::vector<RideSample> samples_;
+  std::string rider_;
+  int difficulty_ = 100;
+  bool saved_ = false;
+  int choice_ = 1;  // highlighted answer: 0 too easy, 1 about right, 2 too hard
+  Feel feel_ = Feel::Unsaid;
+};
+
+std::string clockText(float seconds);  // 4:05 or 1:02:03

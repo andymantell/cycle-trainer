@@ -1,6 +1,8 @@
 #include "profile.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <random>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -67,6 +69,7 @@ void Profiles::load() {
       last = j.value("last", 0);
       for (auto& p : j.value("profiles", json::array())) {
         Profile pr;
+        pr.id = p.value("id", "");
         pr.name = p.value("name", pr.name);
         pr.riderKg = p.value("rider_kg", pr.riderKg);
         pr.bikeKg = p.value("bike_kg", pr.bikeKg);
@@ -105,7 +108,15 @@ void Profiles::load() {
   if (last < 0 || last >= int(list.size())) last = 0;
 }
 
-void Profiles::save() const {
+void Profiles::save() {
+  // Each profile gets a lasting id the first time it's saved.
+  for (auto& p : list)
+    while (p.id.empty() || std::count_if(list.begin(), list.end(), [&](const Profile& q) { return q.id == p.id; }) > 1) {
+      static std::mt19937 rng(std::random_device{}());
+      char b[17];
+      std::snprintf(b, sizeof b, "%08x%08x", unsigned(rng()), unsigned(rng()));
+      p.id = b;
+    }
   std::filesystem::create_directories(dir());
   json j;
   j["last"] = last;
@@ -113,7 +124,8 @@ void Profiles::save() const {
   for (auto& p : list) {
     json rides = json::array();
     for (auto& w : p.rides) rides.push_back(rideJson(w));
-    j["profiles"].push_back({{"name", p.name},
+    j["profiles"].push_back({{"id", p.id},
+                             {"name", p.name},
                              {"last_card", p.lastCard},
                              {"rides", rides},
                              {"rider_kg", p.riderKg},

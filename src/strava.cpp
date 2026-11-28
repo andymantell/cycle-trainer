@@ -2,7 +2,10 @@
 
 #include <curl/curl.h>
 
+#include <chrono>
+#include <cstdlib>
 #include <ctime>
+#include <thread>
 #include <nlohmann/json.hpp>
 
 namespace {
@@ -75,4 +78,102 @@ bool stravaRefresh(const AppConfig& app, StravaLink& link, std::string& error) {
   if (!postToken(form, b, error)) return false;
   take(b, link);  // Strava may hand back a new refresh token; the old one stops working
   return true;
+}
+
+namespace {
+// GET or (with mime) POST to the API; the parsed reply and HTTP status.
+long apiCall(const std::string& url, const std::string& token, curl_mime* (*build)(CURL*, void*), void* ctx,
+             nlohmann::json& body, std::string& error) {
+  CURL* curl = curl_easy_init();
+  if (!curl) return error = "no curl", 0;
+  std::string reply, auth = "Authorization: Bearer " + token;
+  curl_slist* headers = curl_slist_append(nullptr, auth.c_str());
+  curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+  curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &reply);
+  curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+  curl_mime* mime = build ? build(curl, ctx) : nullptr;
+  if (mime) curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
+  CURLcode rc = curl_easy_perform(curl);
+  long status = 0;
+  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+  curl_mime_free(mime);
+  curl_slist_free_all(headers);
+  curl_easy_cleanup(curl);
+  if (rc != CURLE_OK) return error = curl_easy_strerror(rc), 0;
+  body = nlohmann::json::parse(reply, nullptr, false);
+  return status;
+}
+
+struct UploadForm {
+  std::string path, name, externalId;
+};
+
+curl_mime* uploadForm(CURL* curl, void* ctx) {
+  auto* f = static_cast<UploadForm*>(ctx);
+  curl_mime* m = curl_mime_init(curl);
+  auto text = [&](const char* key, const std::string& value) {
+    curl_mimepart* p = curl_mime_addpart(m);
+    curl_mime_name(p, key);
+    curl_mime_data(p, value.c_str(), CURL_ZERO_TERMINATED);
+  };
+  curl_mimepart* file = curl_mime_addpart(m);
+  curl_mime_name(file, "file");
+  curl_mime_filedata(file, f->path.c_str());
+  text("data_type", "fit");
+  text("name", f->name);
+  text("sport_type", "VirtualRide");
+  text("trainer", "1");
+  text("external_id", f->externalId);
+  return m;
+}
+
+// An upload's state from Strava's reply: done, failed for good, or not yet.
+bool settle(const nlohmann::json& b, UploadResult& r) {
+  if (b.contains("activity_id") && b["activity_id"].is_number()) {
+    r.activityId = b["activity_id"].get<long long>();
+    r.done = true;
+    return true;
+  }
+  if (b.contains("error") && b["error"].is_string() && !b["error"].get<std::string>().empty()) {
+    r.error = b["error"].get<std::string>();
+    // Strava already has this ride: as good as done.
+    if (r.error.find("duplicate") != std::string::npos) r.done = true, r.error.clear();
+    return true;
+  }
+  return false;
+}
+}  // namespace
+
+UploadResult stravaUpload(const std::string& accessToken, const std::string& fitPath, const std::string& name,
+                          const std::string& externalId, const std::string& apiIn) {
+  std::string api = apiIn;
+  if (api.empty()) {
+    const char* env = std::getenv("CYCLE_TRAINER_STRAVA_API");
+    api = env && *env ? env : "https://www.strava.com/api/v3";
+  }
+  UploadResult r;
+  UploadForm form{fitPath, name, externalId};
+  nlohmann::json b;
+  long status = apiCall(api + "/uploads", accessToken, uploadForm, &form, b, r.error);
+  if (status == 0) return r;
+  if (status != 201 && status != 200) {
+    if (b.is_object() && settle(b, r)) return r;
+    r.error = "Strava said " + std::to_string(status);
+    return r;
+  }
+  if (b.is_discarded() || !b.contains("id")) return r.error = "no upload id in Strava's reply", r;
+  if (settle(b, r)) return r;
+  const std::string id = std::to_string(b["id"].get<long long>());
+  // Strava asks for polls no more often than once a second.
+  for (int i = 0; i < 30; i++) {
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    nlohmann::json p;
+    std::string err;
+    long st = apiCall(api + "/uploads/" + id, accessToken, nullptr, nullptr, p, err);
+    if (st == 200 && p.is_object() && settle(p, r)) return r;
+  }
+  r.error = "Strava is still processing it";
+  return r;
 }

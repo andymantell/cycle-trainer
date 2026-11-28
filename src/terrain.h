@@ -16,7 +16,9 @@ class Terrain {
  public:
   Terrain(const Course& c, const Road& road);
   void upload();
+  void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
+  size_t vertexCount() const;
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   float roadDistAt(float x, float z) const;  // metres from the road's centre line

@@ -4,7 +4,7 @@
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
 //           sweetspot|pyramid|overunders|3030|tempo|sprints]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
-//           [--view follow|overview|menu] [--zoom Z] [--size WxH]
+//           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <ctime>
 #include <string>
@@ -40,6 +41,10 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "renderer.h"
+#include "fit.h"
+#include "results.h"
+#include "strava_queue.h"
+#include "ride_log.h"
 #include "ride.h"
 #include "rider.h"
 #include "rlgl.h"
@@ -265,12 +270,16 @@ int main(int argc, char** argv) {
   Lens lens;
   Menu menu(profiles, hud);
   menu.show(args.screen);
-  enum class State { Menu, Loading, Riding } state = State::Menu;
+  enum class State { Menu, Loading, Riding, Results } state = State::Menu;
+  RideLog log;
+  ResultsScreen results(hud);
+  bool confirmEnd = false;  // Esc mid-ride asks first
+  StravaQueue strava;
 
   // A diorama to sit behind the menus, built while they're up.
   std::unique_ptr<Stage> backdrop;
   std::future<std::unique_ptr<Stage>> backdropF;
-  if (!bench && (!shotMode || args.view == "menu")) {
+  if (!bench && (!shotMode || args.view == "menu" || args.view == "results")) {
     WorkoutSpec show = defaultSpec(Mode::Climb);
     show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
     Journey j(show, false);
@@ -281,7 +290,8 @@ int main(int argc, char** argv) {
   // The ride.
   std::unique_ptr<Journey> journey;
   std::unique_ptr<Stage> stage;
-  std::future<std::unique_ptr<Stage>> nextF;
+  std::future<std::unique_ptr<Stage>> nextF;  // building on a worker thread
+  std::unique_ptr<Stage> next;                // built, going up to the GPU a slice a frame
   Rider rider;
   bool riderLoaded = false;
   Ride ride;
@@ -308,12 +318,15 @@ int main(int argc, char** argv) {
     params.crr = bikeCrr(Bike(m.spec.bike));
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
+    confirmEnd = false;
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode));
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
     rider.load(kJerseys[p.jersey], Bike(m.spec.bike));
     riderLoaded = true;
     if (stage) stage->unload(), stage.reset();
+    if (next) next->unload(), next.reset();
     ride = Ride{};
     ride.v = 4;
     if (nextF.valid()) nextF.wait();
@@ -343,14 +356,41 @@ int main(int argc, char** argv) {
     startRide(m);
   }
 
+  // The ride's over: keep it, then show what it came to.
+  auto endRide = [&]() {
+    Profile& p = profiles.list[size_t(profiles.last)];
+    if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
+    RideSummary sum = log.summary(ride);
+    bool keep = worthKeeping(sum);
+    if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
+    if (keep) {
+      // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
+      bool upload = p.strava.connected() && p.strava.enabled && profiles.app.stravaReady();
+      std::string dir = upload ? pendingDir(profiles, p) : profiles.ridesDir(p);
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      std::string fit = dir + "/" + std::to_string(sum.start) + ".fit";
+      if (!writeFit(fit, log.samples(), sum)) std::printf("couldn't write %s\n", fit.c_str());
+      if (upload) strava.nudge();
+    }
+    int diff = int(std::lround(params.difficulty * 100));
+    results.open(sum, log.samples(), p.name, diff, keep);
+    confirmEnd = false;
+    state = State::Results;
+  };
+
   // Swap to the stage that's been building, keeping the rider's overrun.
   auto adoptNext = [&]() {
     float over = stage ? ride.s - stage->course.length : 0;
+    auto tUnload = Clock::now();
     if (stage) stage->unload();
-    stage = nextF.get();
-    stage->upload();
-    std::printf("stage %d: %s, %.1f km, built in %.0f ms\n", stage->index + 1, stage->course.name.c_str(),
-                stage->course.length / 1000, stage->buildMs);
+    float unloadMs = msSince(tUnload);
+    if (!next) next = nextF.get();
+    next->upload();  // normally already done, a slice a frame; this finishes any rest
+    stage = std::move(next);
+    std::printf("stage %d: %s, %.1f km, built in %.0f ms, %ld vertices uploaded over %d frames (worst %.1f ms), old stage freed in %.1f ms\n",
+                stage->index + 1, stage->course.name.c_str(), stage->course.length / 1000, stage->buildMs,
+                stage->uploadVerts, stage->uploadFrames, stage->uploadWorstMs, unloadMs);
     ride.s = std::max(0.0f, over);
     lastSeg = -1;
     summitShown = false;
@@ -372,15 +412,16 @@ int main(int argc, char** argv) {
     Trainer& trainer = hubLive ? static_cast<Trainer&>(*hub) : fake;
     if (hubLive) {
       float g = state == State::Riding && stage ? feltGrade(stage->course.gradeAt(ride.s), params.difficulty) : 0.0f;
-      if (paused) g = 0;
+      if (paused || confirmEnd) g = 0;
       if (std::fabs(g - gradeSent) >= 0.05f) hub->setGrade(g), gradeSent = g;
     }
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
     if (backdropF.valid() &&
         (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
       backdrop = backdropF.get();
-      backdrop->upload();
+      if (shotMode) backdrop->upload();
     }
+    if (backdrop) backdrop->uploadSome(kUploadBudget);
 
     if (state == State::Loading && nextF.valid() &&
         (shotMode || bench || nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
@@ -392,8 +433,10 @@ int main(int argc, char** argv) {
         // Ride the first N seconds without drawing, building stages as needed.
         for (float t = 0; t < args.secs; t += 1.0f / 60) {
           ride.step(stage->course, fake.watts(stage->course, ride), 1.0f / 60, params);
+          log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
           if (ride.s > stage->course.length) adoptNext();
         }
+        if (args.view == "results") endRide();
       }
     }
 
@@ -417,14 +460,26 @@ int main(int argc, char** argv) {
       }
       if (IsKeyPressed(KEY_SPACE)) paused = !paused;
       if (IsKeyPressed(KEY_F1)) showFps = !showFps;
-      if (IsKeyPressed(KEY_ESCAPE)) state = State::Menu;
+      if (confirmEnd) {
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_Y)) endRide();
+        else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_N)) confirmEnd = false;
+      } else if (IsKeyPressed(KEY_ESCAPE)) {
+        if (ride.distance < 50) state = State::Menu;  // barely started: nothing to keep
+        else confirmEnd = true;
+      }
+    }
+    if (state == State::Riding) {
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
-      if (!paused && !shotMode) ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
+      if (!paused && !confirmEnd && !shotMode)
+        ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
+      log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
+      // The next stage, once built, goes up to the GPU a slice a frame.
+      if (!next && nextF.valid() && nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        next = nextF.get();
+      if (next) next->uploadSome(kUploadBudget);
       // Off the end of the stage: fly out, swap, fly in.
-      if (ride.s > stage->course.length && trans < 0 &&
-          nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-        trans = 0;
+      if (ride.s > stage->course.length && trans < 0 && next && next->uploaded) trans = 0;
       ride.s = std::min(ride.s, stage->road.last() - 20);
       if (trans >= 0) {
         float before = trans;
@@ -454,7 +509,7 @@ int main(int argc, char** argv) {
     }
 
     // Camera: a slow turn round the backdrop in the menus; the rider when riding.
-    Stage* view = state == State::Riding ? stage.get() : backdrop.get();
+    Stage* view = state == State::Riding ? stage.get() : (backdrop && backdrop->uploaded ? backdrop.get() : nullptr);
     Matrix bike = MatrixIdentity();
     Vector3 riderPos{};
     float blend = 0;
@@ -485,6 +540,7 @@ int main(int argc, char** argv) {
     }
 
     if (view) light = biome(view->course.biome).light;
+    if (!shotMode && !bench) strava.poll(profiles);
     BeginDrawing();
     ClearBackground(light.skyTop);
     if (view) {
@@ -515,9 +571,32 @@ int main(int argc, char** argv) {
       hud.panel({GetScreenWidth() / 2 - 300 * k, GetScreenHeight() / 2 - 50 * k, 600 * k, 100 * k});
       hud.text(msg, GetScreenWidth() / 2.0f - hud.measure("Building your mountain", 40 * k) / 2,
                GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
+    } else if (state == State::Results) {
+      results.strava = strava.status(profiles.list[size_t(profiles.last)]);
+      if (results.frame()) {
+        // Keep the answer with the ride, and set next time's difficulty.
+        Profile& p = profiles.list[size_t(profiles.last)];
+        Feel f = results.feel();
+        RideSummary sum = log.summary(ride);
+        sum.feel = f;
+        if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
+        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards) {
+          int& d = p.rides[size_t(rideCard)].difficulty;
+          d = nextDifficulty(int(std::lround(params.difficulty * 100)), f);
+        }
+        profiles.save();
+        state = State::Menu;
+        menu.show(3);  // back to the ride screen
+      }
     } else if (blend > 0.5f) {
       hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty,
                profiles.list[size_t(profiles.last)].ftp);
+      if (confirmEnd) {
+        float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
+        hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
+        hud.text("End the ride?", W / 2, H / 2 - 70 * k, 56 * k, kInk, 1);
+        hud.text("Enter: end and see how it went     Esc: keep riding", W / 2, H / 2 + 20 * k, 28 * k, kSoft, 1);
+      }
     }
     EndDrawing();
     frames++;
@@ -544,6 +623,7 @@ int main(int argc, char** argv) {
   if (nextF.valid()) nextF.wait();
   if (backdropF.valid()) backdropF.wait();
   if (stage) stage->unload();
+  if (next) next->unload();
   if (backdrop) backdrop->unload();
   if (riderLoaded) rider.unload();
   hud.unload();

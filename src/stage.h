@@ -1,6 +1,8 @@
 // A stage: one diorama block of the ride, about 4 km of road with its
 // land and scenery. Stages are built on a worker thread from the workout
-// stream, one ahead of the rider, and uploaded when they're needed.
+// stream, one ahead of the rider, then sent to the GPU a slice per frame
+// while the rider is still on the stage before, so the swap itself
+// uploads nothing.
 #pragma once
 #include <future>
 #include <memory>
@@ -9,6 +11,7 @@
 #include "road.h"
 #include "scenery.h"
 #include "terrain.h"
+#include "upload_queue.h"
 
 struct Stage {
   int index = 0;
@@ -16,12 +19,25 @@ struct Stage {
   Road road;
   std::unique_ptr<Terrain> terrain;
   Scenery scenery;
-  bool uploaded = false;
+  bool uploaded = false;  // all of it on the GPU, ready to draw
   float buildMs = 0;
+  // How the upload went: frames it took, the vertices sent, and the
+  // longest any one frame's slice took.
+  int uploadFrames = 0;
+  long uploadVerts = 0;
+  float uploadWorstMs = 0;
 
-  void upload();
-  void unload();
+  void upload();  // all at once (or whatever is left), e.g. behind a loading screen
+  // Up to `budget` vertices' worth of meshes this frame; true once it's all up.
+  bool uploadSome(long budget);
+  void unload();  // also safe part way through an upload
+
+ private:
+  UploadQueue queue_;
+  bool queued_ = false;
+  void queueAll();
 };
+
 
 // CPU only; call preloadParts() first.
 std::unique_ptr<Stage> buildStage(Course course, int index);

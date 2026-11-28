@@ -29,7 +29,26 @@ cmake --build build
 
 **Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
 the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
-goes back to the menus.
+asks whether to end the ride (Enter ends it, Esc rides on; a ride under
+50 m just goes back to the menus).
+
+**After a ride:** the results screen shows the time, distance, climbing,
+average, normalised and maximum power and the road's profile, then asks
+how it felt. Too easy makes that ride's hills 10% harder next time (the
+difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
+more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
+each with a FIT file of the ride (power, cadence, speed, distance and
+altitude a second at a time, then a lap, session and activity summary);
+R on the profile screen lists them.
+
+**To Strava:** for a profile connected to Strava with uploads on, the FIT
+file waits in `rides/<profile id>/pending/` and goes up in the background
+(`POST /api/v3/uploads` as a VirtualRide marked trainer, then polled every
+2 s until Strava makes it an activity), moving beside the other rides once
+Strava has it. A duplicate counts as done. Offline or refused, it tries
+again after a minute, then every five, and on the next start; the results
+screen says how it went. `CYCLE_TRAINER_STRAVA_API` points the uploads at
+a stand-in API for testing. Not yet tried against Strava itself.
 
 Stills without a display (this is how the pictures in `docs/shots` are made):
 
@@ -37,7 +56,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
+#   --view follow|overview|menu|results   --screen 0-4 (which menu; 4 the ride history)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)
 ```
 
@@ -315,8 +334,8 @@ together and turns them every frame, so the legs follow the real cadence.
 ## Not done yet
 
 - Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell).
-- FIT file recording and the Strava upload.
-- A results screen at the end of a ride.
+- A real upload to Strava (tested only against a stand-in; the FIT file
+  decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's
   software renderer in a cloud container, so frame rates from here mean
   nothing for the HD 4000: run `--bench` on the laptop.
