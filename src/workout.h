@@ -10,14 +10,16 @@
 
 #include "course.h"
 
-enum class Mode { Climb, Rolling, Intervals, Random };
+enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints };
 const char* modeName(Mode m);
 
 struct WorkoutSpec {
   Mode mode = Mode::Climb;
   int minutes = 45;  // planned length; it carries on after (not intervals)
   int reps = 5, workMin = 4, restMin = 3;  // intervals; random: hilly and easy stretches
-  float effortPct = 105;                   // intervals: effort power, % of FTP
+  float effortPct = 105;                   // intervals: effort power, % of FTP (over-unders: the overs)
+  float underPct = 95;                     // over-unders: the unders, % of FTP
+  int setReps = 10;                        // 30/30s: efforts in each set (reps = sets)
   float effortGrade = 7;                   // intervals: ramps from this to 1.5% steeper
   float minGrade = -4, maxGrade = 9;       // random: the range; climb: its ramps
   float hillGrade = 6.5f;                  // rolling: steepest hill
@@ -38,8 +40,17 @@ inline WorkoutSpec defaultSpec(Mode m) {
     case Mode::Climb: s.minGrade = 5, s.maxGrade = 10.5f; break;
     case Mode::Intervals: s.warmMin = 8; break;
     case Mode::Random: s.workMin = 4, s.restMin = 2; break;
+    // The structured sessions, from the usual coaching recipes (see the
+    // README's workout table for where each comes from).
+    case Mode::SweetSpot: s.reps = 3, s.workMin = 10, s.restMin = 5, s.effortPct = 90, s.effortGrade = 4; break;
+    case Mode::Pyramid: s.workMin = 5, s.effortPct = 90, s.effortGrade = 4; break;
+    case Mode::OverUnders: s.reps = 3, s.workMin = 12, s.restMin = 5, s.effortPct = 105, s.effortGrade = 5; break;
+    case Mode::ThirtyThirty: s.reps = 3, s.restMin = 5, s.effortPct = 120, s.effortGrade = 7; break;
+    case Mode::Tempo: s.reps = 1, s.workMin = 30, s.restMin = 5, s.effortPct = 82, s.effortGrade = 2.5f; break;
+    case Mode::Sprints: s.reps = 8, s.restMin = 3; break;
     default: break;
   }
+  if (m >= Mode::SweetSpot) s.warmMin = 10, s.coolMin = 5;
   return s;
 }
 
@@ -72,6 +83,10 @@ class WorkoutStream {
   float lengthFor(float minutes, float watts, float grade) const;
   float speed(float watts, float grade) const;  // steadySpeed on this spec's bike
 };
+
+// The grade on which `watts` holds `speed` m/s: what makes an over feel
+// harder than an under while the road runs on at the same pace.
+float gradeFor(float watts, float speed, float mass, float crr = 0.005f, float cda = 0.32f);
 
 // Speed (m/s) a rider holds at a steady power on a grade.
 // crr and cda default to a road bike on tarmac.

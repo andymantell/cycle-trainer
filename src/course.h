@@ -19,6 +19,7 @@ struct Segment {
   float grade = 0;
   std::string label;  // shown on the HUD, e.g. "Effort 2 of 5", "Recover"
   bool effort = false;  // a work interval
+  float target = 0;     // power to ride at, % of FTP; 0 none given, -1 flat out
 };
 
 struct Course {

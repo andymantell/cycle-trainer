@@ -3,6 +3,7 @@
 // optional Strava connection. The Strava app's own id and secret (one
 // per install, from strava.com/settings/api) live in config.json beside it.
 #pragma once
+#include <array>
 #include <string>
 #include <vector>
 
@@ -18,9 +19,14 @@ struct StravaLink {
   bool connected() const { return !refreshToken.empty(); }
 };
 
-// The ride screen's cards: the four kinds of workout, then the Col des
-// Marmottes as made.
-constexpr int kRideCards = 5;
+// The ride screen's cards: the first four kinds of workout, the Col des
+// Marmottes as made, then the structured sessions. The order is how
+// profiles.json keeps each card's settings, so new cards go on the end.
+constexpr int kRideCards = 11;
+constexpr int kClassicCard = 4;
+inline Mode cardMode(int card) {
+  return card == kClassicCard ? Mode::Rolling : card < kClassicCard ? Mode(card) : Mode(card - 1);
+}
 
 struct Profile {
   std::string name = "Rider";
@@ -31,8 +37,11 @@ struct Profile {
   StravaLink strava;
   // The ride screen's settings as this rider last left them, one per card,
   // and the card they last picked.
-  WorkoutSpec rides[kRideCards] = {defaultSpec(Mode::Climb), defaultSpec(Mode::Rolling), defaultSpec(Mode::Intervals),
-                                   defaultSpec(Mode::Random), defaultSpec(Mode::Rolling)};
+  std::array<WorkoutSpec, kRideCards> rides = [] {
+    std::array<WorkoutSpec, kRideCards> r;
+    for (int c = 0; c < kRideCards; c++) r[size_t(c)] = defaultSpec(cardMode(c));
+    return r;
+  }();
   int lastCard = 0;
   float mass() const { return riderKg + bikeKg; }
   // Under 14: free-form rides only. British Cycling's advice is no set

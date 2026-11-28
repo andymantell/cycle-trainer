@@ -21,6 +21,7 @@ json rideJson(const WorkoutSpec& w) {
   return {{"minutes", w.minutes},     {"reps", w.reps},
           {"work_min", w.workMin},    {"rest_min", w.restMin},
           {"effort_pct", w.effortPct}, {"effort_grade", w.effortGrade},
+          {"under_pct", w.underPct},  {"set_reps", w.setReps},
           {"min_grade", w.minGrade},  {"max_grade", w.maxGrade},
           {"hill_grade", w.hillGrade}, {"warm_min", w.warmMin},
           {"cool_min", w.coolMin},    {"difficulty", w.difficulty},
@@ -34,6 +35,8 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.restMin = j.value("rest_min", w.restMin);
   w.effortPct = j.value("effort_pct", w.effortPct);
   w.effortGrade = j.value("effort_grade", w.effortGrade);
+  w.underPct = j.value("under_pct", w.underPct);
+  w.setReps = j.value("set_reps", w.setReps);
   w.minGrade = j.value("min_grade", w.minGrade);
   w.maxGrade = j.value("max_grade", w.maxGrade);
   w.hillGrade = j.value("hill_grade", w.hillGrade);
