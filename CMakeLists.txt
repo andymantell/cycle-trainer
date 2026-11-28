@@ -49,6 +49,8 @@ add_executable(trainer
   src/strava.cpp
   src/strava_login.cpp
   src/menu.cpp
+  src/ride_log.cpp
+  src/results.cpp
   src/paths.cpp
   src/updater.cpp
   third_party/qrcodegen/qrcodegen.cpp)
@@ -90,3 +92,9 @@ add_test(NAME updater COMMAND updater_test)
 
 # The launcher's rollback, with stand-in game builds.
 add_test(NAME launcher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/launcher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/run.sh ${CMAKE_CURRENT_BINARY_DIR}/launcher_test.tmp)
+
+add_executable(ride_log_test test/ride_log_test.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)
+target_include_directories(ride_log_test PRIVATE src)
+target_link_libraries(ride_log_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_compile_definitions(ride_log_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME ride_log COMMAND ride_log_test)

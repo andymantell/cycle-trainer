@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <cstdlib>
 
 #include "qrcodegen.hpp"
+#include "results.h"
 #include "strava.h"
 #include "strava_login.h"
 
@@ -45,8 +47,61 @@ MenuResult Menu::frame() {
     case Screen::Edit: editScreen(); break;
     case Screen::Strava: stravaScreen(); break;
     case Screen::Workout: return workoutScreen();
+    case Screen::History: historyScreen(); break;
   }
   return {};
+}
+
+void Menu::show(int screen) {
+  screen_ = Screen(screen);
+  mode_ = profile().lastCard;
+  cursor_ = 0;
+  if (screen_ == Screen::History) {
+    history_ = profile().id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(profile()));
+    std::reverse(history_.begin(), history_.end());
+  }
+}
+
+void Menu::historyScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  const Profile& p = profile();
+  float total = 0, km = 0;
+  for (auto& r : history_) total += r.seconds, km += r.distance / 1000;
+  char sub[128];
+  std::snprintf(sub, sizeof sub, "%zu ride%s  \xC2\xB7  %.0f km  \xC2\xB7  %s in the saddle", history_.size(),
+                history_.size() == 1 ? "" : "s", double(km), clockText(total).c_str());
+  title(p.name + "'s rides", history_.empty() ? "None yet: they appear here once ridden" : sub);
+  const int shown = 12, n = int(history_.size());
+  int maxTop = std::max(0, n - shown);
+  if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
+  const char* heads[] = {"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Felt"};
+  const float cols[] = {0, 290, 600, 760, 940, 1110, 1280, 1460};
+  float tw = 1640 * k, x0 = W / 2 - tw / 2, y0 = 230 * k, rh = 54 * k;
+  hud_.panel({x0 - 20 * k, y0 - 16 * k, tw + 40 * k, (std::min(n, shown) + 1) * rh + 30 * k}, kCard);
+  for (int c = 0; c < 8; c++) hud_.text(heads[c], x0 + cols[c] * k + 16 * k, y0, 24 * k, kSoft);
+  for (int i = 0; i < std::min(shown, n - cursor_); i++) {
+    const RideSummary& r = history_[size_t(cursor_ + i)];
+    float y = y0 + float(i + 1) * rh;
+    char when[48] = "";
+    std::time_t t = std::time_t(r.start);
+    if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b %H:%M", lt);
+    char v[6][32];
+    std::snprintf(v[0], 32, "%s", clockText(r.seconds).c_str());
+    std::snprintf(v[1], 32, "%.1f km", double(r.distance / 1000));
+    std::snprintf(v[2], 32, "%d m", int(std::lround(r.climbed)));
+    std::snprintf(v[3], 32, "%d W", int(std::lround(r.avgPower)));
+    std::snprintf(v[4], 32, "%d W", int(std::lround(r.normPower)));
+    std::snprintf(v[5], 32, "%s", feelName(r.feel));
+    std::string cells[] = {when, r.workout, v[0], v[1], v[2], v[3], v[4], v[5]};
+    for (int c = 0; c < 8; c++) hud_.text(cells[c], x0 + cols[c] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+  }
+  hint(n > shown ? "Up/Down: scroll   Esc: back" : "Esc: back");
+  if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+  }
 }
 
 void Menu::profilesScreen() {
@@ -82,7 +137,7 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   E: edit   N: new   Delete: remove   Esc: quit");
+  else hint("Enter: ride   R: rides   E: edit   N: new   Delete: remove   Esc: quit");
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
@@ -104,6 +159,11 @@ void Menu::profilesScreen() {
     cursor_ = 0;
     field_ = draft_.name;
     GetCharPressed();
+    return;
+  }
+  if (IsKeyPressed(KEY_R) && cursor_ < n) {
+    profiles_.last = cursor_;
+    show(4);
     return;
   }
   if (IsKeyPressed(KEY_E) && cursor_ < n) {
