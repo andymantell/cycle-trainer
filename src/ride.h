@@ -11,7 +11,12 @@ struct RideParams {
   float crr = 0.005f;  // rolling resistance on tarmac
   float cda = 0.32f;   // drag area, m^2
   float rho = 1.1f;    // air density at ~1700 m
+  float difficulty = 1;  // share of each uphill grade the rider feels, 0..1.5
 };
+
+// The grade the rider feels (and, later, the trainer is sent): uphills
+// scaled by the difficulty, downhills as they are.
+inline float feltGrade(float gradePct, float difficulty) { return gradePct > 0 ? gradePct * difficulty : gradePct; }
 
 struct Ride {
   float s = 0;        // distance along the current stage, m

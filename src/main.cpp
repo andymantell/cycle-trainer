@@ -5,11 +5,12 @@
 //           [--seed S] [--view follow|overview|menu] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
+//   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer --no-update             don't look for a newer release
 //   trainer --version               print the version
 //
-// Riding keys: Up/Down fake-trainer power, O overview, mouse wheel zoom,
-// Space pause, F1 frame rate, Esc back to the menus.
+// Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
+// wheel zoom, Space pause, F1 frame rate, Esc back to the menus.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -38,11 +39,17 @@
 namespace {
 
 using Clock = std::chrono::steady_clock;
+bool pressedAny(std::initializer_list<int> keys) {
+  for (int k : keys)
+    if (IsKeyPressed(k) || IsKeyPressedRepeat(k)) return true;
+  return false;
+}
 float msSince(Clock::time_point t) { return std::chrono::duration<float, std::milli>(Clock::now() - t).count(); }
 
 struct Args {
   std::string shot, mode = "climb", view = "follow";
   float secs = 0, zoom = 1, bench = 0;
+  int difficulty = 100;
   unsigned seed = 0;
   int w = 0, h = 0;
   bool windowed = false, low = false, noUpdate = false;
@@ -65,6 +72,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--low") a.low = true;
     else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--screen") a.screen = std::stoi(next());
+    else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
   return a;
@@ -227,8 +235,7 @@ int main(int argc, char** argv) {
   std::unique_ptr<Stage> backdrop;
   std::future<std::unique_ptr<Stage>> backdropF;
   if (!bench && (!shotMode || args.view == "menu")) {
-    WorkoutSpec show;
-    show.mode = Mode::Climb;
+    WorkoutSpec show = defaultSpec(Mode::Climb);
     show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
     Journey j(show, false);
     j.nextCourse();  // the approach; the climb after it makes the better picture
@@ -256,10 +263,13 @@ int main(int argc, char** argv) {
   std::vector<float> frameMs;
   auto tLoad = Clock::now();
 
+  int rideCard = -1;  // which ride-screen card the ride came from, for saving a difficulty change
   auto startRide = [&](const MenuResult& m) {
     journey = std::make_unique<Journey>(m.spec, m.classic);
     const Profile& p = profiles.list[size_t(profiles.last)];
     params.mass = p.mass();
+    params.difficulty = float(m.spec.difficulty) / 100.0f;
+    rideCard = m.card;
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     if (riderLoaded) rider.unload();
     rider.load(kJerseys[p.jersey]);
@@ -281,9 +291,11 @@ int main(int argc, char** argv) {
     m.start = true;
     const char* modes[] = {"climb", "rolling", "intervals", "random"};
     for (int i = 0; i < 4; i++)
-      if (args.mode == modes[i]) m.spec.mode = Mode(i);
+      if (args.mode == modes[i]) m.spec = defaultSpec(Mode(i)), m.card = i;
+    if (args.mode == "classic") m.spec = defaultSpec(Mode::Rolling), m.card = 4;
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
+    m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
     m.spec.ftp = profiles.list[0].ftp;
     m.spec.mass = profiles.list[0].mass();
     profiles.last = 0;
@@ -334,6 +346,20 @@ int main(int argc, char** argv) {
       if (IsKeyPressed(KEY_UP)) fake.target += 10;
       if (IsKeyPressed(KEY_DOWN)) fake.target = std::max(0.0f, fake.target - 10);
       if (IsKeyPressed(KEY_O)) overview = !overview;
+      // Difficulty, any time: + and - in steps of 10%, kept for this
+      // profile's next ride of the same kind.
+      int dd = (pressedAny({KEY_EQUAL, KEY_KP_ADD}) ? 1 : 0) - (pressedAny({KEY_MINUS, KEY_KP_SUBTRACT}) ? 1 : 0);
+      if (dd != 0 && !shotMode) {
+        int pct = std::clamp(int(std::lround(params.difficulty * 10)) * 10 + dd * 10, 0, 150);
+        params.difficulty = float(pct) / 100.0f;
+        hud.toast("Difficulty " + std::to_string(pct) + "%",
+                  pct < 100 ? "Hills feel easier" : pct > 100 ? "Hills feel harder" : "Hills as they are", 2);
+        Profile& p = profiles.list[size_t(profiles.last)];
+        if (rideCard >= 0 && rideCard < kRideCards) {
+          p.rides[size_t(rideCard)].difficulty = pct;
+          profiles.save();
+        }
+      }
       if (IsKeyPressed(KEY_SPACE)) paused = !paused;
       if (IsKeyPressed(KEY_F1)) showFps = !showFps;
       if (IsKeyPressed(KEY_ESCAPE)) state = State::Menu;
@@ -434,7 +460,7 @@ int main(int argc, char** argv) {
       hud.text(msg, GetScreenWidth() / 2.0f - hud.measure("Building your mountain", 40 * k) / 2,
                GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
     } else if (blend > 0.5f) {
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0);
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty);
     }
     EndDrawing();
     frames++;

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "raylib.h"
+#include "workout.h"
 
 struct StravaLink {
   bool enabled = false;       // upload rides for this profile
@@ -17,13 +18,26 @@ struct StravaLink {
   bool connected() const { return !refreshToken.empty(); }
 };
 
+// The ride screen's cards: the four kinds of workout, then the Col des
+// Marmottes as made.
+constexpr int kRideCards = 5;
+
 struct Profile {
   std::string name = "Rider";
   float riderKg = 75, bikeKg = 8;
   float ftp = 220;
+  int age = 0;  // years; 0 = not given, treated as an adult
   int jersey = 0;  // index into kJerseys
   StravaLink strava;
+  // The ride screen's settings as this rider last left them, one per card,
+  // and the card they last picked.
+  WorkoutSpec rides[kRideCards] = {defaultSpec(Mode::Climb), defaultSpec(Mode::Rolling), defaultSpec(Mode::Intervals),
+                                   defaultSpec(Mode::Random), defaultSpec(Mode::Rolling)};
+  int lastCard = 0;
   float mass() const { return riderKg + bikeKg; }
+  // Under 14: free-form rides only. British Cycling's advice is no set
+  // training sessions until about then.
+  bool young() const { return age > 0 && age < 14; }
 };
 
 struct AppConfig {
