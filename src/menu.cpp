@@ -6,6 +6,7 @@
 
 #include "qrcodegen.hpp"
 #include "strava.h"
+#include "strava_login.h"
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
@@ -222,6 +223,12 @@ void Menu::stravaScreen() {
   const AppConfig& app = profiles_.app;
   Rectangle box{W / 2 - 700 * k, 230 * k, 1400 * k, 640 * k};
   hud_.panel(box, kCard);
+  auto back = [&]() {
+    login_.cancel();
+    restoreWindow();
+    screen_ = Screen::Edit;
+    cursor_ = 5;
+  };
   if (!app.stravaReady()) {
     float y = box.y + 50 * k;
     for (const char* line : {"This install needs its own Strava API app first:",
@@ -235,10 +242,70 @@ void Menu::stravaScreen() {
       y += 64 * k;
     }
     hint("Esc: back");
-    if (IsKeyPressed(KEY_ESCAPE)) screen_ = Screen::Edit, cursor_ = 5;
+    if (IsKeyPressed(KEY_ESCAPE)) back();
     return;
   }
-  // The sign-in page as a QR code for the phone.
+
+  // Swapping a code for tokens, from either route.
+  bool busy = exchange_.valid() && exchange_.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+  auto exchange = [&](const std::string& code) {
+    pending_ = StravaLink{};
+    AppConfig a = app;
+    exchange_ = std::async(std::launch::async, [this, a, code] { return stravaExchangeCode(a, code, pending_, exchangeErr_); });
+  };
+  if (exchange_.valid() && !busy) {
+    if (exchange_.get()) {
+      draft_.strava = pending_;
+      stravaMsg_.clear();
+      back();
+      return;
+    }
+    stravaMsg_ = "That didn't work: " + exchangeErr_;
+  }
+
+  if (!phone_) {
+    // On this laptop: a browser window, and Strava's redirect comes back to us.
+    auto st = login_.state();
+    if (st == LoopbackLogin::State::GotCode) {
+      restoreWindow();
+      exchange(login_.code());
+      login_.cancel();
+    } else if (st == LoopbackLogin::State::Failed) {
+      restoreWindow();
+      stravaMsg_ = login_.error();
+      login_.cancel();
+    }
+    float y = box.y + 70 * k;
+    bool waiting = st == LoopbackLogin::State::Waiting;
+    const char* lines[] = {waiting ? "A Strava window is open on this laptop." : "Press Enter to open Strava's sign-in in a window here.",
+                           waiting ? "Sign in there and allow uploads; it comes straight back here." : "Sign in, allow uploads, and it comes straight back here.",
+                           "", "No keyboard handy? Press P to use your phone instead."};
+    for (const char* line : lines) {
+      hud_.text(line, box.x + 60 * k, y, 36 * k, kInk);
+      y += 70 * k;
+    }
+    hud_.text(busy ? "Talking to Strava..." : stravaMsg_, box.x + 60 * k, y + 30 * k, 30 * k, kSoft);
+    hint(waiting ? "Esc: cancel" : "Enter: open sign-in   P: use my phone   Esc: back");
+    if (IsKeyPressed(KEY_ESCAPE) && !busy) back();
+    if (IsKeyPressed(KEY_P) && !waiting && !busy) phone_ = true, code_.clear(), GetCharPressed();
+    if (IsKeyPressed(KEY_ENTER) && !waiting && !busy) {
+      stravaMsg_.clear();
+      if (login_.start(app, app.browser)) {
+        // Get out of the browser's way until Strava sends us back.
+        wasFullscreen_ = IsWindowFullscreen();
+        if (wasFullscreen_) ToggleFullscreen();
+        MinimizeWindow();
+        minimised_ = true;
+      } else {
+        stravaMsg_ = login_.error() + " - press P to use your phone instead";
+        login_.cancel();
+      }
+    }
+    return;
+  }
+
+  // With a phone: the sign-in page as a QR code; the phone lands on a
+  // localhost page that won't load, and its address holds the code.
   std::string url = stravaAuthorizeUrl(app);
   auto qr = qrcodegen::QrCode::encodeText(url.c_str(), qrcodegen::QrCode::Ecc::LOW);
   int n = qr.getSize();
@@ -254,31 +321,22 @@ void Menu::stravaScreen() {
     hud_.text(line, tx, y, 30 * k, kInk);
     y += 56 * k;
   }
-  bool busy = exchange_.valid() && exchange_.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
   if (!busy) typeInto(code_, 64, false);
   Rectangle field{tx, y + 10 * k, box.x + box.width - tx - 60 * k, 70 * k};
   DrawRectangleRounded(field, 0.3f, 8, WHITE);
   DrawRectangleRoundedLinesEx(field, 0.3f, 8, 3 * k, kAccent);
   hud_.text(code_ + (busy ? "" : "_"), field.x + 20 * k, field.y + 16 * k, 36 * k, kInk);
   hud_.text(busy ? "Talking to Strava..." : stravaMsg_, tx, field.y + 100 * k, 28 * k, kSoft);
-  if (exchange_.valid() && !busy) {
-    if (exchange_.get()) {
-      draft_.strava = pending_;
-      stravaMsg_.clear();
-      screen_ = Screen::Edit;
-      cursor_ = 5;
-      return;
-    }
-    stravaMsg_ = "That didn't work: " + exchangeErr_;
-  }
   hint("Enter: connect   Esc: back");
-  if (IsKeyPressed(KEY_ESCAPE) && !busy) screen_ = Screen::Edit, cursor_ = 5;
-  if (IsKeyPressed(KEY_ENTER) && !busy && !code_.empty()) {
-    pending_ = StravaLink{};
-    AppConfig a = app;
-    std::string c = code_;
-    exchange_ = std::async(std::launch::async, [this, a, c] { return stravaExchangeCode(a, c, pending_, exchangeErr_); });
-  }
+  if (IsKeyPressed(KEY_ESCAPE) && !busy) phone_ = false;
+  if (IsKeyPressed(KEY_ENTER) && !busy && !code_.empty()) exchange(code_);
+}
+
+void Menu::restoreWindow() {
+  if (!minimised_) return;
+  RestoreWindow();
+  if (wasFullscreen_ && !IsWindowFullscreen()) ToggleFullscreen();
+  minimised_ = false;
 }
 
 MenuResult Menu::workoutScreen() {

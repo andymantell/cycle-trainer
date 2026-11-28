@@ -58,6 +58,7 @@ void Profiles::load() {
       cin >> j;
       app.stravaClientId = j.value("strava_client_id", "");
       app.stravaClientSecret = j.value("strava_client_secret", "");
+      app.browser = j.value("browser", "");
     } catch (const std::exception&) {
     }
   }

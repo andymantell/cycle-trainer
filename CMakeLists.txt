@@ -42,6 +42,7 @@ add_executable(trainer
   src/stage.cpp
   src/profile.cpp
   src/strava.cpp
+  src/strava_login.cpp
   src/menu.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
@@ -52,3 +53,11 @@ target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(trainer PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 endif()
+
+# Tests: ctest --test-dir build
+enable_testing()
+add_executable(strava_login_test test/strava_login_test.cpp src/strava_login.cpp src/profile.cpp)
+target_include_directories(strava_login_test PRIVATE src)
+target_link_libraries(strava_login_test PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
+target_compile_definitions(strava_login_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME strava_login COMMAND strava_login_test)

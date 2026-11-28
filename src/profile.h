@@ -28,6 +28,7 @@ struct Profile {
 
 struct AppConfig {
   std::string stravaClientId, stravaClientSecret;
+  std::string browser;  // command to open a URL, if the usual ones aren't there
   bool stravaReady() const { return !stravaClientId.empty() && !stravaClientSecret.empty(); }
 };
 

@@ -78,11 +78,23 @@ callback domain `localhost`), with its id and secret in
 {"strava_client_id": "...", "strava_client_secret": "..."}
 ```
 
-The profile screen then shows a QR code for the Strava sign-in. After you
-approve on your phone it lands on a `localhost` page that won't load; the
-code in its address goes into the game, which swaps it for tokens. This
-follows Strava's documented OAuth flow but hasn't been tried against Strava
-yet, and the upload itself waits for FIT recording.
+Connecting works the way desktop apps sign in (a loopback redirect): the
+game listens on `127.0.0.1` (ports 8642 to 8651), opens Strava's sign-in in
+a browser window on the laptop, and Strava's redirect to
+`http://localhost:<port>/exchange_token` hands the code straight back, so
+only the Strava password is typed. The laptop's image needs a browser for
+this, used only while connecting; the game tries `$BROWSER`, `xdg-open`,
+`firefox-esr`, `firefox`, `chromium`, `epiphany-browser` and `surf`, or
+whatever `"browser": "..."` in `config.json` names. A request without the
+`state` the game sent is turned away. If there's no browser, P on that
+screen falls back to the phone: a QR code for the sign-in, then the code
+from the address of the page the phone can't load, typed in.
+
+`ctest --test-dir build` runs `test/strava_login_test.cpp`, which plays
+Strava's redirect against the listener with a fake browser. Not yet tried
+against Strava itself: that it accepts a port on a `localhost` redirect is
+assumed (its docs say only that localhost is allowed), and the upload
+waits for FIT recording.
 
 ## How it is put together
 

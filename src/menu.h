@@ -7,6 +7,7 @@
 
 #include "hud.h"
 #include "profile.h"
+#include "strava_login.h"
 #include "workout.h"
 
 struct MenuResult {
@@ -39,6 +40,9 @@ class Menu {
   std::future<bool> exchange_;
   StravaLink pending_;
   std::string exchangeErr_;
+  LoopbackLogin login_;
+  bool phone_ = false, minimised_ = false, wasFullscreen_ = false;
+  void restoreWindow();
 
   void profilesScreen();
   void editScreen();
