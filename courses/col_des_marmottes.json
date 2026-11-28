@@ -1,0 +1,27 @@
+{
+  "name": "Col des Marmottes",
+  "type": "road",
+  "biome": "alpine",
+  "seed": 1842,
+  "start_elevation": 1574,
+  "segments": [
+    { "length": 350, "grade": 1.5 },
+    { "length": 500, "grade": 5.5 },
+    { "length": 600, "grade": 7.0 },
+    { "length": 300, "grade": 4.0 },
+    { "length": 700, "grade": 8.5 },
+    { "length": 400, "grade": 6.0 },
+    { "length": 600, "grade": 9.5 },
+    { "length": 350, "grade": 7.5 },
+    { "length": 300, "grade": 5.0 }
+  ],
+  "road": { "width": 6.0, "leg_length": 300, "leg_spacing": 44 },
+  "set_pieces": [
+    { "kind": "chalet", "at": 420, "side": 1 },
+    { "kind": "chalet", "at": 1900, "side": -1 },
+    { "kind": "chalet", "at": 3300, "side": 1 },
+    { "kind": "cows", "at": 150, "side": -1 },
+    { "kind": "marmots", "at": 3700, "side": 1 },
+    { "kind": "marmots", "at": 2650, "side": -1 }
+  ]
+}
