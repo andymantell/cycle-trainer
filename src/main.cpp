@@ -9,6 +9,7 @@
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer --no-update             don't look for a newer release
+//   trainer --no-sound              don't open the sound card
 //   trainer --version               print the version
 //   trainer --fake                  don't look for a Bluetooth trainer
 //   trainer --ble-scan [secs]       list Bluetooth devices nearby, then exit
@@ -17,7 +18,7 @@
 // The game rides with the first FTMS trainer (a Zwift Hub) it finds over
 // Bluetooth, and the fake trainer until then or if it drops out.
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
-// wheel zoom, Space pause, F1 frame rate, Esc back to the menus.
+// wheel zoom, Space pause, M mute, F1 frame rate, Esc back to the menus.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -49,6 +50,8 @@
 #include "rider.h"
 #include "rlgl.h"
 #include "sheet.h"
+#include "sound.h"
+#include "sound_settings.h"
 #include "stage.h"
 #include "updater.h"
 #include "workout.h"
@@ -69,7 +72,7 @@ struct Args {
   int difficulty = 100;
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false, noUpdate = false, fake = false;
+  bool windowed = false, low = false, noUpdate = false, fake = false, noSound = false;
   int screen = 0;  // which menu screen a --view menu shot shows
   std::string model;   // --view models: which models (all of them if empty)
   float yaw = 25, pitch = 24;
@@ -93,6 +96,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--low") a.low = true;
     else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--fake") a.fake = true;
+    else if (s == "--no-sound") a.noSound = true;
     else if (s == "--screen") a.screen = std::stoi(next());
     else if (s == "--model") a.model = next();
     else if (s == "--yaw") a.yaw = std::stof(next());
@@ -231,6 +235,38 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
   if (rider && ride) rider->draw(mat, bike, *ride);
 }
 
+// How thick the summit crowd is at s: building over the last 450 m, where
+// the fans stand, and thinning on the way down.
+float crowdAt(const Course& c, float s) {
+  if (!c.isClimb()) return 0;
+  float top = c.summitAt();
+  return s < top ? smoothstep(top - 480, top - 30, s) : 1 - smoothstep(top, top + 150, s);
+}
+
+// The interval cues for the stage being ridden.
+struct StageCues {
+  sfx::CueTracker tracker;
+  std::vector<bool> efforts;
+  std::vector<float> targets, ends;
+  bool climb = false;
+  void stage(const Course& c) {
+    efforts.clear(), targets.clear(), ends.clear();
+    float at = 0;
+    for (auto& seg : c.segments) efforts.push_back(seg.effort), targets.push_back(seg.target), ends.push_back(at += seg.length);
+    climb = c.isClimb();
+    tracker.newStage();
+  }
+  void update(float s, float v) {
+    std::vector<sfx::Cue> out;
+    tracker.update(efforts, targets, ends, s, v, out);
+    for (sfx::Cue q : out) {
+      // A big climb's end is the summit, which has its own fanfare.
+      if (climb && (q == sfx::Cue::EndCountdown || q == sfx::Cue::EffortEnd)) continue;
+      sound::cue(q);
+    }
+  }
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -273,6 +309,8 @@ int main(int argc, char** argv) {
   renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
   Profiles profiles;
   profiles.load();
+  sfx::Mix mix = loadSoundSettings(profiles.dir());
+  if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
   update::Updater updater;
   if (!shotMode && !bench && !args.noUpdate) {
@@ -302,6 +340,8 @@ int main(int argc, char** argv) {
   Light light;
   Lens lens;
   Menu menu(profiles, hud);
+  menu.setSound(&mix, profiles.dir());
+  StageCues cues;
   menu.show(args.screen);
   enum class State { Menu, Loading, Riding, Results } state = State::Menu;
   RideLog log;
@@ -408,6 +448,7 @@ int main(int argc, char** argv) {
     }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
+    sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;
   };
@@ -427,12 +468,15 @@ int main(int argc, char** argv) {
     ride.s = std::max(0.0f, over);
     lastSeg = -1;
     summitShown = false;
+    if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
+    cues.stage(stage->course);
     nextF = buildStageAsync(journey->nextCourse(), stage->index + 1);
   };
 
   int frames = 0, shotFrames = 0;
   while (!WindowShouldClose() && !menu.quit && !restart) {
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
+    State frameState = state;  // for the menu sounds: not the key that ended a ride
     clock += dt;
     // Ride the real trainer while it's there, the fake one otherwise.
     if (hub && hub->live() != hubLive) {
@@ -483,6 +527,7 @@ int main(int argc, char** argv) {
       if (dd != 0 && !shotMode) {
         int pct = std::clamp(int(std::lround(params.difficulty * 10)) * 10 + dd * 10, 0, 150);
         params.difficulty = float(pct) / 100.0f;
+        sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
         hud.toast("Difficulty " + std::to_string(pct) + "%",
                   pct < 100 ? "Hills feel easier" : pct > 100 ? "Hills feel harder" : "Hills as they are", 2);
         Profile& p = profiles.list[size_t(profiles.last)];
@@ -491,8 +536,13 @@ int main(int argc, char** argv) {
           profiles.save();
         }
       }
-      if (IsKeyPressed(KEY_SPACE)) paused = !paused;
+      if (IsKeyPressed(KEY_SPACE)) paused = !paused, sound::cue(sfx::Cue::UiToggle);
       if (IsKeyPressed(KEY_F1)) showFps = !showFps;
+      if (IsKeyPressed(KEY_M)) {
+        mix.muted = !mix.muted;
+        saveSoundSettings(profiles.dir(), mix);
+        hud.toast(mix.muted ? "Sound off" : "Sound on", "M to turn it " + std::string(mix.muted ? "back on" : "off"), 2);
+      }
       if (confirmEnd) {
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_Y)) endRide();
         else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_N)) confirmEnd = false;
@@ -507,6 +557,7 @@ int main(int argc, char** argv) {
         ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
+      if (!paused && !confirmEnd && trans < 0) cues.update(ride.s, ride.v);
       // The next stage, once built, goes up to the GPU a slice a frame.
       if (!next && nextF.valid() && nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         next = nextF.get();
@@ -538,6 +589,7 @@ int main(int argc, char** argv) {
         std::snprintf(sub, sizeof sub, "%s  \xC2\xB7  %d m", stage->course.name.c_str(),
                       int(std::lround(stage->course.startElevation + stage->course.top())));
         hud.toast("Summit!", sub, 6);
+        sound::cue(sfx::Cue::Summit);
       }
     }
 
@@ -573,6 +625,29 @@ int main(int argc, char** argv) {
     }
 
     if (view) light = biome(view->course.biome).light;
+
+    // Sound: what's around, the bike if riding, and the keys in the menus.
+    {
+      sfx::Scene sc;
+      if (view) sc.biome = int(view->course.biome);
+      if (state == State::Riding) {
+        sc.riding = true;
+        sc.paused = paused || confirmEnd;
+        sc.mtb = stage->course.bike == Bike::Mtb;
+        sc.speed = ride.v, sc.cadence = ride.cadence, sc.power = ride.power;
+        sc.grade = stage->course.gradeAt(ride.s);
+        sc.crowd = crowdAt(stage->course, ride.s);
+      }
+      sound::scene(sc);
+      sound::mix(mix);
+      if (frameState == state && (state == State::Menu || state == State::Results)) {
+        if (pressedAny({KEY_UP, KEY_DOWN, KEY_TAB})) sound::cue(sfx::Cue::UiMove);
+        if (pressedAny({KEY_LEFT, KEY_RIGHT})) sound::cue(sfx::Cue::UiToggle);
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+          sound::cue(sfx::Cue::UiSelect);
+        if (IsKeyPressed(KEY_ESCAPE)) sound::cue(sfx::Cue::UiBack);
+      }
+    }
     if (!shotMode && !bench) strava.poll(profiles);
     BeginDrawing();
     ClearBackground(light.skyTop);
@@ -664,6 +739,7 @@ int main(int argc, char** argv) {
   if (riderLoaded) rider.unload();
   hud.unload();
   renderer.unload();
+  sound::stop();
   CloseWindow();
   return restart ? 42 : 0;
 }
