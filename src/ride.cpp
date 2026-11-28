@@ -28,6 +28,9 @@ void Ride::step(const Course& c, float watts, float dt, const RideParams& p) {
 }
 
 float FakeTrainer::watts(const Course& c, const Ride& r) const {
+  float wobble0 = 8.0f * std::sin(r.time * 0.9f);
+  if (const Segment* seg = ftp > 0 ? c.segmentAt(r.s) : nullptr; seg && seg->target != 0)
+    return std::max(0.0f, (seg->target < 0 ? 2.5f : seg->target / 100) * ftp + wobble0);
   float g = c.gradeAt(r.s);
   float steep = std::clamp(g - 6.0f, 0.0f, 4.0f) * 8.0f;
   float easy = g < -1.5f ? std::clamp(-g * 30.0f, 0.0f, target * 0.8f) : 0.0f;  // soft-pedal downhill

@@ -52,7 +52,7 @@ void Hud::toast(const std::string& title, const std::string& sub, float secs) {
   toastLeft_ = toastTotal_ = secs;
 }
 
-void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty) {
+void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty, float ftp) {
   const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
   char buf[96];
 
@@ -67,6 +67,23 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
     sub += buf;
   }
   text(sub, 52 * k, 80 * k, 24 * k, seg && seg->effort ? Color{200, 60, 50, 255} : kSoft);
+
+  // The power this part of a structured workout asks for, under the
+  // numbers: the target, and how far off it the rider is.
+  if (seg && seg->target != 0 && (ftp > 0 || seg->target < 0)) {
+    Rectangle tp{W - 28 * k - 600 * k, 186 * k, 300 * k, 64 * k};
+    panel(tp);
+    if (seg->target < 0) {
+      text("FLAT OUT!", tp.x + tp.width / 2, tp.y + 12 * k, 38 * k, Color{200, 60, 50, 255}, 1);
+    } else {
+      int want = int(std::lround(ftp * seg->target / 100 / 5) * 5);
+      std::snprintf(buf, sizeof buf, "Ride %d W", want);
+      bool close = std::fabs(r.power - float(want)) <= std::max(10.0f, want * 0.05f);
+      text(buf, tp.x + 22 * k, tp.y + 12 * k, 38 * k, kInk);
+      text(close ? "on target" : r.power < want ? "push on" : "ease off", tp.x + tp.width - 18 * k, tp.y + 22 * k,
+           22 * k, close ? Color{46, 140, 84, 255} : kSoft, -1);
+    }
+  }
 
   // Ride totals under it.
   panel({28 * k, 132 * k, 420 * k, 120 * k});

@@ -35,7 +35,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)
@@ -54,6 +54,22 @@ diorama each time, for as long as you keep pedalling:
 | Intervals | A warm-up, then each effort as a ramp from 1% below the effort grade to 1.5% above it (6 to 8.5% by default) sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
 | Random | Hilly stretches of grades across a chosen range, each about 4 minutes (by default), then a 2-minute easy stretch (down, then flat): intervals in all but name, and it keeps the pattern after the plan runs out |
 | Col des Marmottes | The original course as made |
+| Sweet spot | Steady blocks (3 x 10 min by default) at 90% of FTP on a 4% climb, 5 min easy between |
+| Pyramid | Sweet spot blocks of 5, 4, 3, 2 and 1 min with 4, 3, 2 and 1 min easy between |
+| Over-unders | Sets (3 x 12 min) alternating 2 min at 95% and 2 min at 105% of FTP; the overs are just steep enough that the road keeps the unders' pace |
+| 30/30s | Sets (3 x 10) of 30 s at 120% of FTP up a 7% kicker and 30 s easy down the far side, 5 min between sets |
+| Tempo | One long block (30 min) at 82% of FTP on a 2.5% false flat |
+| Sprints | 8 flat-out sprints of about 10 s between gantries, 3 min easy between |
+
+The last six are for adults (see Profiles) and come from the usual
+coaching recipes: power levels as
+[TrainingPeaks](https://www.trainingpeaks.com/learn/articles/power-training-levels/)
+gives them, interval types from
+[TrainerRoad](https://www.trainerroad.com/blog/interval-training-for-cyclists-interval-types-how-to-use-them/)
+and [TrainRight](https://trainright.com/key-cycling-workouts/), the pyramid
+from [BikeRadar](https://www.bikeradar.com/advice/fitness-and-training/sweet-spot-training-for-cyclists).
+Each comes with a warm-up and cool-down, and during the ride the HUD shows
+the power to hold ("Ride 220 W", or "Flat out!") and whether you're on it.
 
 Every number that shapes a workout is a setting on the ride screen, kept
 per profile in `profiles.json` so each rider finds their rides as they
@@ -65,6 +81,11 @@ left them:
 | Rolling hills | Length, steepest hill, warm-up |
 | Intervals | Efforts, each effort, recovery, effort power (% of FTP), effort grade, warm-up, cool-down; the screen shows the total time |
 | Random | Length, easiest and steepest grade, hilly and easy stretch minutes, warm-up |
+| Sweet spot, Tempo | Blocks, each block, recovery, power, grade, warm-up, cool-down |
+| Pyramid | Longest block, power, grade, warm-up, cool-down |
+| Over-unders | Sets, each set, recovery, under and over power, grade, warm-up, cool-down |
+| 30/30s | Sets, efforts a set, time between sets, power, kicker grade, warm-up, cool-down |
+| Sprints | Sprints, time between, warm-up, cool-down |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only

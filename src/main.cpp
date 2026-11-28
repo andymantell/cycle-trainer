@@ -1,7 +1,8 @@
 // Cycle trainer: ride workouts as mountains on a smart trainer.
 //
 //   trainer                         menus, then ride
-//   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic]
+//   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
+//           sweetspot|pyramid|overunders|3030|tempo|sprints]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
@@ -284,6 +285,7 @@ int main(int argc, char** argv) {
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
+    fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
     rider.load(kJerseys[p.jersey], Bike(m.spec.bike));
     riderLoaded = true;
@@ -302,10 +304,9 @@ int main(int argc, char** argv) {
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
     m.start = true;
-    const char* modes[] = {"climb", "rolling", "intervals", "random"};
-    for (int i = 0; i < 4; i++)
-      if (args.mode == modes[i]) m.spec = defaultSpec(Mode(i)), m.card = i;
-    if (args.mode == "classic") m.spec = defaultSpec(Mode::Rolling), m.card = 4;
+    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints"};
+    for (int i = 0; i < kRideCards; i++)
+      if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
     m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
@@ -477,7 +478,8 @@ int main(int argc, char** argv) {
       hud.text(msg, GetScreenWidth() / 2.0f - hud.measure("Building your mountain", 40 * k) / 2,
                GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
     } else if (blend > 0.5f) {
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty);
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty,
+               profiles.list[size_t(profiles.last)].ftp);
     }
     EndDrawing();
     frames++;
