@@ -90,6 +90,7 @@ void Menu::profilesScreen() {
     profiles_.last = cursor_;
     profiles_.save();
     screen_ = Screen::Workout;
+    mode_ = list[size_t(cursor_)].lastCard;
     cursor_ = 0;
     return;
   }
@@ -341,8 +342,7 @@ void Menu::restoreWindow() {
 
 MenuResult Menu::workoutScreen() {
   float k = K(), W = float(GetScreenWidth());
-  const Profile& p = profile();
-  title("What's the ride?", p.name + "  \xC2\xB7  FTP " + std::to_string(int(p.ftp)) + " W");
+  title("What's the ride?", profile().name + "  \xC2\xB7  FTP " + std::to_string(int(profile().ftp)) + " W");
   const char* names[] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes"};
   const char* blurbs[] = {"One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
                           "Steep efforts, easy road between", "Grades all over the range, rests mixed in",
@@ -370,69 +370,126 @@ MenuResult Menu::workoutScreen() {
       DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, c);
     }
   }
-  float bw = hud_.measure(blurbs[mode_], 30 * k) + 60 * k;
-  hud_.panel({W / 2 - bw / 2, y0 + ch + 16 * k, bw, 54 * k}, {38, 44, 56, 170});
-  hud_.text(blurbs[mode_], W / 2, y0 + ch + 24 * k, 30 * k, WHITE, 1);
+  // Every setting for the chosen card, kept on the profile so each rider
+  // finds the ride as they left it.
+  Profile& p = profile();
+  WorkoutSpec& w = p.rides[size_t(mode_)];
+  w.mode = mode_ == 4 ? Mode::Rolling : Mode(mode_);
+  w.ftp = p.ftp;
+  w.mass = p.mass();
 
-  // Options for the chosen card.
+  std::string blurb = blurbs[mode_];
+  if (mode_ == 2) {  // intervals have no length setting: say what the settings add up to
+    WorkoutStream plan(w);
+    blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(plan.plannedMinutes()))) + " min";
+  }
+  float bw = hud_.measure(blurb, 30 * k) + 60 * k;
+  hud_.panel({W / 2 - bw / 2, y0 + ch + 16 * k, bw, 54 * k}, {38, 44, 56, 170});
+  hud_.text(blurb, W / 2, y0 + ch + 24 * k, 30 * k, WHITE, 1);
+
   struct Opt {
     const char* label;
-    int* value;
-    int lo, hi, step;
+    float* f;  // one of f or i
+    int* i;
+    float lo, hi, step;
     const char* unit;
+    const char* const* names = nullptr;  // words for 0, 1, ... instead of numbers
   };
-  static int minutes = 45, reps = 5, work = 4, rest = 3, gmin = -4, gmax = 9;
+  static const char* const kRoute[] = {"New", "Same as last"};
+  static int sameRoute;  // the bool, as a number to step
+  sameRoute = w.sameRoute ? 1 : 0;
+  auto num = [](const char* l, int* v, float lo, float hi, float st, const char* u) { return Opt{l, nullptr, v, lo, hi, st, u}; };
+  auto real = [](const char* l, float* v, float lo, float hi, float st, const char* u) { return Opt{l, v, nullptr, lo, hi, st, u}; };
   std::vector<Opt> opts;
-  if (mode_ < 4) opts.push_back({"Length", &minutes, 15, 180, 5, "min"});
-  if (mode_ == 2) {
-    opts.push_back({"Efforts", &reps, 1, 12, 1, ""});
-    opts.push_back({"Each effort", &work, 1, 20, 1, "min"});
-    opts.push_back({"Recovery", &rest, 1, 10, 1, "min"});
+  switch (mode_) {
+    case 0:
+      opts.push_back(num("Length", &w.minutes, 15, 180, 5, "min"));
+      opts.push_back(real("Easiest ramp", &w.minGrade, 2, 12, 0.5f, "%"));
+      opts.push_back(real("Steepest ramp", &w.maxGrade, 3, 15, 0.5f, "%"));
+      break;
+    case 1:
+      opts.push_back(num("Length", &w.minutes, 15, 180, 5, "min"));
+      opts.push_back(real("Steepest hill", &w.hillGrade, 2, 12, 0.5f, "%"));
+      opts.push_back(num("Warm-up", &w.warmMin, 0, 20, 1, "min"));
+      break;
+    case 2:
+      opts.push_back(num("Efforts", &w.reps, 1, 12, 1, ""));
+      opts.push_back(num("Each effort", &w.workMin, 1, 20, 1, "min"));
+      opts.push_back(num("Recovery", &w.restMin, 1, 10, 1, "min"));
+      opts.push_back(real("Effort power", &w.effortPct, 80, 150, 5, "% FTP"));
+      opts.push_back(real("Effort grade", &w.effortGrade, 0, 12, 0.5f, "%"));
+      opts.push_back(num("Warm-up", &w.warmMin, 0, 20, 1, "min"));
+      opts.push_back(num("Cool-down", &w.coolMin, 0, 20, 1, "min"));
+      break;
+    case 3:
+      opts.push_back(num("Length", &w.minutes, 15, 180, 5, "min"));
+      opts.push_back(real("Easiest grade", &w.minGrade, -8, 0, 1, "%"));
+      opts.push_back(real("Steepest grade", &w.maxGrade, 2, 14, 1, "%"));
+      opts.push_back(num("Warm-up", &w.warmMin, 0, 20, 1, "min"));
+      break;
+    default: break;
   }
-  if (mode_ == 3) {
-    opts.push_back({"Easiest grade", &gmin, -8, 0, 1, "%"});
-    opts.push_back({"Steepest grade", &gmax, 2, 14, 1, "%"});
-  }
-  int rows = int(opts.size()) + 1;  // + Start
-  if (pressed(KEY_DOWN)) cursor_ = std::min(rows, cursor_ + 1);
+  opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
+  if (mode_ < 4) opts.push_back({"Route", nullptr, &sameRoute, 0, 1, 1, "", kRoute});
+
+  const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
+  if (pressed(KEY_DOWN)) cursor_ = std::min(n + 1, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
-  float ow = 760 * k, rh = 66 * k, ox = W / 2 - ow / 2, oy = y0 + ch + 90 * k;
-  hud_.panel({ox - 20 * k, oy - 16 * k, ow + 40 * k, rows * rh + 24 * k}, kCard);
-  for (int i = 0; i < rows; i++) {
-    float y = oy + i * rh;
+  float cw2 = cols == 2 ? 640 * k : 760 * k, cgap = 40 * k, rh = 60 * k;
+  float tw = cols * cw2 + (cols - 1) * cgap, ox = W / 2 - tw / 2, oy = y0 + ch + 90 * k;
+  hud_.panel({ox - 20 * k, oy - 16 * k, tw + 40 * k, (perCol + 1) * rh + 24 * k}, kCard);
+  for (int i = 0; i <= n; i++) {
+    bool start = i == n;
+    float x = start ? ox : ox + float(i / perCol) * (cw2 + cgap), y = oy + float(start ? perCol : i % perCol) * rh;
+    float rw = start ? tw : cw2;
+    Rectangle row{x, y, rw, rh - 8 * k};
+    bool hover = CheckCollisionPointRec(mouse, row);
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i + 1;
     bool on = cursor_ == i + 1;
-    if (on) DrawRectangleRounded({ox, y, ow, rh - 8 * k}, 0.3f, 8, {31, 143, 214, 40});
-    if (i < int(opts.size())) {
-      Opt& o = opts[size_t(i)];
-      if (on && pressed(KEY_RIGHT)) *o.value = std::min(o.hi, *o.value + o.step);
-      if (on && pressed(KEY_LEFT)) *o.value = std::max(o.lo, *o.value - o.step);
-      hud_.text(o.label, ox + 24 * k, y + 14 * k, 30 * k, kSoft);
-      hud_.text("<  " + std::to_string(*o.value) + " " + o.unit + "  >", ox + ow - 24 * k, y + 10 * k, 36 * k, kInk, -1);
-    } else {
-      hud_.text("Start riding", ox + ow / 2, y + 10 * k, 38 * k, kAccent, 1);
+    if (on) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
+    if (start) {
+      hud_.text("Start riding", x + rw / 2, y + 8 * k, 38 * k, kAccent, 1);
+      continue;
     }
+    Opt& o = opts[size_t(i)];
+    float v = o.f ? *o.f : float(*o.i);
+    float dv = (on && pressed(KEY_RIGHT) ? o.step : 0) - (on && pressed(KEY_LEFT) ? o.step : 0);
+    // A click on the value's left half steps down, on its right half up.
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && mouse.x > x + rw * 0.55f)
+      dv = mouse.x < x + rw * 0.78f ? -o.step : o.step;
+    v = std::clamp(v + dv, o.lo, o.hi);
+    if (o.f) *o.f = v;
+    else *o.i = int(std::lround(v));
+    char val[48];
+    if (o.names) std::snprintf(val, sizeof val, "%s", o.names[int(v)]);
+    else if (o.f && std::fmod(o.step, 1.0f) != 0) std::snprintf(val, sizeof val, "%.1f%s%s", v, *o.unit == '%' ? "" : " ", o.unit);
+    else std::snprintf(val, sizeof val, "%d%s%s", int(std::lround(v)), *o.unit == '%' || !*o.unit ? "" : " ", o.unit);
+    hud_.text(o.label, x + 24 * k, y + 13 * k, 28 * k, kSoft);
+    hud_.text(std::string("<  ") + val + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
   }
-  if (gmax <= gmin) gmax = gmin + 2;
-  hint("Left/Right: choose   Up/Down: options   Enter: start   Esc: back");
+  w.sameRoute = sameRoute == 1;
+  // Keep a range a range.
+  if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
+  if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;
+
+  hint("Left/Right: choose   Up/Down: settings   +/-: difficulty while riding   Enter: start   Esc: back");
   if (IsKeyPressed(KEY_ESCAPE)) {
+    profiles_.save();
     screen_ = Screen::Profiles;
     cursor_ = profiles_.last;
     return {};
   }
-  if (IsKeyPressed(KEY_ENTER)) {
+  bool clickStart = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+                    CheckCollisionPointRec(mouse, {ox, oy + float(perCol) * rh, tw, rh - 8 * k});
+  if (IsKeyPressed(KEY_ENTER) || clickStart) {
+    if (!w.sameRoute || w.seed <= 1) w.seed = unsigned(GetRandomValue(2, 1 << 30));
+    p.lastCard = mode_;
+    profiles_.save();
     MenuResult r;
     r.start = true;
     r.classic = mode_ == 4;
-    r.spec.mode = mode_ == 4 ? Mode::Rolling : Mode(mode_);
-    r.spec.minutes = minutes;
-    r.spec.reps = reps;
-    r.spec.workMin = work;
-    r.spec.restMin = rest;
-    r.spec.minGrade = float(gmin);
-    r.spec.maxGrade = float(gmax);
-    r.spec.ftp = p.ftp;
-    r.spec.mass = p.mass();
-    r.spec.seed = unsigned(GetRandomValue(1, 1 << 30));
+    r.card = mode_;
+    r.spec = w;
     return r;
   }
   return {};

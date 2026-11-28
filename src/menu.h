@@ -13,6 +13,7 @@
 struct MenuResult {
   bool start = false;
   bool classic = false;  // the Col des Marmottes as made, then free ride
+  int card = 0;          // which ride-screen card, for kRideCards
   WorkoutSpec spec;
 };
 
@@ -22,8 +23,9 @@ class Menu {
   // Call between BeginDrawing/EndDrawing, over the backdrop.
   MenuResult frame();
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
+  Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen) { screen_ = Screen(screen); }  // for screenshots
+  void show(int screen) { screen_ = Screen(screen), mode_ = profile().lastCard; }  // for screenshots
 
  private:
   enum class Screen { Profiles, Edit, Strava, Workout } screen_ = Screen::Profiles;

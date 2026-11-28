@@ -25,8 +25,8 @@ cmake --build build
 ./build/trainer --bench 60      # ride a climb unattended, print frame times
 ```
 
-**Riding:** Up/Down change the fake trainer's power by 10 W, O toggles the
-overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
+**Riding:** Up/Down change the fake trainer's power by 10 W, + and - change
+the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
 goes back to the menus.
 
 Stills without a display (this is how the pictures in `docs/shots` are made):
@@ -35,6 +35,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic   --seed S   --secs N (ride first)
 #   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
+#   --difficulty PCT (0-150)
 ```
 
 ## Workouts become road
@@ -45,11 +46,30 @@ diorama each time, for as long as you keep pedalling:
 
 | Workout | The road |
 |---|---|
-| Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% with a brief easing now and then, a summit with fans and an arch, a long descent |
-| Rolling hills | Up 2 to 6.5%, over, down 1 to 5%, along; repeated |
-| Intervals | A warm-up, then each effort as a 6 to 8.5% ramp sized to take the effort's minutes at 105% of FTP, each recovery as a descent then flat road; red gantries mark the starts, blue the ends |
+| Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% (by default) with a brief easing now and then, a summit with fans and an arch, a long descent |
+| Rolling hills | Up 2 to 6.5% (by default), over, down, along; repeated |
+| Intervals | A warm-up, then each effort as a ramp (7 to 8.5% by default) sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
 | Random | Grades across a chosen range, with a rest (flat or downhill) after every few |
 | Col des Marmottes | The original course as made |
+
+Every number that shapes a workout is a setting on the ride screen, kept
+per profile in `profiles.json` so each rider finds their rides as they
+left them:
+
+| Card | Settings |
+|---|---|
+| Big climb | Length, easiest and steepest ramp |
+| Rolling hills | Length, steepest hill, warm-up |
+| Intervals | Efforts, each effort, recovery, effort power (% of FTP), effort grade, warm-up, cool-down; the screen shows the total time |
+| Random | Length, easiest and steepest grade, warm-up |
+| All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
+
+Difficulty is how much of each uphill the rider feels, from 0% (flat) to
+150%; downhills stay as they are. It works like a smart trainer's
+"trainer difficulty": the road on screen doesn't change, only the speed it
+costs (and, once the Hub is connected, the resistance). It can be changed
+mid-ride with + and -, and the change is kept for that profile's next ride
+of the same kind.
 
 Time-based parts become distances through the speed the profile's rider
 would hold at that power, from the cycling power equation and their weight.
@@ -90,7 +110,9 @@ whatever `"browser": "..."` in `config.json` names. A request without the
 screen falls back to the phone: a QR code for the sign-in, then the code
 from the address of the page the phone can't load, typed in.
 
-`ctest --test-dir build` runs `test/strava_login_test.cpp`, which plays
+`ctest --test-dir build` runs the tests: `test/workout_test.cpp` checks the
+workout plans follow their settings, the difficulty control and ride
+settings surviving a save and load; `test/strava_login_test.cpp` plays
 Strava's redirect against the listener with a fake browser. Not yet tried
 against Strava itself: that it accepts a port on a `localhost` redirect is
 assumed (its docs say only that localhost is allowed), and the upload

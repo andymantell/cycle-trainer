@@ -50,7 +50,7 @@ void Hud::toast(const std::string& title, const std::string& sub, float secs) {
   toastLeft_ = toastTotal_ = secs;
 }
 
-void Hud::draw(const Course& c, const Ride& r, int stage, float fps) {
+void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty) {
   const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
   char buf[96];
 
@@ -101,6 +101,14 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps) {
   std::snprintf(buf, sizeof buf, "%.1f%%", g);
   text(buf, chip.x + chip.width - 22 * k, chip.y + 10 * k, 64 * k, WHITE, -1);
   text("GRADE", chip.x + 20 * k, chip.y + 30 * k, 22 * k, {255, 255, 255, 220});
+  // With the difficulty turned down (or up), what the legs feel.
+  if (std::fabs(difficulty - 1) > 0.01f) {
+    Rectangle d{chip.x - 40 * k, chip.y + chip.height + 12 * k, chip.width + 40 * k, 44 * k};
+    panel(d);
+    std::snprintf(buf, sizeof buf, "Difficulty %d%%  \xC2\xB7  feels %.1f%%", int(std::lround(difficulty * 100)),
+                  feltGrade(g, difficulty));
+    text(buf, d.x + d.width / 2, d.y + 9 * k, 24 * k, kSoft, 1);
+  }
 
   // The stage's profile along the bottom, coloured by grade, efforts
   // marked with a bar above, the rider's place on it.
