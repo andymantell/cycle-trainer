@@ -15,6 +15,22 @@ Color shade(Color c, float f) {
   return {ch(c.r), ch(c.g), ch(c.b), c.a};
 }
 
+bool boxInView(const BoundingBox& b, const Matrix& m, float pad) {
+  // Clip-space corners; the box is out only if all eight are beyond one
+  // of the six planes.
+  int out[6] = {0, 0, 0, 0, 0, 0};
+  for (int i = 0; i < 8; i++) {
+    float x = (i & 1) ? b.max.x + pad : b.min.x - pad, y = (i & 2) ? b.max.y + pad : b.min.y - pad,
+          z = (i & 4) ? b.max.z + pad : b.min.z - pad;
+    float cx = m.m0 * x + m.m4 * y + m.m8 * z + m.m12, cy = m.m1 * x + m.m5 * y + m.m9 * z + m.m13,
+          cz = m.m2 * x + m.m6 * y + m.m10 * z + m.m14, cw = m.m3 * x + m.m7 * y + m.m11 * z + m.m15;
+    out[0] += cx < -cw, out[1] += cx > cw, out[2] += cy < -cw, out[3] += cy > cw, out[4] += cz < -cw, out[5] += cz > cw;
+  }
+  for (int k : out)
+    if (k == 8) return false;
+  return true;
+}
+
 void Soup::append(const Soup& s, Matrix m, float tint, bool sway) {
   pos.reserve(pos.size() + s.pos.size());
   col.reserve(col.size() + s.col.size());
@@ -40,6 +56,8 @@ void preloadParts() {
   }
   UnloadDirectoryFiles(files);
 }
+
+bool hasPart(const std::string& name) { return gParts.count(name) > 0; }
 
 const Soup& part(const std::string& name) {
   auto it = gParts.find(name);

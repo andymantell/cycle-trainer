@@ -27,5 +27,5 @@ class Rider {
  private:
   Bike bike_ = Bike::Road;
   Geometry g_{};
-  Mesh frame_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{};
+  Mesh frame_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{}, foot_{};
 };

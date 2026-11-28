@@ -40,6 +40,7 @@
 #include "ride.h"
 #include "rider.h"
 #include "rlgl.h"
+#include "sheet.h"
 #include "stage.h"
 #include "updater.h"
 #include "workout.h"
@@ -62,6 +63,8 @@ struct Args {
   int w = 0, h = 0;
   bool windowed = false, low = false, noUpdate = false;
   int screen = 0;  // which menu screen a --view menu shot shows
+  std::string model;   // --view models: which models (all of them if empty)
+  float yaw = 25, pitch = 24;
 };
 
 Args parse(int argc, char** argv) {
@@ -82,6 +85,9 @@ Args parse(int argc, char** argv) {
     else if (s == "--low") a.low = true;
     else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--screen") a.screen = std::stoi(next());
+    else if (s == "--model") a.model = next();
+    else if (s == "--yaw") a.yaw = std::stof(next());
+    else if (s == "--pitch") a.pitch = std::stof(next());
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
@@ -170,17 +176,36 @@ BlockView blockOf(const Stage& st) {
           std::max(t.maxX - t.minX, t.maxZ - t.minZ)};
 }
 
-void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, Vector3 target, float viewRadius, float clock,
+// Triangles sent to the GPU, per pass, since the last reset (for --bench).
+long gDrawn[2] = {0, 0};
+
+void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D& cam, float viewRadius, float clock,
                const Rider* rider, const Ride* ride, Matrix bike) {
+  Vector3 target = cam.target;
+  // A tile is drawn if it is near enough and some of it is inside this
+  // pass's view: the camera's, or the box the sun's shadow map covers.
+  // The pad is for what the wind sways and for the edge of the shadow blur.
+  Matrix viewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
   auto near = [&](const Tile& tile) {
     Vector3 c = Vector3Scale(Vector3Add(tile.box.min, tile.box.max), 0.5f);
     float half = std::max(tile.box.max.x - tile.box.min.x, tile.box.max.z - tile.box.min.z) / 2;
-    return Vector2Distance({c.x, c.z}, {target.x, target.z}) < viewRadius + half;
+    if (Vector2Distance({c.x, c.z}, {target.x, target.z}) >= viewRadius + half) return false;
+    if (!boxInView(tile.box, viewProj, 2.0f)) return false;
+    gDrawn[pass == Pass::Scene] += tile.mesh.triangleCount;
+    return true;
   };
+  // What stands on the land throws short shadows (the land itself can
+  // throw long ones), so in the shadow pass a scenery tile is only worth
+  // drawing if it is within a shadow's length of what the camera sees.
+  const float kShadowReach = 20;
+  Matrix camViewProj = MatrixMultiply(
+      GetCameraMatrix(cam), MatrixPerspective(cam.fovy * DEG2RAD, double(GetScreenWidth()) / GetScreenHeight(), 1.0, 20000.0));
   for (auto& tile : st.terrain->tiles)
     if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
-  for (auto& tile : st.scenery.tiles)
+  for (auto& tile : st.scenery.tiles) {
+    if (pass == Pass::Shadow && !boxInView(tile.box, camViewProj, kShadowReach)) continue;
     if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
+  }
   if (pass == Pass::Scene) {
     r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
@@ -241,6 +266,14 @@ int main(int argc, char** argv) {
   bool restart = false;
   std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
   std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
+
+  if (shotMode && args.view == "models") {
+    modelSheet(renderer, args.model, args.yaw, args.pitch, args.zoom, args.shot);
+    renderer.unload();
+    hud.unload();
+    CloseWindow();
+    return 0;
+  }
 
   Light light;
   Lens lens;
@@ -509,7 +542,7 @@ int main(int argc, char** argv) {
       float shadowExtent = Lerp(blockOf(*view).size * 1.4f, 180.0f * zoom, blend);
       bool withRider = state == State::Riding;
       renderer.frame(cam, cam.target, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
-        drawStage(*view, renderer, m, pass, cam.target, blend > 0.98f ? viewRadius : 1e9f, clock,
+        drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock,
                   withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike);
       });
     } else {
@@ -562,6 +595,7 @@ int main(int argc, char** argv) {
     EndDrawing();
     frames++;
     if (bench && state == State::Riding) {
+      if (frameMs.empty()) gDrawn[0] = gDrawn[1] = 0;
       frameMs.push_back(GetFrameTime() * 1000);
       if (ride.time > args.bench) break;
     }
@@ -577,6 +611,8 @@ int main(int argc, char** argv) {
     float avg = 0;
     for (float x : v) avg += x;
     avg /= float(v.size());
+    std::printf("bench: %.0fk triangles a frame in the shadow pass, %.0fk in the scene\n",
+                double(gDrawn[0]) / double(frameMs.size()) / 1000, double(gDrawn[1]) / double(frameMs.size()) / 1000);
     std::printf("bench: %zu frames at %dx%d, average %.1f ms (%.0f fps), median %.1f ms, 95th %.1f ms, worst %.1f ms\n",
                 v.size(), GetScreenWidth(), GetScreenHeight(), avg, 1000 / avg, v[v.size() / 2],
                 v[size_t(float(v.size()) * 0.95f)], v.back());

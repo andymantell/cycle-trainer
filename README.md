@@ -11,7 +11,8 @@ booting straight into the game. The design discussion is in the Claude Doc
 ![Riding each kind of stage](docs/shots/riding.png)
 ![A climb stage, and its summit](docs/shots/climb.png)
 ![Profiles, a profile, Strava, the workout picker](docs/shots/menus.png)
-![Every model, rendered in Blender](docs/shots/models.png)
+![The alpine models, on the game's own model sheet](docs/shots/models.png)
+![The biomes' models and both bikes](docs/shots/models_biomes.png)
 ![The same climb in each biome, and a mountain bike trail](docs/shots/biomes.png)
 ![Riding in the woods, the canyon, the snow, by the sea, in Tuscany and on the moor](docs/shots/riding_biomes.png)
 
@@ -24,7 +25,7 @@ cmake --build build
 ./build/trainer                 # fullscreen: profiles, workout, ride
 ./build/trainer --windowed      # in a window
 ./build/trainer --low           # smaller shadow map, for a struggling GPU
-./build/trainer --bench 60      # ride a climb unattended, print frame times
+./build/trainer --bench 60      # ride a climb unattended, print frame times and triangles drawn
 ```
 
 **Riding:** Up/Down change the fake trainer's power by 10 W, + and - change
@@ -165,7 +166,11 @@ settings surviving a save and load; `test/world_test.cpp` checks the
 Mixed biome order, trail grades keeping the climbing, the trail never
 running over itself, each biome's land (the road on it, the sea round the
 coast, no lakes in the canyon), every biome's models being there, and bike
-and scenery surviving a save and load; `test/updater_test.cpp` and
+and scenery surviving a save and load; `test/models_test.cpp` checks every
+model file (its triangle budget, that it stands on the ground, that a far
+model matches its near one), that both bikes' parts fit together (wheel
+size, crank length, the shoe resting on the pedal rather than in it, the
+kit colours being there to swap) and the view culling; `test/updater_test.cpp` and
 `test/launcher_test.sh` cover updates; `test/strava_login_test.cpp` plays
 Strava's redirect against the listener with a fake browser. Not yet tried
 against Strava itself: that it accepts a port on a `localhost` redirect is
@@ -243,16 +248,13 @@ so the same effort covers less ground, and timed efforts are sized for it.
 The rider sits up on a green full-suspension bike with flat bars, baggies,
 knee pads and a visor, and leans into bends on either bike.
 
-The props are made by `blender/biomes.py` (kept apart from `assets.py` so
-the original set isn't rebuilt by a newer Blender):
+The props are made by `blender/biomes.py` (see Models below).
 
-```bash
-blender -b --factory-startup -P blender/biomes.py -- assets/models [names...]
-```
-
-Each biome's scenery has been trimmed to within about a third of the
-alpine biome's triangle count, but none of this has been tried on the
-HD 4000 yet: `--bench` with `--biome` on the laptop will say.
+Each biome now draws fewer triangles a frame than it did (on a rolling
+stage 118k against 195k in the woods, 99k against 226k in the snow, 87k
+against 254k on the coast, shadow and scene passes together), but none of
+this has been tried on the HD 4000 yet: `--bench` with `--biome` on the
+laptop will say.
 
 ## How it is put together
 
@@ -272,7 +274,8 @@ HD 4000 yet: `--bench` with `--biome` on the laptop will say.
 | `src/hud.*` | The numbers and the coloured course profile |
 | `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
-| `blender/assets.py` | Builds every model and exports `assets/models/*.glb` |
+| `src/sheet.*` | `--view models`: a sheet of any models, lit as in the game, for checking them |
+| `blender/assets.py`, `blender/biomes.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
 
 The look is a tilt-shift diorama: low-poly, flat-shaded, a long lens
 looking down at the mountain, with the blur band on the rider. The whole
@@ -281,18 +284,50 @@ which you see in the overview and at the start.
 
 ### Models
 
-Every model is made by `blender/assets.py`, so they can be changed and
-rebuilt rather than edited by hand, and `blender/preview.py` renders a
-contact sheet of them with Cycles:
+Every model is made by `blender/assets.py` (the alpine set, the road bike
+and its rider) or `blender/biomes.py` (the other biomes, trail furniture,
+the mountain bike), so they can be changed and rebuilt rather than edited
+by hand. Both run in Blender, or in plain Python with the `bpy` wheel:
 
 ```bash
-blender -b --factory-startup -P blender/assets.py -- assets/models
-blender -b --factory-startup -P blender/preview.py -- assets/models docs/shots/models.png
+blender -b --factory-startup -P blender/assets.py -- assets/models [names...]
+python3 blender/biomes.py -- assets/models palm deer     # only the models whose names start so
 ```
 
-The bike and rider are exported in parts (frame, wheel, crank, pedal, body,
-thigh, shin), each with its origin at its pivot; `src/rider.cpp` puts them
-together and turns them every frame, so the legs follow the real cadence.
+They build with `blender/kit.py`: tubes along a path, lofts, lathes,
+prisms, lumpy blobs and chopped boulders, gathered into one mesh with a
+colour per face. A colour can be a function of where a face is and which
+way it points, which is how the models get their shading painted in
+(lighter tops, darker undersides, dappled leaves, bands of rock) for
+free: the game bakes each face's colour into its vertices and has no
+textures. The kit also has whole trees and houses (`conifer`,
+`broadleaf`, `gable_house`, `window`) that both scripts share.
+
+To look at models as the game draws them, without riding to find them:
+
+```bash
+./build/trainer --shot sheet.png --view models                        # the alpine set
+./build/trainer --shot sheet.png --view models --model "palm_0,deer;mtb,rider" --yaw 40 --pitch 20 --zoom 0.6
+```
+
+Rows are separated by `;`, and `rider` and `mtb` stand for the assembled
+bikes. `--zoom` below 1 moves the camera in.
+
+What stands in thousands is kept lean, and `test/models_test.cpp` holds
+each kind of model to a triangle budget. Trees, rocks and ground cover
+come in two weights: the full model within 35 m of the road
+(`kFullDetail` in `src/scenery.cpp`), and a `<name>_far.glb` of two dozen
+triangles in the same shape and colours for the rest of the land. A new
+plant gets this for free by having a `_far` file beside it. Scenery is
+merged into 64 m tiles; a tile is drawn only if its box is in the
+camera's view, and casts shadows only if it is within 20 m of that view.
+`--bench` prints the triangles drawn a frame in each pass.
+
+The bikes and riders are exported in parts (frame, wheel, crank, pedal,
+body, thigh, shin, foot), each with its origin at its pivot;
+`src/rider.cpp` puts them together and turns them every frame, so the
+legs follow the real cadence. The foot is its own part so that it stays
+level on the pedal whatever the shin is doing.
 
 ## Not done yet
 

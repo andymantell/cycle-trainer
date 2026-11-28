@@ -39,6 +39,7 @@ Soup loadPart(const std::string& name);
 // is then safe from any thread.
 void preloadParts();
 const Soup& part(const std::string& name);
+bool hasPart(const std::string& name);  // whether there is such a model
 
 // Swap one baked colour for another (within a small tolerance).
 void recolour(Soup& s, Color from, Color to);
@@ -63,5 +64,10 @@ class TiledSoup {
   float size_;
   std::map<std::pair<int, int>, Soup> tiles_;
 };
+
+// Whether any of a box (grown by pad) could be on screen under a combined
+// view-projection matrix (raymath's MatrixMultiply(view, projection)).
+// Never says no to a box that is in view; it may say yes to one just out.
+bool boxInView(const BoundingBox& box, const Matrix& viewProj, float pad = 0);
 
 Color shade(Color c, float f);  // brightness multiply, clamped

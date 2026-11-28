@@ -21,8 +21,12 @@ void Rider::load(const Jersey& kit, Bike bike) {
   g_ = mtb ? kMtb : kRoad;
   // The models are made in the default kit; swap its colours for the profile's.
   Soup body = loadPart(mtb ? "mtb_body" : "rider_body");
-  recolour(body, kJerseys[0].colour, kit.colour);
-  recolour(body, kJerseys[0].trim, kit.trim);
+  // Each kit colour is in the model twice: as it is, and darker for the
+  // undersides (KIT_SHADE in blender/assets.py).
+  for (float f : {1.0f, 0.86f}) {
+    recolour(body, shade(kJerseys[0].colour, f), shade(kit.colour, f));
+    recolour(body, shade(kJerseys[0].trim, f), shade(kit.trim, f));
+  }
   frame_ = loadPart(mtb ? "mtb_frame" : "bike_frame").upload();
   wheel_ = loadPart(mtb ? "mtb_wheel" : "bike_wheel").upload();
   crank_ = loadPart("bike_crank").upload();
@@ -30,10 +34,11 @@ void Rider::load(const Jersey& kit, Bike bike) {
   body_ = body.upload();
   thigh_ = loadPart(mtb ? "mtb_thigh" : "rider_thigh").upload();
   shin_ = loadPart(mtb ? "mtb_shin" : "rider_shin").upload();
+  foot_ = loadPart(mtb ? "mtb_foot" : "rider_foot").upload();
 }
 
 void Rider::unload() {
-  for (Mesh* m : {&frame_, &wheel_, &crank_, &pedal_, &body_, &thigh_, &shin_}) UnloadMesh(*m);
+  for (Mesh* m : {&frame_, &wheel_, &crank_, &pedal_, &body_, &thigh_, &shin_, &foot_}) UnloadMesh(*m);
 }
 
 Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) const {
@@ -97,5 +102,8 @@ void Rider::draw(Material& mat, Matrix bike, const Ride& ride) const {
     float z = side * 0.09f;
     drawAt(thigh_, MatrixMultiply(MatrixRotateZ(limb(hip, knee)), at({hip.x, hip.y, z})));
     drawAt(shin_, MatrixMultiply(MatrixRotateZ(limb(knee, ankle)), at({knee.x, knee.y, z * 1.1f})));
+    // The foot stays level on the pedal whatever the shin is doing, so the
+    // shoe never tips through it.
+    drawAt(foot_, at({ankle.x, ankle.y, side * 0.125f}));
   }
 }
