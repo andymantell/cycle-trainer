@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <ctime>
 #include <string>
@@ -32,7 +33,9 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "renderer.h"
+#include "fit.h"
 #include "results.h"
+#include "strava_queue.h"
 #include "ride_log.h"
 #include "ride.h"
 #include "rider.h"
@@ -247,6 +250,7 @@ int main(int argc, char** argv) {
   RideLog log;
   ResultsScreen results(hud);
   bool confirmEnd = false;  // Esc mid-ride asks first
+  StravaQueue strava;
 
   // A diorama to sit behind the menus, built while they're up.
   std::unique_ptr<Stage> backdrop;
@@ -333,6 +337,16 @@ int main(int argc, char** argv) {
     RideSummary sum = log.summary(ride);
     bool keep = worthKeeping(sum);
     if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
+    if (keep) {
+      // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
+      bool upload = p.strava.connected() && p.strava.enabled && profiles.app.stravaReady();
+      std::string dir = upload ? pendingDir(profiles, p) : profiles.ridesDir(p);
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      std::string fit = dir + "/" + std::to_string(sum.start) + ".fit";
+      if (!writeFit(fit, log.samples(), sum)) std::printf("couldn't write %s\n", fit.c_str());
+      if (upload) strava.nudge();
+    }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
     confirmEnd = false;
@@ -478,6 +492,7 @@ int main(int argc, char** argv) {
     }
 
     if (view) light = biome(view->course.biome).light;
+    if (!shotMode && !bench) strava.poll(profiles);
     BeginDrawing();
     ClearBackground(light.skyTop);
     if (view) {
@@ -509,6 +524,7 @@ int main(int argc, char** argv) {
       hud.text(msg, GetScreenWidth() / 2.0f - hud.measure("Building your mountain", 40 * k) / 2,
                GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
     } else if (state == State::Results) {
+      results.strava = strava.status(profiles.list[size_t(profiles.last)]);
       if (results.frame()) {
         // Keep the answer with the ride, and set next time's difficulty.
         Profile& p = profiles.list[size_t(profiles.last)];

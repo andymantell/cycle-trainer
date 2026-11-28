@@ -36,8 +36,19 @@ asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 average, normalised and maximum power and the road's profile, then asks
 how it felt. Too easy makes that ride's hills 10% harder next time (the
 difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
-more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`;
+more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
+each with a FIT file of the ride (power, cadence, speed, distance and
+altitude a second at a time, then a lap, session and activity summary);
 R on the profile screen lists them.
+
+**To Strava:** for a profile connected to Strava with uploads on, the FIT
+file waits in `rides/<profile id>/pending/` and goes up in the background
+(`POST /api/v3/uploads` as a VirtualRide marked trainer, then polled every
+2 s until Strava makes it an activity), moving beside the other rides once
+Strava has it. A duplicate counts as done. Offline or refused, it tries
+again after a minute, then every five, and on the next start; the results
+screen says how it went. `CYCLE_TRAINER_STRAVA_API` points the uploads at
+a stand-in API for testing. Not yet tried against Strava itself.
 
 Stills without a display (this is how the pictures in `docs/shots` are made):
 
@@ -286,7 +297,8 @@ together and turns them every frame, so the legs follow the real cadence.
 ## Not done yet
 
 - Talking to the Zwift Hub over Bluetooth FTMS (power, cadence in; grade out).
-- FIT file recording and the Strava upload.
+- A real upload to Strava (tested only against a stand-in; the FIT file
+  decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's
   software renderer in a cloud container, so frame rates from here mean
   nothing for the HD 4000: run `--bench` on the laptop.
