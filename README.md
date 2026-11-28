@@ -9,6 +9,8 @@ booting straight into the game. The design discussion is in the Claude Doc
 
 ![The Col des Marmottes from above](docs/shots/overview.png)
 ![Riding through a hairpin](docs/shots/hairpin.png)
+![Fans on the last few hundred metres](docs/shots/fans.png)
+![Every model, rendered in Blender](docs/shots/models.png)
 
 ## Building and running
 
@@ -56,10 +58,12 @@ which you see in the overview and at the start.
 ### Models
 
 Every model is made by `blender/assets.py`, so they can be changed and
-rebuilt rather than edited by hand:
+rebuilt rather than edited by hand, and `blender/preview.py` renders a
+contact sheet of them with Cycles:
 
 ```bash
 blender -b --factory-startup -P blender/assets.py -- assets/models
+blender -b --factory-startup -P blender/preview.py -- assets/models docs/shots/models.png
 ```
 
 The bike and rider are exported in parts (frame, wheel, crank, pedal, body,

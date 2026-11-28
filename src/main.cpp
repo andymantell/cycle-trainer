@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
     followTarget.y += 1.0f;
     if (frames == 0 || shotMode) smoothTarget = followTarget;
     smoothTarget = Vector3Lerp(smoothTarget, followTarget, 1 - std::exp(-dt * 3.0f));
-    float followDist = 125 * zoom, overDist = blockSize * 3.5f;
+    float followDist = 100 * zoom, overDist = blockSize * 3.5f;
     float blend = overview ? 0.0f : smoothstep(0.0f, 1.0f, intro);
     Vector3 target = Vector3Lerp(blockCentre, smoothTarget, blend);
     float dist = overDist + (followDist - overDist) * blend;

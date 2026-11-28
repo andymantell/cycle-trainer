@@ -141,15 +141,15 @@ def flowers(i):
     for k in range(7):
         x, y = rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6)
         strut("#5d9a42", (x, y, 0), (x, y, 0.22), 0.012, verts=3)
-        ico(cols[(i + k) % 4], 0.05, (x, y, 0.24), subdiv=1)
+        cone(cols[(i + k) % 4], 0.06, 0.0, 0.07, (x, y, 0.25), verts=4, rot=(math.pi, 0, 0))
     save("flowers_%d" % i)
 
 
 def km_marker(n):
     """The white-and-yellow stones that count down a col's kilometres."""
     box(P["white"], (0.4, 0.22, 0.75), (0, 0, 0.375))
-    box(P["yellow"], (0.42, 0.24, 0.2), (0, 0, 0.85))
-    cyl(P["yellow"], 0.21, 0.24, (0, 0, 0.95), verts=10, rot=(math.pi / 2, 0, 0))
+    box(P["yellow"], (0.42, 0.24, 0.22), (0, 0, 0.86))
+    ico(P["yellow"], 0.21, (0, 0, 0.97), subdiv=2, scale=(1.0, 0.57, 0.55))
     text_mesh(str(n), 0.22, P["black"], (0, -0.125, 0.5), depth=0.01)
     text_mesh("km", 0.1, P["black"], (0, -0.125, 0.32), depth=0.01)
     save("marker_%d" % n)
@@ -249,6 +249,60 @@ def marmot():
     save("marmot")
 
 
+def spectator(i):
+    """Fans by the road near the summit. Variant 3 is the polka-dot fan."""
+    rng = random.Random(1400 + i)
+    shirts = ["#d8433b", "#f2c230", "#2e9e5b", "#f6f4ef", "#1f6fd6", "#f08a32"]
+    pants = ["#2c3e66", "#3a3a40", "#6b5440", "#2c3e66", "#d9cfb8", "#3a3a40"]
+    skin = ["#e6b48f", "#c98d63", "#8d5a3b", "#f0c6a0", "#b97a55", "#e6b48f"][i]
+    shirt, pant = shirts[i], pants[i]
+    for y in (-0.1, 0.1):
+        box(pant, (0.13, 0.13, 0.8), (0, y, 0.4))
+        box(P["black"], (0.2, 0.13, 0.07), (0.03, y, 0.035))
+    body = box(shirt, (0.26, 0.42, 0.58), (0, 0, 1.08))
+    if i == 3:  # polka dots
+        for k in range(9):
+            ico(P["red"], 0.045, (-0.13 if k % 2 else 0.13, rng.uniform(-0.18, 0.18), rng.uniform(0.85, 1.3)), subdiv=1)
+    ico(skin, 0.13, (0, 0, 1.5), subdiv=1)
+    if i in (1, 4):  # a cap
+        box(shirt if i == 1 else P["white"], (0.24, 0.24, 0.08), (0, 0, 1.62))
+        box(shirt if i == 1 else P["white"], (0.14, 0.2, 0.03), (0.14, 0, 1.59))
+    arms_up = i % 2 == 0
+    for y in (-0.25, 0.25):
+        if arms_up:
+            strut(shirt, (0, y * 0.9, 1.3), (0.05, y * 1.2, 1.85), 0.055, verts=5)
+            ico(skin, 0.06, (0.05, y * 1.2, 1.9), subdiv=1)
+        else:
+            strut(shirt, (0, y * 0.9, 1.3), (0.05, y, 0.85), 0.055, verts=5)
+    if i == 5:  # waving a flag
+        strut(P["grey"], (0.05, 0.25, 0.8), (0.05, 0.3, 2.4), 0.02, verts=4)
+        box(P["yellow"], (0.03, 0.7, 0.45), (0.05, 0.66, 2.15))
+    if i == 3:
+        box(P["white"], (0.02, 0.9, 0.5), (0.25, 0, 1.95))  # a sign held up
+        for y in (-0.25, 0.25):
+            strut(shirt, (0, y * 0.9, 1.3), (0.2, y * 0.9, 1.75), 0.055, verts=5)
+    save("fan_%d" % i)
+
+
+def camper():
+    """A camper van parked by the road for the race, awning out."""
+    box(P["white"], (5.2, 2.1, 2.2), (0, 0, 1.45))
+    box(P["white"], (1.2, 2.0, 1.2), (2.9, 0, 1.0))
+    box(P["window"], (0.08, 1.8, 0.6), (3.5, 0, 1.25))
+    box("#e7c46a", (5.2, 2.12, 0.25), (0, 0, 1.0))
+    for x in (-1.6, 0.4, 2.2):
+        box(P["window"], (0.9, 0.06, 0.5), (x - 0.6, -1.06, 1.9))
+    for x in (-1.6, 2.4):
+        for y in (-0.95, 0.95):
+            cyl(P["tyre"], 0.38, 0.25, (x, y, 0.38), verts=10, rot=(math.pi / 2, 0, 0))
+    box("#d8433b", (3.2, 1.6, 0.06), (-0.6, -1.9, 2.3), rot=(math.radians(-12), 0, 0))
+    for x in (-2.1, 0.9):
+        strut(P["grey"], (x, -2.6, 0), (x, -2.6, 2.15), 0.03, verts=4)
+    box(P["white"], (0.8, 0.8, 0.05), (-0.6, -3.3, 0.7))  # a table
+    strut(P["grey"], (-0.6, -3.3, 0), (-0.6, -3.3, 0.7), 0.03, verts=4)
+    save("camper")
+
+
 # ---------------------------------------------------------------- bike and rider
 #
 # The bike's origin is on the ground, midway between the wheels. Pivoting
@@ -327,9 +381,14 @@ def rider_body():
     hip = (-0.25, 0, 1.0)
     shoulder = (0.2, 0, 1.38)
     strut(P["shorts"], (-0.3, 0, 0.99), (-0.12, 0, 1.08), 0.13, verts=6)          # pelvis
-    t = strut(jersey, (-0.17, 0, 1.06), shoulder, 0.15, verts=6)                   # torso
-    t.scale = (1.0, 1.0, 1.0)
-    strut(trim, (0.0, 0, 1.24), (0.05, 0, 1.28), 0.155, verts=6)                   # band
+    # Torso: a rounded body leaning along the back, from hips to shoulders.
+    back = math.atan2(shoulder[2] - 1.06, shoulder[0] + 0.17)
+    t = ico(jersey, 0.15, ((-0.17 + shoulder[0]) / 2, 0, (1.06 + shoulder[2]) / 2), subdiv=2,
+            scale=(1.75, 1.15, 0.95))
+    t.rotation_euler = (0, -back, 0)
+    jitter(t, 0.006, 1310)
+    band = ico(trim, 0.152, (0.02, 0, 1.235), subdiv=2, scale=(0.35, 1.16, 0.97))
+    band.rotation_euler = (0, -back, 0)
     ico(jersey, 0.16, shoulder, subdiv=1, scale=(0.8, 1.25, 0.7))                  # shoulders
     ico(skin, 0.06, (0.27, 0, 1.45), subdiv=1)                                     # neck
     ico(skin, 0.105, (0.34, 0, 1.53), subdiv=1, scale=(1.05, 0.95, 1.0))           # head
@@ -376,6 +435,9 @@ def main():
         flowers(i)
     for n in range(1, 10):
         km_marker(n)
+    for i in range(6):
+        spectator(i)
+    camper()
     barrier()
     summit_arch("COL DES MARMOTTES", "1 842 m")
     chalet()

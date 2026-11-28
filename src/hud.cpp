@@ -72,8 +72,9 @@ void Hud::draw(const Course& c, const Ride& r, float fps) const {
   float g = c.gradeAt(r.s);
   Rectangle chip{W - 28 * k - 260 * k, py + 170 * k, 260 * k, 84 * k};
   DrawRectangleRounded({chip.x + 3 * k, chip.y + 5 * k, chip.width, chip.height}, 0.35f, 8, kShadow);
-  DrawRectangleRounded(chip, 0.35f, 8, gradeColour(g));
-  std::snprintf(buf, sizeof buf, "%.1f%%", g);
+  DrawRectangleRounded(chip, 0.35f, 8, r.finished ? Color{31, 143, 214, 255} : gradeColour(g));
+  if (r.finished) std::snprintf(buf, sizeof buf, "Top");
+  else std::snprintf(buf, sizeof buf, "%.1f%%", g);
   text(buf, chip.x + chip.width - 22 * k, chip.y + 10 * k, 64 * k, WHITE, true);
   text("GRADE", chip.x + 20 * k, chip.y + 30 * k, 22 * k, {255, 255, 255, 220});
 
@@ -102,18 +103,25 @@ void Hud::draw(const Course& c, const Ride& r, float fps) const {
     DrawTriangle({x0, base - h0 * top}, {x0, base}, {x1, base}, col);
     DrawTriangle({x0, base - h0 * top}, {x1, base}, {x1, base - h1 * top}, col);
   }
-  float fx = pr.x + pr.width * (r.s / c.length);
+  float fx = pr.x + pr.width * std::min(1.0f, r.s / c.length);
   float fy = pr.y + pr.height - 10 * k - (c.heightAt(r.s) / maxH) * (pr.height - 30 * k);
   DrawCircleV({fx, fy}, 11 * k, WHITE);
   DrawCircleV({fx, fy}, 7.5f * k, {31, 143, 214, 255});
   std::snprintf(buf, sizeof buf, "%d m", int(std::lround(c.startElevation + c.heightAt(r.s))));
-  text(buf, fx + 14 * k, fy - 34 * k, 24 * k, kInk);
+  bool flip = fx + 110 * k > pr.x + pr.width;
+  text(buf, flip ? fx - 14 * k : fx + 14 * k, fy - 34 * k, 24 * k, kInk, flip);
 
   if (r.finished) {
     const char* msg = "Summit!";
-    Vector2 m = MeasureTextEx(font_, msg, 120 * k, 0);
-    panel({W / 2 - m.x / 2 - 40 * k, H * 0.32f - 20 * k, m.x + 80 * k, 160 * k}, k);
-    text(msg, W / 2 - m.x / 2, H * 0.32f, 120 * k, kInk);
+    Vector2 m = MeasureTextEx(font_, msg, 110 * k, 0);
+    float pw = std::max(m.x, 520 * k) + 80 * k, top = H * 0.26f;
+    panel({W / 2 - pw / 2, top - 16 * k, pw, 220 * k}, k);
+    text(msg, W / 2 - m.x / 2, top, 110 * k, kInk);
+    int ft = int(r.time);
+    std::snprintf(buf, sizeof buf, "%d:%02d  \xC2\xB7  %d W average  \xC2\xB7  %.0f m/h", ft / 60, ft % 60,
+                  int(std::lround(r.time > 0 ? r.work / r.time : 0)), r.time > 0 ? c.gain() / (r.time / 3600) : 0.0f);
+    Vector2 m2 = MeasureTextEx(font_, buf, 34 * k, 0);
+    text(buf, W / 2 - m2.x / 2, top + 132 * k, 34 * k, kSoft);
   }
   if (fps > 0) {
     std::snprintf(buf, sizeof buf, "%d fps", int(fps));

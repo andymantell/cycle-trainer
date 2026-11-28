@@ -7,6 +7,7 @@
 #include "raymath.h"
 
 namespace {
+const float kRunOut = 160;  // metres of road past the summit
 struct P2 {
   float x, z, pin;
   int outside;
@@ -36,7 +37,7 @@ Road buildRoad(const Course& c) {
   // A dense polyline, then resampled by arc length.
   std::vector<P2> dense;
   float total = 0;
-  for (int leg = 0; total < c.length + 20; leg++) {
+  for (int leg = 0; total < c.length + kRunOut + 20; leg++) {
     float dir = leg % 2 == 0 ? 1.0f : -1.0f;
     float z0 = leg * c.legSpacing;
     float amp = 3.0f + 4.0f * u(rng), waves = 1.0f + std::floor(u(rng) * 2.0f), ph = u(rng) * 2 * pi;
@@ -62,7 +63,9 @@ Road buildRoad(const Course& c) {
 
   Road road;
   road.width = c.roadWidth;
-  int n = int(c.length) + 1;
+  // The road carries on over the col and down the far side, for looks.
+  int n = int(c.length + kRunOut) + 1;
+  auto heightAt = [&](float s) { return s <= c.length ? c.heightAt(s) : c.gain() - (s - c.length) * 0.04f; };
   road.pts.reserve(size_t(n));
   size_t seg = 0;
   float segStart = 0;
@@ -74,7 +77,7 @@ Road buildRoad(const Course& c) {
       if (segStart + len >= s) {
         float f = len > 0 ? (s - segStart) / len : 0;
         RoadPoint p{};
-        p.pos = {dense[seg].x + dx * f, c.heightAt(s), dense[seg].z + dz * f};
+        p.pos = {dense[seg].x + dx * f, heightAt(s), dense[seg].z + dz * f};
         p.hairpin = dense[seg].pin + (dense[seg + 1].pin - dense[seg].pin) * f;
         p.outside = dense[seg].outside ? dense[seg].outside : dense[seg + 1].outside;
         road.pts.push_back(p);

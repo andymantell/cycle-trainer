@@ -94,7 +94,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
   struct Peak {
     float x, z, h, r;
   };
-  const Vector3 summit = road.pts.back().pos;
+  const Vector3 summit = road.at(c.length).pos;
   const Peak peaks[] = {
       {summit.x - 200, top + 60, 150, 170}, {summit.x + 210, top + 80, 190, 190}, {summit.x * 0.2f, top + 190, 120, 160},
       {rx0 - 80, (rz0 + rz1) * 0.6f, 70, 150},  {rx1 + 85, (rz0 + rz1) * 0.45f, 80, 150},
@@ -256,6 +256,11 @@ Terrain::Terrain(const Course& c, const Road& road) {
     s.quad(p3, p0, down(p0), down(p3), shade(wood, 0.9f));
   }
   tiles = soup.upload();
+  {
+    long verts = 0;
+    for (auto& tl : tiles) verts += tl.mesh.vertexCount;
+    TraceLog(LOG_INFO, "terrain: %d tiles, %ld vertices", int(tiles.size()), verts);
+  }
 }
 
 float Terrain::sample(const std::vector<float>& v, float x, float z) const {

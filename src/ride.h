@@ -20,6 +20,7 @@ struct Ride {
   float crank = 0;    // crank angle, radians
   float wheel = 0;    // wheel angle, radians
   float time = 0;     // s
+  float work = 0;     // J, for the average power
   bool finished = false;
 
   void step(const Course& c, float watts, float dt, const RideParams& p = {});

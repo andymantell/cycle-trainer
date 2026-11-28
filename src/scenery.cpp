@@ -124,7 +124,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
       if (t.normalAt(px, pz).y < 0.8f || p.y > treeLine + 15) continue;
       float verge = 1 - smoothstep(hw + 2, hw + 25, t.roadDistAt(px, pz));
       float r = hash01(ix, iz, seed + 12);
-      if (r < 0.05f + 0.12f * verge)
+      if (r < 0.006f + 0.13f * verge)
         soup.at(p).append(parts["flowers_" + std::to_string(int(r * 1000) % 2)], place(p, r * 40, 1.2f));
       else if (r > 0.965f)
         soup.at(p).append(parts["bush_" + std::to_string(int(r * 1000) % 2)], place(p, r * 40, 0.8f + r));
@@ -132,7 +132,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
 
   // Kilometre stones counting down to the summit, on the right-hand verge.
   for (int k = 1; k <= 9; k++) {
-    float s = road.length() - 1000.0f * k;
+    float s = c.length - 1000.0f * k;
     if (s < 5) break;
     RoadPoint rp = road.at(s);
     Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, hw + 0.9f));
@@ -149,9 +149,43 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
     soup.at(p).append(parts["barrier"], place(p, alongYaw(rp.forward)));
   }
 
-  // The summit arch across the road near the end, and a crowd of flowers.
+  // Fans along the last few hundred metres, thicker towards the top, and
+  // camper vans parked where the road is wide enough.
   {
-    RoadPoint rp = road.at(road.length() - 12);
+    std::mt19937 fr(seed + 77);
+    std::uniform_real_distribution<float> uf(0, 1);
+    float L = c.length;
+    for (float s = L - 450; s < L - 4; s += 1.1f) {
+      float near = smoothstep(L - 450, L - 40, s);
+      for (int side = -1; side <= 1; side += 2) {
+        if (uf(fr) > 0.15f + 0.75f * near) continue;
+        RoadPoint rp = road.at(s);
+        if (rp.hairpin > 0.3f && side == rp.outside) continue;  // the barrier's there
+        float off = hw + 0.9f + uf(fr) * (1.2f + 2.5f * near);
+        Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
+        p = Vector3Add(p, Vector3Scale(rp.forward, (uf(fr) - 0.5f) * 0.8f));
+        p.y = t.heightAt(p.x, p.z);
+        Vector3 toRoad = Vector3Scale(rp.right, float(-side));
+        int kind = int(uf(fr) * 6) % 6;
+        // Their front (+X in the model) faces the road.
+        soup.at(p).append(parts["fan_" + std::to_string(kind)],
+                          place(p, alongYaw(toRoad) + (uf(fr) - 0.5f) * 0.8f, 0.95f + 0.12f * uf(fr)));
+      }
+    }
+    for (float s : {L - 900.0f, L - 620.0f, L - 300.0f}) {
+      RoadPoint rp = road.at(s);
+      Vector3 up = rp.right.z > 0 ? rp.right : Vector3Negate(rp.right);
+      Vector3 p = Vector3Add(rp.pos, Vector3Scale(up, hw + 6.5f));
+      if (!clearOfRoad(p.x, p.z, 4)) continue;
+      p.y = std::min(t.heightAt(p.x - 2, p.z), t.heightAt(p.x + 2, p.z)) - 0.1f;
+      // Parked along the road, awning (model -Y, world +Z) towards it.
+      soup.at(p).append(parts["camper"], place(p, alongYaw(rp.forward) + (Vector3DotProduct(up, rp.right) > 0 ? PI : 0)));
+    }
+  }
+
+  // The summit arch across the road near the end.
+  {
+    RoadPoint rp = road.at(c.length - 12);
     soup.at(rp.pos).append(parts["summit_arch"], place(rp.pos, faceYaw(rp.right)));
   }
 
@@ -191,6 +225,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
     }
   }
   out.tiles = soup.upload();
+  {
+    long verts = 0;
+    for (auto& tl : out.tiles) verts += tl.mesh.vertexCount;
+    TraceLog(LOG_INFO, "scenery: %d tiles, %ld vertices", int(out.tiles.size()), verts);
+  }
 
   // Clouds, drifting slowly across the diorama.
   for (int k = 0; k < 2; k++) out.clouds[k] = parts["cloud_" + std::to_string(k)].upload();

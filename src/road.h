@@ -17,7 +17,8 @@ struct RoadPoint {
 };
 
 struct Road {
-  std::vector<RoadPoint> pts;  // one per metre, pts[i] at distance i
+  // One per metre, pts[i] at distance i; it runs on past the course's end.
+  std::vector<RoadPoint> pts;
   float width = 6;
 
   RoadPoint at(float s) const;  // interpolated

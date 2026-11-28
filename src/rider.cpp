@@ -31,7 +31,9 @@ void Rider::unload() {
 
 Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) const {
   RoadPoint rp = road.at(ride.s);
-  float grade = course.gradeAt(ride.s) / 100.0f;
+  (void)course;
+  // Pitch from the road itself, which also covers the run-out past the summit.
+  float grade = (road.at(ride.s + 1).pos.y - road.at(ride.s - 1).pos.y) / 2.0f;
   Vector3 fwd = Vector3Normalize({rp.forward.x, grade, rp.forward.z});
   Vector3 right = rp.right;
   Vector3 up = Vector3Normalize(Vector3CrossProduct(right, fwd));
