@@ -44,6 +44,6 @@ missing=$(ldd "$ROOT/current/trainer" 2>/dev/null | grep "not found" || true)
 if [ -n "$missing" ]; then
   echo "The game needs libraries this computer doesn't have:" >&2
   echo "$missing" >&2
-  echo "On Debian or Ubuntu: sudo apt install libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6" >&2
+  echo "On Debian or Ubuntu: sudo apt install libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libglib2.0-0 bluez" >&2
 fi
 echo "Installed $tag in $ROOT. Start it with: $ROOT/run.sh"

@@ -6,7 +6,8 @@
 #
 # raylib 5.5 and nlohmann/json are fetched by CMake. Linux needs the X11 and
 # GL development headers for raylib (libx11-dev libxrandr-dev libxinerama-dev
-# libxcursor-dev libxi-dev libgl1-mesa-dev) and libcurl (libcurl4-openssl-dev).
+# libxcursor-dev libxi-dev libgl1-mesa-dev), libcurl (libcurl4-openssl-dev),
+# and GLib's GIO for talking to BlueZ over D-Bus (libglib2.0-dev).
 cmake_minimum_required(VERSION 3.20)
 project(cycle_trainer LANGUAGES C CXX)
 
@@ -56,11 +57,16 @@ add_executable(trainer
   src/strava_queue.cpp
   src/paths.cpp
   src/updater.cpp
+  src/ftms.cpp
+  src/ble_bluez.cpp
+  src/ble_tool.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 target_include_directories(trainer PRIVATE src third_party/qrcodegen)
-target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
+target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads PkgConfig::GIO)
 target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 set_source_files_properties(src/paths.cpp PROPERTIES COMPILE_DEFINITIONS TRAINER_VERSION="${TRAINER_VERSION}")
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -118,3 +124,15 @@ target_include_directories(strava_upload_test PRIVATE src)
 target_link_libraries(strava_upload_test PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_definitions(strava_upload_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME strava_upload COMMAND strava_upload_test)
+
+# The trainer's Bluetooth: FTMS against a stand-in central, then the BlueZ
+# code against a stand-in BlueZ on a private D-Bus.
+add_executable(ftms_test test/ftms_test.cpp src/ftms.cpp)
+target_include_directories(ftms_test PRIVATE src)
+target_link_libraries(ftms_test PRIVATE Threads::Threads)
+add_test(NAME ftms COMMAND ftms_test)
+
+add_executable(bluez_test test/bluez_test.cpp test/fake_bluez.cpp src/ble_bluez.cpp src/ftms.cpp)
+target_include_directories(bluez_test PRIVATE src test)
+target_link_libraries(bluez_test PRIVATE Threads::Threads PkgConfig::GIO)
+add_test(NAME bluez COMMAND bluez_test)
