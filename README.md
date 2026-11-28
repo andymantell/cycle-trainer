@@ -49,7 +49,7 @@ diorama each time, for as long as you keep pedalling:
 | Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% (by default) with a brief easing now and then, a summit with fans and an arch, a long descent |
 | Rolling hills | Up 2 to 6.5% (by default), over, down, along; repeated |
 | Intervals | A warm-up, then each effort as a ramp from 1% below the effort grade to 1.5% above it (6 to 8.5% by default) sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
-| Random | Grades across a chosen range, with a rest (flat or downhill) after every few |
+| Random | Hilly stretches of grades across a chosen range, each about 4 minutes (by default), then a 2-minute easy stretch (down, then flat): intervals in all but name, and it keeps the pattern after the plan runs out |
 | Col des Marmottes | The original course as made |
 
 Every number that shapes a workout is a setting on the ride screen, kept
@@ -61,8 +61,14 @@ left them:
 | Big climb | Length, easiest and steepest ramp |
 | Rolling hills | Length, steepest hill, warm-up |
 | Intervals | Efforts, each effort, recovery, effort power (% of FTP), effort grade, warm-up, cool-down; the screen shows the total time |
-| Random | Length, easiest and steepest grade, warm-up |
+| Random | Length, easiest and steepest grade, hilly and easy stretch minutes, warm-up |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
+
+A profile can give the rider's age. Under 14 the ride screen offers only
+the free-form rides (Rolling hills, Random and the Col des Marmottes) with
+just length, steepest hill, difficulty and route, rides up to 90 minutes.
+British Cycling advises no set training sessions until about that age.
+Leaving the age blank counts as an adult.
 
 Difficulty is how much of each uphill the rider feels, from 0% (flat) to
 150%; downhills stay as they are. It works like a smart trainer's
@@ -88,8 +94,8 @@ beside a summit.
 
 ## Profiles and Strava
 
-Profiles live in `~/.config/cycle-trainer/profiles.json`: name, rider and
-bike weight, FTP, kit colour, and an optional Strava connection. To connect
+Profiles live in `~/.config/cycle-trainer/profiles.json`: name, age, rider
+and bike weight, FTP, kit colour, and an optional Strava connection. To connect
 one, the install needs its own Strava API app (strava.com/settings/api,
 callback domain `localhost`), with its id and secret in
 `~/.config/cycle-trainer/config.json`:
