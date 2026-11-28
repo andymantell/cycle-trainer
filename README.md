@@ -18,7 +18,7 @@ booting straight into the game. The design discussion is in the Claude Doc
 ## Building and running
 
 ```bash
-sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev
+sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/trainer                 # fullscreen: profiles, workout, ride
@@ -27,7 +27,7 @@ cmake --build build
 ./build/trainer --bench 60      # ride a climb unattended, print frame times
 ```
 
-**Riding:** Up/Down change the fake trainer's power by 10 W, + and - change
+**Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
 the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
 goes back to the menus.
 
@@ -170,7 +170,7 @@ pre-releases are skipped by the game.
 **First install on the laptop** (into `~/cycle-trainer`):
 
 ```bash
-sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6
+sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 bluez
 curl -fsSL https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh | sh
 ~/cycle-trainer/run.sh
 ```
@@ -185,6 +185,42 @@ fails within 30 seconds of its first start, `run.sh` goes back to the one
 before and doesn't fetch that version again. `--no-update` skips the check.
 The build is made on Ubuntu 22.04, so it needs glibc 2.35 or later
 (Debian 12, Ubuntu 22.04 and newer).
+
+## The trainer over Bluetooth
+
+The game rides with the first trainer it finds that offers Bluetooth's
+Fitness Machine Service (FTMS), which the Zwift Hub does. It looks in the
+background from start-up, says "Zwift Hub connected" when it has it, and
+from then on power and cadence come from the trainer and the grade you
+feel (scaled by the difficulty) goes to it about once a second. Until then,
+or if it drops out, the fake trainer rides instead, and the game looks
+again every couple of seconds. `--fake` doesn't look at all. When the game
+quits it lets go of the trainer, so Zwift on a phone can have it.
+
+Two checks run without the game's window, and each saves what it prints to
+`~/.config/cycle-trainer/ble-scan.txt` or `ble-test.txt`:
+
+```bash
+~/cycle-trainer/current/trainer --ble-scan        # 15 s: what Bluetooth sees nearby
+~/cycle-trainer/current/trainer --ble-test        # about 90 s on the bike
+~/cycle-trainer/current/trainer --ble-test E0:11:22:33:44:55   # one trainer by address
+```
+
+`--ble-test` connects, takes control, then steps through flat, 5%, 10%,
+-3%, then plain resistance at 20% and 60%, printing power and cadence each
+second and the trainer's answer to every command. It needs BlueZ
+(`sudo apt install bluez`, and `systemctl status bluetooth` running) and
+the Hub not connected to anything else.
+
+The protocol and the trainer's state machine are in `src/ftms.*`; it talks
+to BlueZ over D-Bus in `src/ble_bluez.cpp` (with GLib's GDBus, which BlueZ
+itself needs, so it's on any machine with Bluetooth). `test/ftms_test.cpp`
+runs the protocol against a stand-in central, and `test/bluez_test.cpp` runs
+the BlueZ code against a stand-in BlueZ (`test/fake_bluez.cpp`) on a private
+D-Bus. Neither has met a real Hub: until `--ble-test` has run on the Dell,
+treat it as untried. In particular the resistance level's encoding differs
+between trainers (the spec's one byte tops out at 25.5); the test shows
+whether the Hub accepts it.
 
 ## Biomes and bikes
 
@@ -246,7 +282,8 @@ HD 4000 yet: `--bench` with `--biome` on the laptop will say.
 | `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, diorama sides |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
-| `src/ride.*` | Speed from power (gravity, rolling resistance, drag); a fake trainer |
+| `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
+| `src/ftms.*`, `src/ble*` | The real trainer: FTMS over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
@@ -277,7 +314,7 @@ together and turns them every frame, so the legs follow the real cadence.
 
 ## Not done yet
 
-- Talking to the Zwift Hub over Bluetooth FTMS (power, cadence in; grade out).
+- Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell).
 - FIT file recording and the Strava upload.
 - A results screen at the end of a ride.
 - Any test on the Dell itself. Everything so far has run under Mesa's

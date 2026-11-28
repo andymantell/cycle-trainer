@@ -10,7 +10,12 @@
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer --no-update             don't look for a newer release
 //   trainer --version               print the version
+//   trainer --fake                  don't look for a Bluetooth trainer
+//   trainer --ble-scan [secs]       list Bluetooth devices nearby, then exit
+//   trainer --ble-test [ADDRESS]    try the trainer: power, cadence, grade, resistance
 //
+// The game rides with the first FTMS trainer (a Zwift Hub) it finds over
+// Bluetooth, and the fake trainer until then or if it drops out.
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
 // wheel zoom, Space pause, F1 frame rate, Esc back to the menus.
 #include <algorithm>
@@ -22,8 +27,11 @@
 #include <string>
 #include <vector>
 
+#include "ble.h"
+#include "ble_tool.h"
 #include "biome.h"
 #include "course.h"
+#include "ftms.h"
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
@@ -55,7 +63,7 @@ struct Args {
   int difficulty = 100;
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false, noUpdate = false;
+  bool windowed = false, low = false, noUpdate = false, fake = false;
   int screen = 0;  // which menu screen a --view menu shot shows
 };
 
@@ -76,6 +84,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--windowed") a.windowed = true;
     else if (s == "--low") a.low = true;
     else if (s == "--no-update") a.noUpdate = true;
+    else if (s == "--fake") a.fake = true;
     else if (s == "--screen") a.screen = std::stoi(next());
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
@@ -198,6 +207,13 @@ int main(int argc, char** argv) {
   auto t0 = Clock::now();
   for (int i = 1; i < argc; i++)
     if (std::string(argv[i]) == "--version") return std::printf("%s\n", trainerVersion()), 0;
+  // The Bluetooth checks, without a window.
+  for (int i = 1; i < argc; i++) {
+    std::string s = argv[i];
+    bool more = i + 1 < argc && argv[i + 1][0] != '-';
+    if (s == "--ble-scan") return bleScan(more ? std::atoi(argv[i + 1]) : 15);
+    if (s == "--ble-test") return bleTest(more ? argv[i + 1] : "");
+  }
   Args args = parse(argc, argv);
   bool shotMode = !args.shot.empty(), bench = args.bench > 0;
   SetTraceLogLevel(LOG_WARNING);
@@ -234,6 +250,14 @@ int main(int argc, char** argv) {
     updater.start(trainerVersion(), exePath(), api ? api : "");
   }
   bool restart = false;
+  // The real trainer, found and connected in the background.
+  std::unique_ptr<FtmsTrainer> hub;
+  if (!shotMode && !bench && !args.fake) {
+    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), FtmsTrainer::Options{});
+    hub->start();
+  }
+  bool hubLive = false;
+  float gradeSent = -999;
   std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
   std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
 
@@ -337,6 +361,20 @@ int main(int argc, char** argv) {
   while (!WindowShouldClose() && !menu.quit && !restart) {
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
     clock += dt;
+    // Ride the real trainer while it's there, the fake one otherwise.
+    if (hub && hub->live() != hubLive) {
+      hubLive = !hubLive;
+      gradeSent = -999;
+      if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
+      else hud.toast("Trainer disconnected", "Riding the fake trainer until it's back", 4);
+      std::printf("%s\n", hub->status().c_str());
+    }
+    Trainer& trainer = hubLive ? static_cast<Trainer&>(*hub) : fake;
+    if (hubLive) {
+      float g = state == State::Riding && stage ? feltGrade(stage->course.gradeAt(ride.s), params.difficulty) : 0.0f;
+      if (paused) g = 0;
+      if (std::fabs(g - gradeSent) >= 0.05f) hub->setGrade(g), gradeSent = g;
+    }
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
     if (backdropF.valid() &&
         (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
@@ -381,7 +419,7 @@ int main(int argc, char** argv) {
       if (IsKeyPressed(KEY_F1)) showFps = !showFps;
       if (IsKeyPressed(KEY_ESCAPE)) state = State::Menu;
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
-      if (!paused && !shotMode) ride.step(stage->course, fake.watts(stage->course, ride), dt, params);
+      if (!paused && !shotMode) ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
       intro = std::min(1.0f, intro + dt / 5.0f);
       // Off the end of the stage: fly out, swap, fly in.
       if (ride.s > stage->course.length && trans < 0 &&
