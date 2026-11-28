@@ -1,7 +1,8 @@
-// The rider's progress up the course. Speed comes from power through the
-// standard cycling power equation (gravity, rolling resistance, air drag),
-// which is what the doc's plan B is; the trainer's own speed can replace
-// it later. Power comes from a fake trainer for now.
+// The rider's progress. Speed comes from power through the standard
+// cycling power equation (gravity, rolling resistance, air drag); the
+// trainer's own speed can replace it later. Power comes from a fake
+// trainer for now. Distance `s` is within the current stage; the totals
+// run across the whole ride.
 #pragma once
 #include "course.h"
 
@@ -13,21 +14,23 @@ struct RideParams {
 };
 
 struct Ride {
-  float s = 0;        // distance along the course, m
+  float s = 0;        // distance along the current stage, m
   float v = 0;        // m/s
   float power = 0;    // W
   float cadence = 0;  // rpm
   float crank = 0;    // crank angle, radians
   float wheel = 0;    // wheel angle, radians
-  float time = 0;     // s
-  float work = 0;     // J, for the average power
-  bool finished = false;
+  float time = 0;     // s, whole ride
+  float work = 0;     // J, whole ride
+  float distance = 0; // m, whole ride
+  float climbed = 0;  // m, whole ride
 
-  void step(const Course& c, float watts, float dt, const RideParams& p = {});
+  void step(const Course& c, float watts, float dt, const RideParams& p);
+  float avgPower() const { return time > 0 ? work / time : 0; }
 };
 
 // A pretend rider on a pretend trainer: holds a target power, a little
-// above it on the steep bits, with some wobble.
+// above it on the steep bits and backing off on descents, with some wobble.
 struct FakeTrainer {
   float target = 240;
   float watts(const Course& c, const Ride& r) const;

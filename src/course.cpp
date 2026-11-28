@@ -18,53 +18,80 @@ static float sampleAt(const std::vector<float>& v, float s) {
 float Course::heightAt(float s) const { return sampleAt(height, s); }
 float Course::gradeAt(float s) const { return sampleAt(grade, s); }
 
+const Segment* Course::segmentAt(float s, float* into, float* left) const {
+  float a = 0;
+  for (auto& seg : segments) {
+    if (s < a + seg.length || &seg == &segments.back()) {
+      if (into) *into = s - a;
+      if (left) *left = a + seg.length - s;
+      return &seg;
+    }
+    a += seg.length;
+  }
+  return nullptr;
+}
+
+float Course::gain() const {
+  float g = 0;
+  for (size_t i = 1; i < height.size(); i++) g += std::max(0.0f, height[i] - height[i - 1]);
+  return g;
+}
+
+float Course::top() const { return height.empty() ? 0 : *std::max_element(height.begin(), height.end()); }
+
+float Course::summitAt() const {
+  return height.empty() ? 0 : float(std::max_element(height.begin(), height.end()) - height.begin());
+}
+
+bool Course::isClimb() const {
+  // A summit worth marking: at least 120 m above the lowest point before it.
+  float s = summitAt();
+  if (s > length - 150) return false;  // the road must go over the top here
+  float low = *std::min_element(height.begin(), height.begin() + long(s) + 1);
+  return top() - low > 120;
+}
+
+Course makeCourse(std::string name, std::vector<Segment> segs, float startElevation, unsigned seed) {
+  Course c;
+  c.name = std::move(name);
+  c.seed = seed;
+  c.startElevation = startElevation;
+  c.segments = std::move(segs);
+  std::vector<float> raw;
+  for (auto& seg : c.segments) {
+    int n = std::max(1, int(std::lround(seg.length)));
+    for (int i = 0; i < n; i++) raw.push_back(seg.grade);
+  }
+  if (raw.empty()) throw std::runtime_error("course has no segments");
+  c.length = float(raw.size());
+
+  // Ease the changes of grade with a 40 m moving average, so the trainer's
+  // resistance and the road both ramp rather than step.
+  const long half = 20, n = long(raw.size());
+  std::vector<float> prefix(raw.size() + 1, 0);
+  for (size_t i = 0; i < raw.size(); i++) prefix[i + 1] = prefix[i] + raw[i];
+  c.grade.resize(raw.size() + 1);
+  for (long i = 0; i <= n; i++) {
+    long a = std::max(0L, i - half), b = std::min(n, i + half + 1);
+    float sum = prefix[size_t(b)] - prefix[size_t(a)];
+    // Pad the ends with the end grades.
+    sum += float(std::max(0L, half - i)) * raw.front() + float(std::max(0L, i + half + 1 - n)) * raw.back();
+    c.grade[size_t(i)] = sum / float(2 * half + 1);
+  }
+  c.height.resize(c.grade.size());
+  c.height[0] = 0;
+  for (size_t i = 1; i < c.grade.size(); i++) c.height[i] = c.height[i - 1] + c.grade[i - 1] / 100.0f;
+  return c;
+}
+
 Course loadCourse(const std::string& path) {
   std::ifstream in(path);
   if (!in) throw std::runtime_error("cannot open course " + path);
   nlohmann::json j;
   in >> j;
-
-  Course c;
-  c.name = j.value("name", "Unnamed");
-  c.type = j.value("type", "road");
-  c.biome = j.value("biome", "alpine");
-  c.seed = j.value("seed", 1u);
-  c.startElevation = j.value("start_elevation", 0.0f);
-  if (j.contains("road")) {
-    auto& r = j["road"];
-    c.roadWidth = r.value("width", c.roadWidth);
-    c.legLength = r.value("leg_length", c.legLength);
-    c.legSpacing = r.value("leg_spacing", c.legSpacing);
-  }
-  for (auto& p : j.value("set_pieces", nlohmann::json::array()))
-    c.setPieces.push_back({p.value("kind", ""), p.value("at", 0.0f), p.value("side", 1)});
-
-  // Raw grade per metre, straight from the segments.
-  std::vector<float> raw;
-  for (auto& seg : j.at("segments")) {
-    int n = int(std::lround(seg.at("length").get<float>()));
-    float g = seg.at("grade").get<float>();
-    for (int i = 0; i < n; i++) raw.push_back(g);
-  }
-  if (raw.empty()) throw std::runtime_error("course has no segments: " + path);
-  c.length = float(raw.size());
-
-  // Ease the changes of grade: a 40 m moving average, so the trainer's
-  // resistance and the road both ramp rather than step.
-  const int half = 20;
-  c.grade.resize(raw.size() + 1);
-  for (size_t i = 0; i <= raw.size(); i++) {
-    float sum = 0;
-    int n = 0;
-    for (int k = -half; k <= half; k++) {
-      long idx = std::clamp<long>(long(i) + k, 0, long(raw.size()) - 1);
-      sum += raw[size_t(idx)];
-      n++;
-    }
-    c.grade[i] = sum / float(n);
-  }
-  c.height.resize(c.grade.size());
-  c.height[0] = 0;
-  for (size_t i = 1; i < c.grade.size(); i++) c.height[i] = c.height[i - 1] + c.grade[i - 1] / 100.0f;
+  std::vector<Segment> segs;
+  for (auto& s : j.at("segments")) segs.push_back({s.at("length").get<float>(), s.at("grade").get<float>(), "", false});
+  Course c = makeCourse(j.value("name", "Unnamed"), segs, j.value("start_elevation", 0.0f), j.value("seed", 1u));
+  if (j.contains("road")) c.roadWidth = j["road"].value("width", c.roadWidth);
   return c;
 }

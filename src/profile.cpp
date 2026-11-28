@@ -1,0 +1,95 @@
+#include "profile.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+
+const Jersey kJerseys[] = {
+    {"Sky blue", {31, 143, 214, 255}, {255, 210, 63, 255}},  {"Racing red", {214, 52, 46, 255}, {245, 245, 245, 255}},
+    {"Forest", {46, 140, 84, 255}, {245, 220, 90, 255}},     {"Sunshine", {245, 196, 40, 255}, {40, 40, 46, 255}},
+    {"Midnight", {38, 46, 80, 255}, {240, 110, 60, 255}},    {"Pink", {232, 92, 160, 255}, {40, 40, 46, 255}},
+    {"Orange", {242, 128, 40, 255}, {255, 255, 255, 255}},   {"Purple", {120, 80, 190, 255}, {250, 210, 70, 255}},
+};
+const int kJerseyCount = int(sizeof(kJerseys) / sizeof(kJerseys[0]));
+
+using nlohmann::json;
+
+std::string Profiles::dir() const {
+  const char* xdg = std::getenv("XDG_CONFIG_HOME");
+  const char* home = std::getenv("HOME");
+  std::string base = xdg && *xdg ? xdg : std::string(home ? home : ".") + "/.config";
+  return base + "/cycle-trainer";
+}
+
+void Profiles::load() {
+  list.clear();
+  std::ifstream in(dir() + "/profiles.json");
+  if (in) {
+    try {
+      json j;
+      in >> j;
+      last = j.value("last", 0);
+      for (auto& p : j.value("profiles", json::array())) {
+        Profile pr;
+        pr.name = p.value("name", pr.name);
+        pr.riderKg = p.value("rider_kg", pr.riderKg);
+        pr.bikeKg = p.value("bike_kg", pr.bikeKg);
+        pr.ftp = p.value("ftp", pr.ftp);
+        pr.jersey = p.value("jersey", 0) % kJerseyCount;
+        if (p.contains("strava")) {
+          auto& s = p["strava"];
+          pr.strava.enabled = s.value("enabled", false);
+          pr.strava.athlete = s.value("athlete", "");
+          pr.strava.refreshToken = s.value("refresh_token", "");
+          pr.strava.accessToken = s.value("access_token", "");
+          pr.strava.expiresAt = s.value("expires_at", 0L);
+        }
+        list.push_back(pr);
+      }
+    } catch (const std::exception&) {
+      list.clear();
+    }
+  }
+  std::ifstream cin(dir() + "/config.json");
+  if (cin) {
+    try {
+      json j;
+      cin >> j;
+      app.stravaClientId = j.value("strava_client_id", "");
+      app.stravaClientSecret = j.value("strava_client_secret", "");
+    } catch (const std::exception&) {
+    }
+  }
+  if (list.empty()) list.push_back(Profile{});
+  if (last < 0 || last >= int(list.size())) last = 0;
+}
+
+void Profiles::save() const {
+  std::filesystem::create_directories(dir());
+  json j;
+  j["last"] = last;
+  j["profiles"] = json::array();
+  for (auto& p : list) {
+    j["profiles"].push_back({{"name", p.name},
+                             {"rider_kg", p.riderKg},
+                             {"bike_kg", p.bikeKg},
+                             {"ftp", p.ftp},
+                             {"jersey", p.jersey},
+                             {"strava",
+                              {{"enabled", p.strava.enabled},
+                               {"athlete", p.strava.athlete},
+                               {"refresh_token", p.strava.refreshToken},
+                               {"access_token", p.strava.accessToken},
+                               {"expires_at", p.strava.expiresAt}}}});
+  }
+  std::string path = dir() + "/profiles.json", tmp = path + ".tmp";
+  {
+    std::ofstream out(tmp);
+    out << j.dump(2) << "\n";
+  }
+  std::filesystem::rename(tmp, path);
+  // Tokens are secrets: keep the file to this user.
+  std::filesystem::permissions(path, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+                               std::filesystem::perm_options::replace);
+}

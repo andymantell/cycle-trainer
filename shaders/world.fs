@@ -15,6 +15,8 @@ uniform vec3 fogColor;
 uniform float fogStart;
 uniform float fogEnd;
 uniform vec3 camPos;
+uniform float water;  // 1 while drawing the lakes
+uniform float time;
 
 out vec4 finalColor;
 
@@ -40,6 +42,22 @@ void main() {
   if (dot(n, toCam) < 0.0) n = -n;
 
   vec3 albedo = toLinear(fragColor.rgb * colDiffuse.rgb);
+  if (water > 0.5 && n.y > 0.9) {
+    // Ripples: a normal from a few sliding waves, the sky's colour at a
+    // glancing angle, and the sun's glint.
+    vec2 p = fragWorld.xz;
+    vec2 w = vec2(sin(p.x * 0.35 + time * 1.1) + sin(p.y * 0.5 - time * 0.8) * 0.6,
+                  cos(p.y * 0.3 + time * 0.9) + cos((p.x + p.y) * 0.45 + time * 1.3) * 0.5);
+    n = normalize(vec3(w.x * 0.06, 1.0, w.y * 0.06));
+    vec3 v = normalize(camPos - fragWorld);
+    float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    vec3 h = normalize(v + sunDir);
+    float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
+    vec3 col = mix(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(n);
+    col = col / (col + vec3(0.75)) * 1.6;
+    finalColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+    return;
+  }
   float ndl = max(dot(n, sunDir), 0.0);
   float sh = ndl > 0.0 ? shadow(n) : 0.0;
   // Hemisphere ambient: sky from above, warm bounce from the ground.

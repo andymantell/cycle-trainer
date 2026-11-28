@@ -6,7 +6,7 @@
 #
 # raylib 5.5 and nlohmann/json are fetched by CMake. Linux needs the X11 and
 # GL development headers for raylib (libx11-dev libxrandr-dev libxinerama-dev
-# libxcursor-dev libxi-dev libgl1-mesa-dev).
+# libxcursor-dev libxi-dev libgl1-mesa-dev) and libcurl (libcurl4-openssl-dev).
 cmake_minimum_required(VERSION 3.20)
 project(cycle_trainer LANGUAGES C CXX)
 
@@ -37,9 +37,17 @@ add_executable(trainer
   src/rider.cpp
   src/renderer.cpp
   src/hud.cpp
-  src/ride.cpp)
-target_include_directories(trainer PRIVATE src)
-target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json)
+  src/ride.cpp
+  src/workout.cpp
+  src/stage.cpp
+  src/profile.cpp
+  src/strava.cpp
+  src/menu.cpp
+  third_party/qrcodegen/qrcodegen.cpp)
+find_package(CURL REQUIRED)
+find_package(Threads REQUIRED)
+target_include_directories(trainer PRIVATE src third_party/qrcodegen)
+target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(trainer PRIVATE -Wall -Wextra -Wno-missing-field-initializers)

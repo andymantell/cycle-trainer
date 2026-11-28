@@ -1,12 +1,13 @@
 #include "renderer.h"
 
+#include <algorithm>
 #include <string>
 
 #include "raymath.h"
 #include "rlgl.h"
 
 namespace {
-const double kShadowFar = 1400.0;
+
 std::string shaderPath(const char* name) { return std::string(TRAINER_ROOT) + "/shaders/" + name; }
 
 RenderTexture2D loadShadowTarget(int size) {
@@ -16,13 +17,11 @@ RenderTexture2D loadShadowTarget(int size) {
   // A small colour attachment as well as the depth, for drivers that won't
   // complete a depth-only framebuffer.
   t.texture.id = rlLoadTexture(nullptr, size, size, PIXELFORMAT_UNCOMPRESSED_GRAYSCALE, 1);
-  t.texture.width = size;
-  t.texture.height = size;
+  t.texture.width = t.texture.height = size;
   t.texture.format = PIXELFORMAT_UNCOMPRESSED_GRAYSCALE;
   t.texture.mipmaps = 1;
   t.depth.id = rlLoadTextureDepth(size, size, false);
-  t.depth.width = size;
-  t.depth.height = size;
+  t.depth.width = t.depth.height = size;
   t.depth.format = 19;  // DEPTH_COMPONENT_24BIT
   t.depth.mipmaps = 1;
   rlFramebufferAttach(t.id, t.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
@@ -35,13 +34,18 @@ RenderTexture2D loadShadowTarget(int size) {
 void set3(Shader s, int loc, Vector3 v) { SetShaderValue(s, loc, &v, SHADER_UNIFORM_VEC3); }
 void set1(Shader s, int loc, float v) { SetShaderValue(s, loc, &v, SHADER_UNIFORM_FLOAT); }
 Vector3 rgb(Color c) { return {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f}; }
+
+void setMatrixLocs(Shader& s) {
+  s.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(s, "matModel");
+  s.locs[SHADER_LOC_MATRIX_VIEW] = GetShaderLocation(s, "matView");
+  s.locs[SHADER_LOC_MATRIX_PROJECTION] = GetShaderLocation(s, "matProjection");
+}
 }  // namespace
 
-void Renderer::init(int width, int height) {
-  w_ = width;
-  h_ = height;
+void Renderer::init(int width, int height, int quality) {
+  shadowSize_ = quality > 0 ? 2048 : 1024;
   worldShader_ = LoadShader(shaderPath("world.vs").c_str(), shaderPath("world.fs").c_str());
-  worldShader_.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(worldShader_, "matModel");
+  setMatrixLocs(worldShader_);
   locLightVP_ = GetShaderLocation(worldShader_, "lightVP");
   locSunDir_ = GetShaderLocation(worldShader_, "sunDir");
   locSunColor_ = GetShaderLocation(worldShader_, "sunColor");
@@ -52,63 +56,87 @@ void Renderer::init(int width, int height) {
   locFogEnd_ = GetShaderLocation(worldShader_, "fogEnd");
   locCam_ = GetShaderLocation(worldShader_, "camPos");
   locShadowTexel_ = GetShaderLocation(worldShader_, "shadowTexel");
-  locShadowMap_ = GetShaderLocation(worldShader_, "shadowMap");
+  locBias_ = GetShaderLocation(worldShader_, "biasUnit");
+  locWater_ = GetShaderLocation(worldShader_, "water");
+  locTime_ = GetShaderLocation(worldShader_, "time");
   depthShader_ = LoadShader(shaderPath("depth.vs").c_str(), shaderPath("depth.fs").c_str());
-  tilt_ = LoadShader(nullptr, shaderPath("tiltshift.fs").c_str());
-  locRes_ = GetShaderLocation(tilt_, "resolution");
-  locDir_ = GetShaderLocation(tilt_, "direction");
-  locFocus_ = GetShaderLocation(tilt_, "focusY");
-  locBand_ = GetShaderLocation(tilt_, "bandHalf");
-  locRadius_ = GetShaderLocation(tilt_, "maxRadius");
-  locGrade_ = GetShaderLocation(tilt_, "grade");
+  setMatrixLocs(depthShader_);
+  locDepthTime_ = GetShaderLocation(depthShader_, "time");
+  blur_ = LoadShader(nullptr, shaderPath("blur.fs").c_str());
+  locStep_ = GetShaderLocation(blur_, "step");
+  comp_ = LoadShader(nullptr, shaderPath("composite.fs").c_str());
+  locTexel_ = GetShaderLocation(comp_, "texel");
+  locFocus_ = GetShaderLocation(comp_, "focusY");
+  locBand_ = GetShaderLocation(comp_, "bandHalf");
+  locFade_ = GetShaderLocation(comp_, "fade");
+  locBlurTex_ = GetShaderLocation(comp_, "blurTex");
 
   world = LoadMaterialDefault();
   world.shader = worldShader_;
   depth_ = LoadMaterialDefault();
   depth_.shader = depthShader_;
-
   shadow_ = loadShadowTarget(shadowSize_);
-  scene_ = LoadRenderTexture(w_, h_);
-  blur_ = LoadRenderTexture(w_, h_);
-  SetTextureFilter(scene_.texture, TEXTURE_FILTER_BILINEAR);
-  SetTextureFilter(blur_.texture, TEXTURE_FILTER_BILINEAR);
   int slot = 10;
-  SetShaderValue(worldShader_, locShadowMap_, &slot, SHADER_UNIFORM_INT);
+  SetShaderValue(worldShader_, GetShaderLocation(worldShader_, "shadowMap"), &slot, SHADER_UNIFORM_INT);
+  resize(width, height);
+}
+
+void Renderer::resize(int width, int height) {
+  if (width == w_ && height == h_) return;
+  if (w_ > 0) {
+    UnloadRenderTexture(scene_);
+    UnloadRenderTexture(halfA_);
+    UnloadRenderTexture(halfB_);
+  }
+  w_ = width;
+  h_ = height;
+  scene_ = LoadRenderTexture(w_, h_);
+  halfA_ = LoadRenderTexture(w_ / 2, h_ / 2);
+  halfB_ = LoadRenderTexture(w_ / 2, h_ / 2);
+  for (auto* t : {&scene_, &halfA_, &halfB_}) {
+    SetTextureFilter(t->texture, TEXTURE_FILTER_BILINEAR);
+    SetTextureWrap(t->texture, TEXTURE_WRAP_CLAMP);
+  }
 }
 
 void Renderer::unload() {
   UnloadRenderTexture(scene_);
-  UnloadRenderTexture(blur_);
+  UnloadRenderTexture(halfA_);
+  UnloadRenderTexture(halfB_);
   rlUnloadFramebuffer(shadow_.id);
   rlUnloadTexture(shadow_.texture.id);
   rlUnloadTexture(shadow_.depth.id);
-  UnloadShader(worldShader_);
-  UnloadShader(depthShader_);
-  UnloadShader(tilt_);
+  for (Shader s : {worldShader_, depthShader_, blur_, comp_}) UnloadShader(s);
 }
 
+void Renderer::setWater(bool on) { set1(worldShader_, locWater_, on ? 1.0f : 0.0f); }
+
 void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Light& light, const Lens& lens,
-                     const std::function<void(Material&)>& draw) {
+                     float time, const std::function<void(Material&, Pass)>& draw) {
   rlDisableBackfaceCulling();
+  set1(worldShader_, locTime_, time);
+  set1(depthShader_, locDepthTime_, time);
 
   // 1. Shadow map, from an orthographic camera looking down the sun.
   Camera3D sun{};
   Vector3 dir = Vector3Normalize(light.sunDir);
   sun.target = centre;
-  sun.position = Vector3Add(centre, Vector3Scale(dir, 600));
+  // Far enough back, and deep enough, to take in everything the extent covers.
+  float back = std::max(700.0f, extent * 1.2f);
+  double shadowFar = back * 2.2;
+  sun.position = Vector3Add(centre, Vector3Scale(dir, back));
   sun.up = {0, 1, 0};
   sun.fovy = extent;
   sun.projection = CAMERA_ORTHOGRAPHIC;
-  Matrix lightVP;
   BeginTextureMode(shadow_);
   ClearBackground(WHITE);
-  rlSetClipPlanes(1.0, kShadowFar);
+  rlSetClipPlanes(1.0, shadowFar);
   BeginMode3D(sun);
-  lightVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-  draw(depth_);
+  Matrix lightVP = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+  draw(depth_, Pass::Shadow);
   EndMode3D();
   EndTextureMode();
-  rlSetClipPlanes(1.0, 8000.0);
+  rlSetClipPlanes(1.0, 20000.0);
 
   // 2. The lit scene.
   SetShaderValueMatrix(worldShader_, locLightVP_, lightVP);
@@ -122,8 +150,8 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   set1(worldShader_, locFogEnd_, dist * 4.0f + 600);
   set3(worldShader_, locCam_, cam.position);
   set1(worldShader_, locShadowTexel_, 1.0f / float(shadowSize_));
-  // Bias in depth units: about 8 cm, plus more on faces turned from the sun.
-  set1(worldShader_, GetShaderLocation(worldShader_, "biasUnit"), 1.0f / float(kShadowFar));
+  set1(worldShader_, locBias_, 1.0f / float(shadowFar));
+  setWater(false);
 
   BeginTextureMode(scene_);
   ClearBackground(light.skyHorizon);
@@ -132,37 +160,40 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   rlActiveTextureSlot(10);
   rlEnableTexture(shadow_.depth.id);
   rlActiveTextureSlot(0);
-  draw(world);
+  draw(world, Pass::Scene);
   rlActiveTextureSlot(10);
   rlDisableTexture();
   rlActiveTextureSlot(0);
   EndMode3D();
   EndTextureMode();
 
-  // 3. Tilt-shift: blur across into blur_, then down onto the screen.
-  Vector2 res{float(w_), float(h_)};
-  float focus = 1.0f - lens.focusY;  // render textures are upside down
-  float radius = lens.maxRadius * float(h_) / 1080.0f;
-  SetShaderValue(tilt_, locRes_, &res, SHADER_UNIFORM_VEC2);
-  SetShaderValue(tilt_, locFocus_, &focus, SHADER_UNIFORM_FLOAT);
-  SetShaderValue(tilt_, locBand_, &lens.bandHalf, SHADER_UNIFORM_FLOAT);
-  SetShaderValue(tilt_, locRadius_, &radius, SHADER_UNIFORM_FLOAT);
-  Rectangle src{0, 0, float(w_), -float(h_)};
-  BeginTextureMode(blur_);
-  BeginShaderMode(tilt_);
-  Vector2 across{1, 0};
-  int grade = 0;
-  SetShaderValue(tilt_, locDir_, &across, SHADER_UNIFORM_VEC2);
-  SetShaderValue(tilt_, locGrade_, &grade, SHADER_UNIFORM_INT);
-  DrawTextureRec(scene_.texture, src, {0, 0}, WHITE);
+  // 3. Blur at half resolution: across into halfA_, down into halfB_.
+  float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
+  Rectangle full{0, 0, float(w_), -float(h_)}, half{0, 0, float(w_ / 2), -float(h_ / 2)};
+  BeginTextureMode(halfA_);
+  BeginShaderMode(blur_);
+  Vector2 step{radius / 6.0f / float(w_), 0};
+  SetShaderValue(blur_, locStep_, &step, SHADER_UNIFORM_VEC2);
+  DrawTexturePro(scene_.texture, full, {0, 0, float(w_ / 2), float(h_ / 2)}, {0, 0}, 0, WHITE);
+  EndShaderMode();
+  EndTextureMode();
+  BeginTextureMode(halfB_);
+  BeginShaderMode(blur_);
+  step = {0, radius / 6.0f / float(h_)};
+  SetShaderValue(blur_, locStep_, &step, SHADER_UNIFORM_VEC2);
+  DrawTextureRec(halfA_.texture, half, {0, 0}, WHITE);
   EndShaderMode();
   EndTextureMode();
 
-  BeginShaderMode(tilt_);
-  Vector2 down{0, 1};
-  grade = 1;
-  SetShaderValue(tilt_, locDir_, &down, SHADER_UNIFORM_VEC2);
-  SetShaderValue(tilt_, locGrade_, &grade, SHADER_UNIFORM_INT);
-  DrawTextureRec(blur_.texture, src, {0, 0}, WHITE);
+  // 4. Composite onto the screen.
+  BeginShaderMode(comp_);
+  Vector2 texel{1.0f / float(w_), 1.0f / float(h_)};
+  float focus = 1.0f - lens.focusY;  // texture coordinates run bottom up
+  SetShaderValue(comp_, locTexel_, &texel, SHADER_UNIFORM_VEC2);
+  SetShaderValue(comp_, locFocus_, &focus, SHADER_UNIFORM_FLOAT);
+  SetShaderValue(comp_, locBand_, &lens.bandHalf, SHADER_UNIFORM_FLOAT);
+  SetShaderValue(comp_, locFade_, &lens.fade, SHADER_UNIFORM_FLOAT);
+  SetShaderValueTexture(comp_, locBlurTex_, halfB_.texture);
+  DrawTextureRec(scene_.texture, full, {0, 0}, WHITE);
   EndShaderMode();
 }

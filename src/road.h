@@ -1,7 +1,9 @@
-// The road's path through the world: switchback legs across the mountain
-// face joined by hairpins, sampled every metre of course distance. The
-// legs run along X; each one is a leg spacing further up +Z (away from the
-// camera) and higher, so the climb stacks up the screen.
+// The road's path through the world, laid out from the course by a turtle
+// that drives it a metre at a time. On easy road it meanders along a
+// slowly wandering axis; where the course climbs steeply for a long way it
+// folds into a stack of hairpins (lacets), each leg its own length and
+// angle, each bend its own radius. The road runs on past both ends of the
+// course to the edges of the diorama.
 #pragma once
 #include <vector>
 
@@ -12,17 +14,18 @@ struct RoadPoint {
   Vector3 pos;      // centre line, on the road surface
   Vector3 forward;  // unit tangent, horizontal
   Vector3 right;    // unit, horizontal, to the rider's right
-  float hairpin;    // 0 on the straights, 1 in a hairpin
+  float hairpin;    // 0 on open road, 1 in a hairpin
   int outside;      // which side (+1 right, -1 left) is a hairpin's outside
 };
 
 struct Road {
-  // One per metre, pts[i] at distance i; it runs on past the course's end.
-  std::vector<RoadPoint> pts;
+  std::vector<RoadPoint> pts;  // one per metre, from -lead to course length + tail
   float width = 6;
+  float lead = 0, tail = 0;
 
-  RoadPoint at(float s) const;  // interpolated
-  float length() const { return float(pts.size() - 1); }
+  RoadPoint at(float s) const;  // s = course distance; negative is the run-in
+  float first() const { return -lead; }
+  float last() const { return float(pts.size() - 1) - lead; }
 };
 
-Road buildRoad(const Course& c);
+Road buildRoad(const Course& c, float lead = 110, float tail = 110);

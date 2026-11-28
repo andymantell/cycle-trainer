@@ -3,13 +3,14 @@
 // each leg solved as two bones from the hip to its pedal.
 #pragma once
 #include "meshes.h"
+#include "profile.h"
 #include "raylib.h"
 #include "ride.h"
 #include "road.h"
 
 class Rider {
  public:
-  void load();
+  void load(const Jersey& kit);
   void unload();
   // The bike's world transform for where the rider is on the road.
   Matrix pose(const Road& road, const Course& course, const Ride& ride) const;

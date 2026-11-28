@@ -1,0 +1,381 @@
+#include "menu.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "qrcodegen.hpp"
+#include "strava.h"
+
+namespace {
+float K() { return GetScreenHeight() / 1080.0f; }
+bool pressed(int key) { return IsKeyPressed(key) || IsKeyPressedRepeat(key); }
+const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
+}  // namespace
+
+void Menu::title(const std::string& t, const std::string& sub) {
+  float k = K(), W = float(GetScreenWidth());
+  hud_.text(t, W / 2, 70 * k, 84 * k, WHITE, 1);
+  hud_.text(sub, W / 2, 170 * k, 30 * k, {255, 255, 255, 220}, 1);
+}
+
+void Menu::hint(const std::string& h) {
+  float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
+  float w = hud_.measure(h, 24 * k) + 60 * k;
+  hud_.panel({W / 2 - w / 2, H - 80 * k, w, 50 * k});
+  hud_.text(h, W / 2, H - 68 * k, 24 * k, kSoft, 1);
+}
+
+bool Menu::typeInto(std::string& s, size_t max, bool digitsOnly) {
+  bool changed = false;
+  for (int ch = GetCharPressed(); ch > 0; ch = GetCharPressed()) {
+    bool ok = ch >= 32 && ch < 127 && s.size() < max;
+    if (digitsOnly) ok = ok && ((ch >= '0' && ch <= '9') || ch == '.');
+    if (ok) s.push_back(char(ch)), changed = true;
+  }
+  if (pressed(KEY_BACKSPACE) && !s.empty()) s.pop_back(), changed = true;
+  return changed;
+}
+
+MenuResult Menu::frame() {
+  switch (screen_) {
+    case Screen::Profiles: profilesScreen(); break;
+    case Screen::Edit: editScreen(); break;
+    case Screen::Strava: stravaScreen(); break;
+    case Screen::Workout: return workoutScreen();
+  }
+  return {};
+}
+
+void Menu::profilesScreen() {
+  auto& list = profiles_.list;
+  float k = K(), W = float(GetScreenWidth());
+  title("Who's riding?", "Pick a profile");
+  int n = int(list.size());
+  if (cursor_ > n) cursor_ = n;
+  if (pressed(KEY_DOWN)) cursor_ = std::min(n, cursor_ + 1), confirmDelete_ = false;
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1), confirmDelete_ = false;
+
+  float cw = 760 * k, ch = 104 * k, x = W / 2 - cw / 2, y0 = 250 * k;
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i <= n; i++) {
+    Rectangle r{x, y0 + i * (ch + 18 * k), cw, ch};
+    bool hover = CheckCollisionPointRec(mouse, r);
+    if (hover && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0)) cursor_ = i;
+    bool on = i == cursor_;
+    hud_.panel(r, on ? kCardOn : kCard);
+    if (on) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
+    if (i == n) {
+      hud_.text("+  New profile", r.x + 36 * k, r.y + 30 * k, 40 * k, kAccent);
+    } else {
+      const Profile& p = list[size_t(i)];
+      DrawCircle(int(r.x + 58 * k), int(r.y + ch / 2), 30 * k, kJerseys[p.jersey].colour);
+      DrawCircle(int(r.x + 58 * k), int(r.y + ch / 2), 12 * k, kJerseys[p.jersey].trim);
+      hud_.text(p.name, r.x + 110 * k, r.y + 14 * k, 44 * k, kInk);
+      char buf[128];
+      std::snprintf(buf, sizeof buf, "FTP %d W  \xC2\xB7  %.0f kg  \xC2\xB7  Strava: %s", int(p.ftp), p.riderKg,
+                    p.strava.connected() ? (p.strava.enabled ? "uploading" : "connected, off") : "not connected");
+      hud_.text(buf, r.x + 110 * k, r.y + 64 * k, 24 * k, kSoft);
+    }
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
+  }
+  if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
+  else hint("Enter: ride   E: edit   N: new   Delete: remove   Esc: quit");
+
+  bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+               CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
+  if (IsKeyPressed(KEY_ESCAPE)) quit = true;
+  if ((IsKeyPressed(KEY_ENTER) || click) && cursor_ < n) {
+    profiles_.last = cursor_;
+    profiles_.save();
+    screen_ = Screen::Workout;
+    cursor_ = 0;
+    return;
+  }
+  if (IsKeyPressed(KEY_N) || ((IsKeyPressed(KEY_ENTER) || click) && cursor_ == n)) {
+    draft_ = Profile{};
+    draft_.name = "Rider " + std::to_string(n + 1);
+    draft_.jersey = n % kJerseyCount;
+    editing_ = -1;
+    screen_ = Screen::Edit;
+    cursor_ = 0;
+    field_ = draft_.name;
+    GetCharPressed();
+    return;
+  }
+  if (IsKeyPressed(KEY_E) && cursor_ < n) {
+    draft_ = list[size_t(cursor_)];
+    editing_ = cursor_;
+    screen_ = Screen::Edit;
+    cursor_ = 0;
+    field_ = draft_.name;
+    return;
+  }
+  if (IsKeyPressed(KEY_DELETE) && cursor_ < n && n > 1) {
+    if (confirmDelete_) {
+      list.erase(list.begin() + cursor_);
+      profiles_.last = 0;
+      profiles_.save();
+      cursor_ = std::min(cursor_, int(list.size()) - 1);
+      confirmDelete_ = false;
+    } else {
+      confirmDelete_ = true;
+    }
+  }
+}
+
+void Menu::editScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
+  enum { Name, Rider, Bike, Ftp, Kit, Strava, Done, Count };
+  auto numberText = [](float v) {
+    char b[16];
+    std::snprintf(b, sizeof b, "%g", double(v));
+    return std::string(b);
+  };
+  auto commit = [&]() {
+    // Write the text being typed back into the draft.
+    float v = field_.empty() ? 0 : std::strtof(field_.c_str(), nullptr);
+    switch (cursor_) {
+      case Name: if (!field_.empty()) draft_.name = field_; break;
+      case Rider: if (v >= 30 && v <= 200) draft_.riderKg = v; break;
+      case Bike: if (v >= 3 && v <= 30) draft_.bikeKg = v; break;
+      case Ftp: if (v >= 50 && v <= 600) draft_.ftp = v; break;
+      default: break;
+    }
+  };
+  auto load = [&]() {
+    switch (cursor_) {
+      case Name: field_ = draft_.name; break;
+      case Rider: field_ = numberText(draft_.riderKg); break;
+      case Bike: field_ = numberText(draft_.bikeKg); break;
+      case Ftp: field_ = numberText(draft_.ftp); break;
+      default: field_.clear();
+    }
+  };
+  if (pressed(KEY_DOWN) || pressed(KEY_TAB)) commit(), cursor_ = std::min(Count - 1, cursor_ + 1), load();
+  if (pressed(KEY_UP)) commit(), cursor_ = std::max(0, cursor_ - 1), load();
+  if (cursor_ <= Ftp) typeInto(field_, cursor_ == Name ? 24 : 5, cursor_ != Name);
+  if (cursor_ == Kit) {
+    if (pressed(KEY_RIGHT)) draft_.jersey = (draft_.jersey + 1) % kJerseyCount;
+    if (pressed(KEY_LEFT)) draft_.jersey = (draft_.jersey + kJerseyCount - 1) % kJerseyCount;
+  }
+  if (cursor_ == Strava && draft_.strava.connected() &&
+      (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
+    draft_.strava.enabled = !draft_.strava.enabled;
+  if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
+
+  const char* labels[] = {"Name", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Strava", ""};
+  float cw = 900 * k, rh = 76 * k, x = W / 2 - cw / 2, y0 = 240 * k;
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
+  for (int i = 0; i < Count; i++) {
+    float y = y0 + i * rh;
+    bool on = i == cursor_;
+    if (on) DrawRectangleRounded({x, y, cw, rh - 8 * k}, 0.3f, 8, {31, 143, 214, 40});
+    hud_.text(labels[i], x + 24 * k, y + 18 * k, 30 * k, kSoft);
+    std::string value;
+    switch (i) {
+      case Name: value = on ? field_ + "_" : draft_.name; break;
+      case Rider: value = on ? field_ + "_" : numberText(draft_.riderKg); break;
+      case Bike: value = on ? field_ + "_" : numberText(draft_.bikeKg); break;
+      case Ftp: value = on ? field_ + "_" : numberText(draft_.ftp); break;
+      case Kit: {
+        value = std::string("<  ") + kJerseys[draft_.jersey].name + "  >";
+        DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 22 * k, kJerseys[draft_.jersey].colour);
+        DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 9 * k, kJerseys[draft_.jersey].trim);
+        break;
+      }
+      case Strava:
+        if (!draft_.strava.connected()) value = "Not connected  (Enter to connect)";
+        else value = draft_.strava.athlete + (draft_.strava.enabled ? "  \xC2\xB7  upload rides: on" : "  \xC2\xB7  upload rides: off");
+        break;
+      case Done: value = "Save"; break;
+    }
+    hud_.text(value, x + (i == Done ? cw / 2 : 360 * k), y + 14 * k, 36 * k, i == Done ? kAccent : kInk, i == Done ? 1 : 0);
+  }
+  hint(cursor_ == Strava && draft_.strava.connected() ? "Space: upload on/off   D: disconnect   Esc: cancel"
+                                                       : "Up/Down: field   Enter: save   Esc: cancel");
+  if (IsKeyPressed(KEY_ESCAPE)) {
+    screen_ = Screen::Profiles;
+    cursor_ = std::max(0, editing_);
+    return;
+  }
+  if (IsKeyPressed(KEY_ENTER)) {
+    commit();
+    if (cursor_ == Strava && !draft_.strava.connected()) {
+      screen_ = Screen::Strava;
+      code_.clear();
+      stravaMsg_.clear();
+      return;
+    }
+    if (editing_ < 0) profiles_.list.push_back(draft_), editing_ = int(profiles_.list.size()) - 1;
+    else profiles_.list[size_t(editing_)] = draft_;
+    profiles_.save();
+    screen_ = Screen::Profiles;
+    cursor_ = editing_;
+  }
+}
+
+void Menu::stravaScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  title("Connect to Strava", draft_.name);
+  const AppConfig& app = profiles_.app;
+  Rectangle box{W / 2 - 700 * k, 230 * k, 1400 * k, 640 * k};
+  hud_.panel(box, kCard);
+  if (!app.stravaReady()) {
+    float y = box.y + 50 * k;
+    for (const char* line : {"This install needs its own Strava API app first:",
+                             "1. On any computer, sign in at strava.com/settings/api and create an app.",
+                             "    Set its Authorization Callback Domain to  localhost",
+                             "2. Put its Client ID and Client Secret in",
+                             "    ~/.config/cycle-trainer/config.json   as",
+                             "    {\"strava_client_id\": \"...\", \"strava_client_secret\": \"...\"}",
+                             "3. Come back here."}) {
+      hud_.text(line, box.x + 60 * k, y, 32 * k, kInk);
+      y += 64 * k;
+    }
+    hint("Esc: back");
+    if (IsKeyPressed(KEY_ESCAPE)) screen_ = Screen::Edit, cursor_ = 5;
+    return;
+  }
+  // The sign-in page as a QR code for the phone.
+  std::string url = stravaAuthorizeUrl(app);
+  auto qr = qrcodegen::QrCode::encodeText(url.c_str(), qrcodegen::QrCode::Ecc::LOW);
+  int n = qr.getSize();
+  float cell = std::floor(500 * k / float(n + 8)), qx = box.x + 50 * k, qy = box.y + 60 * k;
+  DrawRectangleRec({qx, qy, cell * float(n + 8), cell * float(n + 8)}, WHITE);
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++)
+      if (qr.getModule(x, y)) DrawRectangleRec({qx + cell * float(x + 4), qy + cell * float(y + 4), cell, cell}, BLACK);
+  float tx = qx + cell * float(n + 8) + 60 * k, y = box.y + 70 * k;
+  for (const char* line : {"1. Scan this with your phone and approve.", "2. Your phone then opens a page that won't load.",
+                           "    That's expected: its address ends with", "    ...&code=SOMETHING&scope=...",
+                           "3. Type the SOMETHING part here:"}) {
+    hud_.text(line, tx, y, 30 * k, kInk);
+    y += 56 * k;
+  }
+  bool busy = exchange_.valid() && exchange_.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+  if (!busy) typeInto(code_, 64, false);
+  Rectangle field{tx, y + 10 * k, box.x + box.width - tx - 60 * k, 70 * k};
+  DrawRectangleRounded(field, 0.3f, 8, WHITE);
+  DrawRectangleRoundedLinesEx(field, 0.3f, 8, 3 * k, kAccent);
+  hud_.text(code_ + (busy ? "" : "_"), field.x + 20 * k, field.y + 16 * k, 36 * k, kInk);
+  hud_.text(busy ? "Talking to Strava..." : stravaMsg_, tx, field.y + 100 * k, 28 * k, kSoft);
+  if (exchange_.valid() && !busy) {
+    if (exchange_.get()) {
+      draft_.strava = pending_;
+      stravaMsg_.clear();
+      screen_ = Screen::Edit;
+      cursor_ = 5;
+      return;
+    }
+    stravaMsg_ = "That didn't work: " + exchangeErr_;
+  }
+  hint("Enter: connect   Esc: back");
+  if (IsKeyPressed(KEY_ESCAPE) && !busy) screen_ = Screen::Edit, cursor_ = 5;
+  if (IsKeyPressed(KEY_ENTER) && !busy && !code_.empty()) {
+    pending_ = StravaLink{};
+    AppConfig a = app;
+    std::string c = code_;
+    exchange_ = std::async(std::launch::async, [this, a, c] { return stravaExchangeCode(a, c, pending_, exchangeErr_); });
+  }
+}
+
+MenuResult Menu::workoutScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  const Profile& p = profile();
+  title("What's the ride?", p.name + "  \xC2\xB7  FTP " + std::to_string(int(p.ftp)) + " W");
+  const char* names[] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes"};
+  const char* blurbs[] = {"One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
+                          "Steep efforts, easy road between", "Grades all over the range, rests mixed in",
+                          "The first course, as made"};
+  if (pressed(KEY_RIGHT) && cursor_ == 0) mode_ = (mode_ + 1) % 5;
+  if (pressed(KEY_LEFT) && cursor_ == 0) mode_ = (mode_ + 4) % 5;
+  float cw = 330 * k, ch = 210 * k, gap = 24 * k, x0 = W / 2 - (5 * cw + 4 * gap) / 2, y0 = 240 * k;
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i < 5; i++) {
+    Rectangle r{x0 + i * (cw + gap), y0, cw, ch};
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, r)) mode_ = i, cursor_ = 0;
+    bool on = i == mode_;
+    hud_.panel(r, on ? kCardOn : kCard);
+    if (on) DrawRectangleRoundedLinesEx(r, 0.2f, 8, (cursor_ == 0 ? 5 : 3) * k, kAccent);
+    hud_.text(names[i], r.x + cw / 2, r.y + 40 * k, 36 * k, on ? kInk : kSoft, 1);
+    // A little profile sketch for each.
+    const float shapes[5][8] = {{0, 0.05f, 0.2f, 0.45f, 0.7f, 0.95f, 0.6f, 0.3f}, {0.2f, 0.5f, 0.3f, 0.6f, 0.35f, 0.55f, 0.25f, 0.45f},
+                                {0.1f, 0.15f, 0.6f, 0.3f, 0.75f, 0.45f, 0.9f, 0.4f}, {0.3f, 0.6f, 0.2f, 0.8f, 0.5f, 0.4f, 0.7f, 0.2f},
+                                {0, 0.08f, 0.25f, 0.4f, 0.6f, 0.8f, 0.95f, 1.0f}};
+    for (int j = 0; j < 7; j++) {
+      float xa = r.x + 30 * k + j * (cw - 60 * k) / 7, xb = xa + (cw - 60 * k) / 7, base = r.y + ch - 30 * k;
+      float ya = base - shapes[i][j] * 70 * k, yb = base - shapes[i][j + 1] * 70 * k;
+      Color c = Hud::gradeColour((shapes[i][j + 1] - shapes[i][j]) * 30);
+      DrawTriangle({xa, ya}, {xa, base}, {xb, base}, c);
+      DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, c);
+    }
+  }
+  float bw = hud_.measure(blurbs[mode_], 30 * k) + 60 * k;
+  hud_.panel({W / 2 - bw / 2, y0 + ch + 16 * k, bw, 54 * k}, {38, 44, 56, 170});
+  hud_.text(blurbs[mode_], W / 2, y0 + ch + 24 * k, 30 * k, WHITE, 1);
+
+  // Options for the chosen card.
+  struct Opt {
+    const char* label;
+    int* value;
+    int lo, hi, step;
+    const char* unit;
+  };
+  static int minutes = 45, reps = 5, work = 4, rest = 3, gmin = -4, gmax = 9;
+  std::vector<Opt> opts;
+  if (mode_ < 4) opts.push_back({"Length", &minutes, 15, 180, 5, "min"});
+  if (mode_ == 2) {
+    opts.push_back({"Efforts", &reps, 1, 12, 1, ""});
+    opts.push_back({"Each effort", &work, 1, 20, 1, "min"});
+    opts.push_back({"Recovery", &rest, 1, 10, 1, "min"});
+  }
+  if (mode_ == 3) {
+    opts.push_back({"Easiest grade", &gmin, -8, 0, 1, "%"});
+    opts.push_back({"Steepest grade", &gmax, 2, 14, 1, "%"});
+  }
+  int rows = int(opts.size()) + 1;  // + Start
+  if (pressed(KEY_DOWN)) cursor_ = std::min(rows, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  float ow = 760 * k, rh = 66 * k, ox = W / 2 - ow / 2, oy = y0 + ch + 90 * k;
+  hud_.panel({ox - 20 * k, oy - 16 * k, ow + 40 * k, rows * rh + 24 * k}, kCard);
+  for (int i = 0; i < rows; i++) {
+    float y = oy + i * rh;
+    bool on = cursor_ == i + 1;
+    if (on) DrawRectangleRounded({ox, y, ow, rh - 8 * k}, 0.3f, 8, {31, 143, 214, 40});
+    if (i < int(opts.size())) {
+      Opt& o = opts[size_t(i)];
+      if (on && pressed(KEY_RIGHT)) *o.value = std::min(o.hi, *o.value + o.step);
+      if (on && pressed(KEY_LEFT)) *o.value = std::max(o.lo, *o.value - o.step);
+      hud_.text(o.label, ox + 24 * k, y + 14 * k, 30 * k, kSoft);
+      hud_.text("<  " + std::to_string(*o.value) + " " + o.unit + "  >", ox + ow - 24 * k, y + 10 * k, 36 * k, kInk, -1);
+    } else {
+      hud_.text("Start riding", ox + ow / 2, y + 10 * k, 38 * k, kAccent, 1);
+    }
+  }
+  if (gmax <= gmin) gmax = gmin + 2;
+  hint("Left/Right: choose   Up/Down: options   Enter: start   Esc: back");
+  if (IsKeyPressed(KEY_ESCAPE)) {
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+    return {};
+  }
+  if (IsKeyPressed(KEY_ENTER)) {
+    MenuResult r;
+    r.start = true;
+    r.classic = mode_ == 4;
+    r.spec.mode = mode_ == 4 ? Mode::Rolling : Mode(mode_);
+    r.spec.minutes = minutes;
+    r.spec.reps = reps;
+    r.spec.workMin = work;
+    r.spec.restMin = rest;
+    r.spec.minGrade = float(gmin);
+    r.spec.maxGrade = float(gmax);
+    r.spec.ftp = p.ftp;
+    r.spec.mass = p.mass();
+    r.spec.seed = unsigned(GetRandomValue(1, 1 << 30));
+    return r;
+  }
+  return {};
+}

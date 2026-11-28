@@ -14,10 +14,39 @@ Color shade(Color c, float f) {
   return {ch(c.r), ch(c.g), ch(c.b), c.a};
 }
 
-void Soup::append(const Soup& s, Matrix m, float tint) {
+void Soup::append(const Soup& s, Matrix m, float tint, bool sway) {
   pos.reserve(pos.size() + s.pos.size());
-  for (auto& p : s.pos) pos.push_back(Vector3Transform(p, m));
-  for (auto& c : s.col) col.push_back(tint == 1.0f ? c : shade(c, tint));
+  col.reserve(col.size() + s.col.size());
+  for (size_t i = 0; i < s.pos.size(); i++) {
+    pos.push_back(Vector3Transform(s.pos[i], m));
+    Color c = tint == 1.0f ? s.col[i] : shade(s.col[i], tint);
+    if (sway) c.a = (unsigned char)(255 - std::clamp(int((s.pos[i].y - 0.8f) * 45), 0, 200));
+    col.push_back(c);
+  }
+}
+
+namespace {
+std::map<std::string, Soup> gParts;
+}
+
+void preloadParts() {
+  const char* names[] = {"barrier", "bush_0", "bush_1", "chalet", "cloud_0", "cloud_1", "cow", "flowers_0",
+                         "flowers_1", "marmot", "pine_0", "pine_1", "pine_2", "rock_0", "rock_1", "rock_2",
+                         "summit_arch", "tree_0", "tree_1", "tree_2", "camper", "gantry_red", "gantry_blue"};
+  for (const char* n : names) gParts[n] = loadPart(n);
+  for (int i = 1; i <= 9; i++) gParts["marker_" + std::to_string(i)] = loadPart("marker_" + std::to_string(i));
+  for (int i = 0; i < 6; i++) gParts["fan_" + std::to_string(i)] = loadPart("fan_" + std::to_string(i));
+}
+
+const Soup& part(const std::string& name) {
+  auto it = gParts.find(name);
+  if (it == gParts.end()) throw std::runtime_error("model not preloaded: " + name);
+  return it->second;
+}
+
+void recolour(Soup& s, Color from, Color to) {
+  for (auto& c : s.col)
+    if (std::abs(c.r - from.r) < 8 && std::abs(c.g - from.g) < 8 && std::abs(c.b - from.b) < 8) c = {to.r, to.g, to.b, c.a};
 }
 
 Mesh Soup::upload() const {

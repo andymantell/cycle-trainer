@@ -4,20 +4,13 @@
 #include <cmath>
 #include <random>
 
+#include "noise.h"
 #include "raymath.h"
 
-namespace {
-const float kRunOut = 160;  // metres of road past the summit
-struct P2 {
-  float x, z, pin;
-  int outside;
-};
-}  // namespace
-
 RoadPoint Road::at(float s) const {
-  s = std::clamp(s, 0.0f, length());
-  size_t i = std::min(size_t(s), pts.size() - 2);
-  float f = s - float(i);
+  float i0 = std::clamp(s + lead, 0.0f, float(pts.size() - 1));
+  size_t i = std::min(size_t(i0), pts.size() - 2);
+  float f = i0 - float(i);
   const RoadPoint &a = pts[i], &b = pts[i + 1];
   RoadPoint r;
   r.pos = Vector3Lerp(a.pos, b.pos, f);
@@ -28,72 +21,148 @@ RoadPoint Road::at(float s) const {
   return r;
 }
 
-Road buildRoad(const Course& c) {
-  std::mt19937 rng(c.seed);
-  std::uniform_real_distribution<float> u(0, 1);
-  const float L = c.legLength, R = c.legSpacing / 2;
-  const float pi = 3.14159265f;
+namespace {
+const float kPi = 3.14159265f;
 
-  // A dense polyline, then resampled by arc length.
-  std::vector<P2> dense;
-  float total = 0;
-  for (int leg = 0; total < c.length + kRunOut + 20; leg++) {
-    float dir = leg % 2 == 0 ? 1.0f : -1.0f;
-    float z0 = leg * c.legSpacing;
-    float amp = 3.0f + 4.0f * u(rng), waves = 1.0f + std::floor(u(rng) * 2.0f), ph = u(rng) * 2 * pi;
-    for (int k = 0; k <= 600; k++) {
-      float t = k / 600.0f;
-      float x = dir * (-L / 2 + L * t);
-      // A gentle meander along the leg that dies away at both ends.
-      float z = z0 + amp * std::sin(pi * t) * std::sin(2 * pi * waves * t + ph) * std::sin(pi * t);
-      dense.push_back({x, z, 0, 0});
-    }
-    // Hairpin: half a circle bulging out past the end of the leg. Up the
-    // slope (+Z) is on the right of a +X leg, so its hairpin turns right
-    // and the outside is on the left.
-    for (int k = 1; k < 120; k++) {
-      float a = -pi / 2 + pi * k / 120.0f;
-      float x = dir * (L / 2 + R * std::cos(a));
-      float z = z0 + R + R * std::sin(a);
-      float pin = std::sin(pi * k / 120.0f);
-      dense.push_back({x, z, std::min(1.0f, pin * 1.6f), dir > 0 ? -1 : 1});
-    }
-    total += L + pi * R;
+float wrap(float a) {
+  while (a > kPi) a -= 2 * kPi;
+  while (a < -kPi) a += 2 * kPi;
+  return a;
+}
+}  // namespace
+
+Road buildRoad(const Course& c, float lead, float tail) {
+  std::mt19937 rng(c.seed * 7919u + 17u);
+  std::uniform_real_distribution<float> u(0, 1);
+  const int n = int(lead + c.length + tail) + 1;
+  auto courseAt = [&](int i) { return float(i) - lead; };
+  auto heightAt = [&](float s) {
+    if (s < 0) return s * c.gradeAt(0) / 100.0f;
+    if (s > c.length) return c.heightAt(c.length) + (s - c.length) * c.gradeAt(c.length) / 100.0f;
+    return c.heightAt(s);
+  };
+  auto meanGrade = [&](float s, float span) {
+    float a = std::clamp(s, 0.0f, c.length), b = std::clamp(s + span, 0.0f, c.length);
+    return b - a < 1 ? 0.0f : (c.heightAt(b) - c.heightAt(a)) / (b - a);
+  };
+
+  // Where to fold into hairpins: a long run that averages over 5.5%.
+  std::vector<char> lacets(size_t(n), 0);
+  for (int i = 0; i < n; i++) {
+    float s = courseAt(i);
+    if (meanGrade(s, 600) > 0.055f && meanGrade(s - 200, 400) > 0.045f)
+      for (int k = 0; k < 600 && i + k < n; k++) lacets[size_t(i + k)] = 1;
+  }
+  // Short folds look silly: drop runs of hairpins shorter than 700 m.
+  for (int i = 0; i < n;) {
+    int j = i;
+    while (j < n && lacets[size_t(j)] == lacets[size_t(i)]) j++;
+    if (lacets[size_t(i)] && j - i < 700) std::fill(lacets.begin() + i, lacets.begin() + j, 0);
+    i = j;
   }
 
   Road road;
   road.width = c.roadWidth;
-  // The road carries on over the col and down the far side, for looks.
-  int n = int(c.length + kRunOut) + 1;
-  auto heightAt = [&](float s) { return s <= c.length ? c.heightAt(s) : c.gain() - (s - c.length) * 0.04f; };
-  road.pts.reserve(size_t(n));
-  size_t seg = 0;
-  float segStart = 0;
+  road.lead = lead;
+  road.tail = tail;
+  road.pts.resize(size_t(n));
+
+  // The turtle. Heading is an angle in the X-Z plane; increasing it turns
+  // the road to the rider's right.
+  float x = 0, z = 0;
+  const float axis0 = kPi / 2;  // +Z: away from the overview camera
+  float heading = axis0;
+  enum { Meander, Leg, Hairpin, Exit } state = Meander;
+  int side = u(rng) < 0.5f ? 1 : -1;  // which way the current leg runs
+  float legLeft = 0, legAngle = 0, radius = 15, turned = 0, wiggleAmp = 0, wigglePh = 0;
+  const uint32_t ns = c.seed * 31u + 5u;
+  // The whole stage bends round in a broad arc, left or right, so its
+  // block stays compact instead of running off in a line.
+  const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng));
   for (int i = 0; i < n; i++) {
-    float s = float(i);
-    while (seg + 1 < dense.size()) {
-      float dx = dense[seg + 1].x - dense[seg].x, dz = dense[seg + 1].z - dense[seg].z;
-      float len = std::sqrt(dx * dx + dz * dz);
-      if (segStart + len >= s) {
-        float f = len > 0 ? (s - segStart) / len : 0;
-        RoadPoint p{};
-        p.pos = {dense[seg].x + dx * f, heightAt(s), dense[seg].z + dz * f};
-        p.hairpin = dense[seg].pin + (dense[seg + 1].pin - dense[seg].pin) * f;
-        p.outside = dense[seg].outside ? dense[seg].outside : dense[seg + 1].outside;
-        road.pts.push_back(p);
+    float s = courseAt(i);
+    float axis = axis0 + bend * std::clamp(s / c.length, -0.05f, 1.05f) + 0.3f * noise2(s / 1600.0f, 0.5f, ns);
+    float turn = 0, pin = 0;
+    auto steer = [&](float target, float maxRate) {
+      turn = std::clamp(wrap(target - heading) * 0.06f, -maxRate, maxRate);
+    };
+    switch (state) {
+      case Meander: {
+        // Wander either side of the axis, never much more than 70 degrees off it.
+        float target = axis + 1.2f * noise2(s / 380.0f, 1.5f, ns + 1) + 0.25f * noise2(s / 90.0f, 3.5f, ns + 2);
+        steer(target, 1.0f / 30.0f);
+        if (lacets[size_t(i)]) {
+          state = Leg;
+          legAngle = (u(rng) - 0.5f) * 0.18f;
+          legLeft = 60 + u(rng) * 120;  // the first leg starts from the middle
+        }
         break;
       }
-      segStart += len;
-      seg++;
+      case Leg: {
+        float wig = wiggleAmp * std::sin(legLeft / 45.0f + wigglePh);
+        steer(axis + side * (kPi / 2 + legAngle) + wig, 1.0f / 22.0f);
+        legLeft -= 1;
+        if (!lacets[size_t(i)]) {
+          state = Exit;
+        } else if (legLeft <= 0) {
+          state = Hairpin;
+          radius = 9 + u(rng) * 12;
+          turned = 0;
+        }
+        break;
+      }
+      case Hairpin: {
+        // Half a circle back towards the axis, which carries the road up it.
+        turn = (side > 0 ? -1.0f : 1.0f) / radius;
+        turned += std::fabs(turn);
+        pin = std::sin(std::min(1.0f, turned / kPi) * kPi);
+        if (turned >= kPi) {
+          side = -side;
+          state = lacets[size_t(i)] ? Leg : Exit;
+          float g = std::max(0.04f, meanGrade(s, 300));
+          // Legs as long as the slope between them allows (a face of ~1:1.6).
+          legLeft = std::clamp(1.25f * radius / g * (0.55f + 0.45f * u(rng)), 80.0f, 330.0f);
+          legAngle = (u(rng) - 0.5f) * 0.16f;
+          wiggleAmp = u(rng) < 0.4f ? 0.12f + 0.12f * u(rng) : 0.0f;
+          wigglePh = u(rng) * 6.28f;
+        }
+        break;
+      }
+      case Exit: {
+        steer(axis, 1.0f / 25.0f);
+        if (std::fabs(wrap(axis - heading)) < 0.15f) state = Meander;
+        break;
+      }
     }
+    heading = wrap(heading + turn);
+    RoadPoint& p = road.pts[size_t(i)];
+    p.pos = {x, heightAt(s), z};
+    p.hairpin = pin;
+    p.outside = turn > 0.01f ? -1 : (turn < -0.01f ? 1 : 0);
+    x += std::cos(heading);
+    z += std::sin(heading);
   }
+
   for (size_t i = 0; i < road.pts.size(); i++) {
     size_t a = i == 0 ? 0 : i - 1, b = std::min(i + 1, road.pts.size() - 1);
     Vector3 d = Vector3Subtract(road.pts[b].pos, road.pts[a].pos);
     d.y = 0;
     road.pts[i].forward = Vector3Normalize(d);
-    // Y up: right = forward x up.
     road.pts[i].right = Vector3Normalize(Vector3CrossProduct(road.pts[i].forward, {0, 1, 0}));
   }
+  // Widen the hairpin weight so the barriers start a little before the bend.
+  std::vector<float> pin(road.pts.size());
+  std::vector<int> outside(road.pts.size());
+  for (size_t i = 0; i < pin.size(); i++) {
+    float m = 0;
+    int o = 0;
+    for (int k = -8; k <= 8; k++) {
+      size_t j = size_t(std::clamp<long>(long(i) + k, 0, long(pin.size()) - 1));
+      if (road.pts[j].hairpin > m) m = road.pts[j].hairpin, o = road.pts[j].outside;
+    }
+    pin[i] = m;
+    outside[i] = o;
+  }
+  for (size_t i = 0; i < pin.size(); i++) road.pts[i].hairpin = pin[i], road.pts[i].outside = outside[i];
   return road;
 }

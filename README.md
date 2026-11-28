@@ -7,47 +7,99 @@ It is written in C++ with raylib, for an old Dell XPS 15 (Intel HD 4000)
 booting straight into the game. The design discussion is in the Claude Doc
 "Trainer Game: Handover".
 
-![The Col des Marmottes from above](docs/shots/overview.png)
-![Riding through a hairpin](docs/shots/hairpin.png)
-![Fans on the last few hundred metres](docs/shots/fans.png)
+![Four stages from above: a climb, rolling hills, intervals, random](docs/shots/stages.png)
+![Riding each kind of stage](docs/shots/riding.png)
+![A climb stage, and its summit](docs/shots/climb.png)
+![Profiles, a profile, Strava, the workout picker](docs/shots/menus.png)
 ![Every model, rendered in Blender](docs/shots/models.png)
 
 ## Building and running
 
 ```bash
-sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
+sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/trainer                 # the Col des Marmottes
-./build/trainer courses/other.json
+./build/trainer                 # fullscreen: profiles, workout, ride
+./build/trainer --windowed      # in a window
+./build/trainer --low           # smaller shadow map, for a struggling GPU
+./build/trainer --bench 60      # ride a climb unattended, print frame times
 ```
 
-Keys: Up/Down change the fake trainer's power by 10 W, O toggles the
-overview, the mouse wheel zooms, Space pauses, R restarts, F goes
-fullscreen, F1 shows the frame rate.
+**Riding:** Up/Down change the fake trainer's power by 10 W, O toggles the
+overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
+goes back to the menus.
 
 Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
-xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --secs 200
-#   --secs N      ride N seconds first      --zoom Z     closer (<1) or further (>1)
-#   --view overview                          --size WxH   window size
+xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
+#   --mode climb|rolling|intervals|random|classic   --seed S   --secs N (ride first)
+#   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
 ```
+
+## Workouts become road
+
+Pick a profile, then a workout. Each one is turned into a stream of road
+segments (length and grade), and the ride goes on stage after stage, a new
+diorama each time, for as long as you keep pedalling:
+
+| Workout | The road |
+|---|---|
+| Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% with a brief easing now and then, a summit with fans and an arch, a long descent |
+| Rolling hills | Up 2 to 6.5%, over, down 1 to 5%, along; repeated |
+| Intervals | A warm-up, then each effort as a 6 to 8.5% ramp sized to take the effort's minutes at 105% of FTP, each recovery as a descent then flat road; red gantries mark the starts, blue the ends |
+| Random | Grades across a chosen range, with a rest (flat or downhill) after every few |
+| Col des Marmottes | The original course as made |
+
+Time-based parts become distances through the speed the profile's rider
+would hold at that power, from the cycling power equation and their weight.
+When the plan runs out the road carries on as a free ride. A stage is about
+3 km (a climb gets a stage of its own, foot to summit), built on a worker
+thread while you ride the one before, so you only wait for the first
+(about half a second to a second and a half here; untested on the Dell).
+
+The road is laid out by a turtle that drives the course a metre at a time:
+on easy road it meanders along an axis that bends round in a broad arc;
+where the road climbs above 5.5% for more than 700 m it folds into a stack
+of hairpins, each leg its own length and angle, each bend its own radius.
+The land is then built round the road: the road's heights smeared out,
+hills, lakes in the hollows, mountains towards the block's edges and peaks
+beside a summit.
+
+## Profiles and Strava
+
+Profiles live in `~/.config/cycle-trainer/profiles.json`: name, rider and
+bike weight, FTP, kit colour, and an optional Strava connection. To connect
+one, the install needs its own Strava API app (strava.com/settings/api,
+callback domain `localhost`), with its id and secret in
+`~/.config/cycle-trainer/config.json`:
+
+```json
+{"strava_client_id": "...", "strava_client_secret": "..."}
+```
+
+The profile screen then shows a QR code for the Strava sign-in. After you
+approve on your phone it lands on a `localhost` page that won't load; the
+code in its address goes into the game, which swaps it for tokens. This
+follows Strava's documented OAuth flow but hasn't been tried against Strava
+yet, and the upload itself waits for FIT recording.
 
 ## How it is put together
 
 | File | What it does |
 |---|---|
-| `courses/*.json` | A course: segments of length and grade, road layout, set pieces |
-| `src/course.*` | Loads a course; grade and height every metre, with changes eased over 40 m |
-| `src/road.*` | Lays the road out as switchback legs joined by hairpins, one point per metre |
-| `src/terrain.*` | The mountain round the road: cut and fill, peaks, river, colours, diorama sides |
-| `src/scenery.*` | Road paint, trees, rocks, flowers, chalets, cows, marmots, km stones, barriers, the summit arch, clouds |
+| `src/workout.*` | Workouts as a stream of segments, cut into stages |
+| `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
+| `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
+| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, colours, diorama sides |
+| `src/scenery.*` | Road paint, forests, rocks, flowers, hamlets, cows, gantries; on a climb km stones, fans, camper vans, marmots and the arch |
+| `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*` | Speed from power (gravity, rolling resistance, drag); a fake trainer |
+| `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
-| `src/renderer.*` | Shadow map, lit scene, then the tilt-shift lens and grade |
+| `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
-| `shaders/` | Flat-shaded lighting from screen-space derivatives, shadows, tilt-shift |
+| `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
 | `blender/assets.py` | Builds every model and exports `assets/models/*.glb` |
 
 The look is a tilt-shift diorama: low-poly, flat-shaded, a long lens
@@ -74,6 +126,8 @@ together and turns them every frame, so the legs follow the real cadence.
 
 - Talking to the Zwift Hub over Bluetooth FTMS (power, cadence in; grade out).
 - FIT file recording and the Strava upload.
-- Course select, results screen, more biomes and MTB courses.
+- A results screen at the end of a ride.
 - Any test on the Dell itself. Everything so far has run under Mesa's
-  software renderer in a cloud container.
+  software renderer in a cloud container, so frame rates from here mean
+  nothing for the HD 4000: run `--bench` on the laptop.
+- The stage swap uploads the new stage in one go (a hitch hidden by the fade).

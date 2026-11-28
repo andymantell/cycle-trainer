@@ -1,7 +1,9 @@
-// Everything that stands on the mountain: the road surface and its paint,
-// trees, rocks, flowers, chalets, cows, marmots, the kilometre stones,
-// hairpin barriers and the summit arch, merged into static tiles. Clouds
-// are kept apart so they can drift.
+// Everything that stands on the land: the road surface and its paint,
+// trees, rocks, flowers, hamlets, cows, marmots, gantries where efforts
+// start and end, and on a climb the km stones, fans, camper vans and the
+// summit arch; merged into static tiles. Clouds are kept apart to drift.
+// Building is CPU only (worker thread safe once parts are preloaded);
+// upload() needs the GL context.
 #pragma once
 #include <vector>
 
@@ -11,14 +13,18 @@
 #include "terrain.h"
 
 struct Scenery {
-  std::vector<Tile> tiles;
-  Mesh clouds[2];
   struct Cloud {
     int kind;
     Vector3 pos;
     float scale, yaw, speed;
   };
+  std::vector<Tile> tiles;
+  Mesh clouds[2]{};
   std::vector<Cloud> cloudList;
+  TiledSoup soup{64};
+
+  void upload();
+  void unload();
 };
 
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t);

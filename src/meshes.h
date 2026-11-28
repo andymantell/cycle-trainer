@@ -21,13 +21,23 @@ struct Soup {
     tri(a, b, c, k);
     tri(a, c, d, k);
   }
-  void append(const Soup& s, Matrix m, float tint = 1.0f);
+  // Append a transformed copy. With sway, each vertex's alpha carries how
+  // much the wind moves it (by its height in the model), for the shader.
+  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false);
   Mesh upload() const;  // to the GPU, no indices
 };
 
 // A .glb from assets/models, with each material's base colour baked into
-// the vertices (as sRGB).
+// the vertices (as sRGB). Needs the GL context (raylib's loader uploads).
 Soup loadPart(const std::string& name);
+
+// Every model the scenery uses, loaded once on the main thread; part()
+// is then safe from any thread.
+void preloadParts();
+const Soup& part(const std::string& name);
+
+// Swap one baked colour for another (within a small tolerance).
+void recolour(Soup& s, Color from, Color to);
 
 struct Tile {
   Mesh mesh;

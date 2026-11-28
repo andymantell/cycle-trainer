@@ -284,6 +284,27 @@ def spectator(i):
     save("fan_%d" % i)
 
 
+def gantry(name, colour, trim):
+    """An inflatable arch over the road: red where an effort starts, blue for recovery."""
+    import bmesh
+    torus(colour, 4.7, 0.55, (0, 0, 0), rot=(0, math.pi / 2, 0), seg=24, minor_seg=8)
+    obj = bpy.context.active_object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(0, 0, 1), clear_inner=True)
+    bm.to_mesh(obj.data)
+    bm.free()
+    for y in (-4.7, 4.7):
+        cyl(trim, 0.6, 0.3, (0, y, 0.15), verts=10)
+    for k in range(5):
+        a = math.radians(20 + k * 35)
+        box(trim, (0.15, 0.5, 0.5), (0, 4.75 * math.cos(a), 4.75 * math.sin(a)),
+            rot=(math.pi / 2 - a, 0, 0))
+    save(name)
+
+
 def camper():
     """A camper van parked by the road for the race, awning out."""
     box(P["white"], (5.2, 2.1, 2.2), (0, 0, 1.45))
@@ -438,6 +459,8 @@ def main():
     for i in range(6):
         spectator(i)
     camper()
+    gantry("gantry_red", P["red"], P["white"])
+    gantry("gantry_blue", "#2f7fd0", P["white"])
     barrier()
     summit_arch("COL DES MARMOTTES", "1 842 m")
     chalet()

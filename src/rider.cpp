@@ -15,12 +15,16 @@ const Vector2 kHip{-0.25f, 1.0f};
 Matrix at(Vector3 p) { return MatrixTranslate(p.x, p.y, p.z); }
 }  // namespace
 
-void Rider::load() {
+void Rider::load(const Jersey& kit) {
+  // The models are made in the default kit; swap its colours for the profile's.
+  Soup body = loadPart("rider_body");
+  recolour(body, kJerseys[0].colour, kit.colour);
+  recolour(body, kJerseys[0].trim, kit.trim);
   frame_ = loadPart("bike_frame").upload();
   wheel_ = loadPart("bike_wheel").upload();
   crank_ = loadPart("bike_crank").upload();
   pedal_ = loadPart("bike_pedal").upload();
-  body_ = loadPart("rider_body").upload();
+  body_ = body.upload();
   thigh_ = loadPart("rider_thigh").upload();
   shin_ = loadPart("rider_shin").upload();
 }

@@ -3,11 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <string>
 
-namespace {
-const Color kInk{38, 44, 56, 255}, kSoft{98, 108, 124, 255}, kPanel{255, 252, 245, 225}, kShadow{20, 30, 40, 50};
-}
+const Color kInk{38, 44, 56, 255}, kSoft{98, 108, 124, 255}, kAccent{31, 143, 214, 255};
+static const Color kShadow{20, 30, 40, 50};
 
 void Hud::load() {
   std::string path = std::string(TRAINER_ROOT) + "/assets/fonts/Fredoka.ttf";
@@ -24,6 +22,7 @@ void Hud::load() {
 void Hud::unload() { UnloadFont(font_); }
 
 Color Hud::gradeColour(float g) {
+  if (g < -1) return {90, 160, 210, 255};  // downhill: blue
   if (g < 3) return {108, 191, 90, 255};
   if (g < 6) return {242, 194, 48, 255};
   if (g < 9) return {240, 138, 50, 255};
@@ -31,100 +30,123 @@ Color Hud::gradeColour(float g) {
   return {107, 42, 58, 255};
 }
 
-void Hud::text(const char* s, float x, float y, float size, Color col, bool right) const {
-  Vector2 m = MeasureTextEx(font_, s, size, 0);
-  DrawTextEx(font_, s, {right ? x - m.x : x, y}, size, 0, col);
+float Hud::measure(const std::string& s, float size) const { return MeasureTextEx(font_, s.c_str(), size, 0).x; }
+
+void Hud::text(const std::string& s, float x, float y, float size, Color col, int align) const {
+  float w = measure(s, size);
+  float px = align < 0 ? x - w : (align > 0 ? x - w / 2 : x);
+  DrawTextEx(font_, s.c_str(), {px, y}, size, 0, col);
 }
 
-static void panel(Rectangle r, float k) {
+void Hud::panel(Rectangle r, Color fill) const {
+  float k = GetScreenHeight() / 1080.0f;
   DrawRectangleRounded({r.x + 3 * k, r.y + 5 * k, r.width, r.height}, 0.28f, 8, kShadow);
-  DrawRectangleRounded(r, 0.28f, 8, kPanel);
+  DrawRectangleRounded(r, 0.28f, 8, fill);
 }
 
-void Hud::draw(const Course& c, const Ride& r, float fps) const {
-  const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
-  char buf[64];
+void Hud::toast(const std::string& title, const std::string& sub, float secs) {
+  toastTitle_ = title;
+  toastSub_ = sub;
+  toastLeft_ = toastTotal_ = secs;
+}
 
-  // Course title, top left.
-  panel({28 * k, 26 * k, 520 * k, 92 * k}, k);
-  text(c.name.c_str(), 52 * k, 34 * k, 46 * k, kInk);
-  std::snprintf(buf, sizeof buf, "%.1f km  ·  %d m climbing  ·  summit %d m", c.length / 1000, int(std::lround(c.gain())),
-                int(std::lround(c.startElevation + c.gain())));
-  text(buf, 52 * k, 80 * k, 24 * k, kSoft);
+void Hud::draw(const Course& c, const Ride& r, int stage, float fps) {
+  const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
+  char buf[96];
+
+  // Stage and what part of the workout this is, top left.
+  float into = 0, left = 0;
+  const Segment* seg = c.segmentAt(r.s, &into, &left);
+  panel({28 * k, 26 * k, 560 * k, 92 * k});
+  text(c.name, 52 * k, 34 * k, 44 * k, kInk);
+  std::string sub = "Stage " + std::to_string(stage + 1);
+  if (seg && !seg->label.empty()) {
+    std::snprintf(buf, sizeof buf, "  \xC2\xB7  %s  \xC2\xB7  %.1f km left", seg->label.c_str(), left / 1000);
+    sub += buf;
+  }
+  text(sub, 52 * k, 80 * k, 24 * k, seg && seg->effort ? Color{200, 60, 50, 255} : kSoft);
+
+  // Ride totals under it.
+  panel({28 * k, 132 * k, 420 * k, 120 * k});
+  int t = int(r.time);
+  if (t >= 3600) std::snprintf(buf, sizeof buf, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+  else std::snprintf(buf, sizeof buf, "%d:%02d", t / 60, t % 60);
+  text(buf, 52 * k, 140 * k, 58 * k, kInk);
+  std::snprintf(buf, sizeof buf, "%.1f km  \xC2\xB7  %d m up  \xC2\xB7  %d W avg", r.distance / 1000,
+                int(std::lround(r.climbed)), int(std::lround(r.avgPower())));
+  text(buf, 52 * k, 202 * k, 24 * k, kSoft);
 
   // The numbers, top right: power big, then speed, cadence, grade.
   float px = W - 28 * k - 600 * k, py = 26 * k;
-  panel({px, py, 600 * k, 150 * k}, k);
+  panel({px, py, 600 * k, 150 * k});
   auto stat = [&](float x, const char* value, const char* unit, const char* label) {
     text(value, x, py + 14 * k, 70 * k, kInk);
-    Vector2 m = MeasureTextEx(font_, value, 70 * k, 0);
-    text(unit, x + m.x + 6 * k, py + 48 * k, 28 * k, kSoft);
+    text(unit, x + measure(value, 70 * k) + 6 * k, py + 48 * k, 28 * k, kSoft);
     text(label, x, py + 98 * k, 22 * k, kSoft);
   };
   std::snprintf(buf, sizeof buf, "%d", int(std::lround(r.power)));
   stat(px + 28 * k, buf, "W", "POWER");
-  std::snprintf(buf, sizeof buf, "%.1f", r.v * 3.6f);
-  stat(px + 220 * k, buf, "km/h", "SPEED");
-  std::snprintf(buf, sizeof buf, "%d", int(std::lround(r.cadence)));
-  stat(px + 440 * k, buf, "rpm", "CADENCE");
+  char b2[32];
+  std::snprintf(b2, sizeof b2, "%.1f", r.v * 3.6f);
+  stat(px + 220 * k, b2, "km/h", "SPEED");
+  char b3[32];
+  std::snprintf(b3, sizeof b3, "%d", int(std::lround(r.cadence)));
+  stat(px + 440 * k, b3, "rpm", "CADENCE");
 
   // Grade chip, coloured like a col's profile board.
   float g = c.gradeAt(r.s);
   Rectangle chip{W - 28 * k - 260 * k, py + 170 * k, 260 * k, 84 * k};
   DrawRectangleRounded({chip.x + 3 * k, chip.y + 5 * k, chip.width, chip.height}, 0.35f, 8, kShadow);
-  DrawRectangleRounded(chip, 0.35f, 8, r.finished ? Color{31, 143, 214, 255} : gradeColour(g));
-  if (r.finished) std::snprintf(buf, sizeof buf, "Top");
-  else std::snprintf(buf, sizeof buf, "%.1f%%", g);
-  text(buf, chip.x + chip.width - 22 * k, chip.y + 10 * k, 64 * k, WHITE, true);
+  DrawRectangleRounded(chip, 0.35f, 8, gradeColour(g));
+  std::snprintf(buf, sizeof buf, "%.1f%%", g);
+  text(buf, chip.x + chip.width - 22 * k, chip.y + 10 * k, 64 * k, WHITE, -1);
   text("GRADE", chip.x + 20 * k, chip.y + 30 * k, 22 * k, {255, 255, 255, 220});
 
-  // Time and distance to go, under the title.
-  panel({28 * k, 132 * k, 360 * k, 120 * k}, k);
-  int t = int(r.time);
-  std::snprintf(buf, sizeof buf, "%d:%02d", t / 60, t % 60);
-  text(buf, 52 * k, 140 * k, 58 * k, kInk);
-  float togo = std::max(0.0f, c.length - r.s);
-  std::snprintf(buf, sizeof buf, "%.2f km to the summit", togo / 1000);
-  text(buf, 52 * k, 202 * k, 26 * k, kSoft);
-
-  // Profile strip along the bottom: the climb's shape, coloured by grade,
-  // with the rider's place on it.
+  // The stage's profile along the bottom, coloured by grade, efforts
+  // marked with a bar above, the rider's place on it.
   Rectangle pr{W * 0.18f, H - 150 * k, W * 0.64f, 118 * k};
-  panel({pr.x - 20 * k, pr.y - 14 * k, pr.width + 40 * k, pr.height + 28 * k}, k);
-  float maxH = std::max(1.0f, c.gain());
+  panel({pr.x - 20 * k, pr.y - 14 * k, pr.width + 40 * k, pr.height + 28 * k});
+  float lo = *std::min_element(c.height.begin(), c.height.end()), hi = std::max(lo + 30, c.top());
   const int cols = 160;
+  float base = pr.y + pr.height - 10 * k, span = pr.height - 34 * k;
+  auto yAt = [&](float s) { return base - (c.heightAt(s) - lo) / (hi - lo) * span; };
   for (int i = 0; i < cols; i++) {
     float s0 = c.length * i / cols, s1 = c.length * (i + 1) / cols;
-    float h0 = c.heightAt(s0) / maxH, h1 = c.heightAt(s1) / maxH;
     float x0 = pr.x + pr.width * i / cols, x1 = pr.x + pr.width * (i + 1) / cols;
-    float base = pr.y + pr.height - 10 * k, top = pr.height - 30 * k;
     Color col = gradeColour(c.gradeAt((s0 + s1) / 2));
     if (s1 > r.s) col = ColorAlpha(col, 0.55f);
-    DrawTriangle({x0, base - h0 * top}, {x0, base}, {x1, base}, col);
-    DrawTriangle({x0, base - h0 * top}, {x1, base}, {x1, base - h1 * top}, col);
+    DrawTriangle({x0, yAt(s0)}, {x0, base}, {x1, base}, col);
+    DrawTriangle({x0, yAt(s0)}, {x1, base}, {x1, yAt(s1)}, col);
   }
-  float fx = pr.x + pr.width * std::min(1.0f, r.s / c.length);
-  float fy = pr.y + pr.height - 10 * k - (c.heightAt(r.s) / maxH) * (pr.height - 30 * k);
+  {
+    float a = 0;
+    for (auto& sg : c.segments) {
+      if (sg.effort) {
+        float x0 = pr.x + pr.width * a / c.length, x1 = pr.x + pr.width * std::min(1.0f, (a + sg.length) / c.length);
+        DrawRectangleRec({x0, pr.y - 4 * k, x1 - x0, 5 * k}, {216, 67, 59, 200});
+      }
+      a += sg.length;
+    }
+  }
+  float sClamp = std::clamp(r.s, 0.0f, c.length);
+  float fx = pr.x + pr.width * (sClamp / c.length), fy = yAt(sClamp);
   DrawCircleV({fx, fy}, 11 * k, WHITE);
-  DrawCircleV({fx, fy}, 7.5f * k, {31, 143, 214, 255});
-  std::snprintf(buf, sizeof buf, "%d m", int(std::lround(c.startElevation + c.heightAt(r.s))));
+  DrawCircleV({fx, fy}, 7.5f * k, kAccent);
+  std::snprintf(buf, sizeof buf, "%d m", int(std::lround(c.startElevation + c.heightAt(sClamp))));
   bool flip = fx + 110 * k > pr.x + pr.width;
-  text(buf, flip ? fx - 14 * k : fx + 14 * k, fy - 34 * k, 24 * k, kInk, flip);
+  text(buf, flip ? fx - 14 * k : fx + 14 * k, fy - 34 * k, 24 * k, kInk, flip ? -1 : 0);
 
-  if (r.finished) {
-    const char* msg = "Summit!";
-    Vector2 m = MeasureTextEx(font_, msg, 110 * k, 0);
-    float pw = std::max(m.x, 520 * k) + 80 * k, top = H * 0.26f;
-    panel({W / 2 - pw / 2, top - 16 * k, pw, 220 * k}, k);
-    text(msg, W / 2 - m.x / 2, top, 110 * k, kInk);
-    int ft = int(r.time);
-    std::snprintf(buf, sizeof buf, "%d:%02d  \xC2\xB7  %d W average  \xC2\xB7  %.0f m/h", ft / 60, ft % 60,
-                  int(std::lround(r.time > 0 ? r.work / r.time : 0)), r.time > 0 ? c.gain() / (r.time / 3600) : 0.0f);
-    Vector2 m2 = MeasureTextEx(font_, buf, 34 * k, 0);
-    text(buf, W / 2 - m2.x / 2, top + 132 * k, 34 * k, kSoft);
+  // Passing messages: a new interval, a summit.
+  if (toastLeft_ > 0) {
+    toastLeft_ -= GetFrameTime();
+    float a = std::clamp(std::min(toastTotal_ - toastLeft_, toastLeft_) * 3.0f, 0.0f, 1.0f);
+    float w = std::max(measure(toastTitle_, 84 * k), measure(toastSub_, 32 * k)) + 90 * k, top = H * 0.24f - (1 - a) * 30 * k;
+    panel({W / 2 - w / 2, top - 14 * k, w, toastSub_.empty() ? 120 * k : 170 * k}, {255, 252, 245, (unsigned char)(230 * a)});
+    text(toastTitle_, W / 2, top, 84 * k, ColorAlpha(kInk, a), 1);
+    if (!toastSub_.empty()) text(toastSub_, W / 2, top + 104 * k, 32 * k, ColorAlpha(kSoft, a), 1);
   }
   if (fps > 0) {
     std::snprintf(buf, sizeof buf, "%d fps", int(fps));
-    text(buf, W - 20 * k, H - 36 * k, 20 * k, {255, 255, 255, 180}, true);
+    text(buf, W - 20 * k, H - 36 * k, 20 * k, {255, 255, 255, 180}, -1);
   }
 }

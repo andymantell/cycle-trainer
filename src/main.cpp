@@ -1,36 +1,47 @@
-// Cycle trainer: climb a mountain on a smart trainer.
+// Cycle trainer: ride workouts as mountains on a smart trainer.
 //
-//   trainer [course.json] [--shot out.png --secs N] [--start metres]
-//           [--view follow|overview|intro] [--size WxH]
+//   trainer                         menus, then ride
+//   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic]
+//           [--seed S] [--view follow|overview|menu] [--zoom Z] [--size WxH]
+//   trainer --bench [secs]          ride a climb unattended and print frame times
+//   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //
-// Keys: Up/Down power, O overview, mouse wheel zoom, Space pause,
-// R restart, F fullscreen, F1 frame rate.
+// Riding keys: Up/Down fake-trainer power, O overview, mouse wheel zoom,
+// Space pause, F1 frame rate, Esc back to the menus.
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
+#include <ctime>
 #include <string>
+#include <vector>
 
 #include "course.h"
 #include "hud.h"
+#include "menu.h"
 #include "noise.h"
+#include "profile.h"
 #include "raylib.h"
 #include "raymath.h"
 #include "renderer.h"
 #include "ride.h"
 #include "rider.h"
 #include "rlgl.h"
-#include "road.h"
-#include "scenery.h"
-#include "terrain.h"
+#include "stage.h"
+#include "workout.h"
 
 namespace {
 
+using Clock = std::chrono::steady_clock;
+float msSince(Clock::time_point t) { return std::chrono::duration<float, std::milli>(Clock::now() - t).count(); }
+
 struct Args {
-  std::string course = std::string(TRAINER_ROOT) + "/courses/col_des_marmottes.json";
-  std::string shot;
-  float secs = 0, start = 0, zoom = 1;
-  std::string view = "intro";
-  int w = 1280, h = 720;
+  std::string shot, mode = "climb", view = "follow";
+  float secs = 0, zoom = 1, bench = 0;
+  unsigned seed = 0;
+  int w = 0, h = 0;
+  bool windowed = false, low = false;
+  int screen = 0;  // which menu screen a --view menu shot shows
 };
 
 Args parse(int argc, char** argv) {
@@ -38,150 +49,398 @@ Args parse(int argc, char** argv) {
   for (int i = 1; i < argc; i++) {
     std::string s = argv[i];
     auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
-    if (s == "--shot") a.shot = next(), a.view = "follow";
+    if (s == "--shot") a.shot = next();
     else if (s == "--secs") a.secs = std::stof(next());
-    else if (s == "--start") a.start = std::stof(next());
+    else if (s == "--mode") a.mode = next();
+    else if (s == "--seed") a.seed = unsigned(std::stoul(next()));
     else if (s == "--view") a.view = next();
     else if (s == "--zoom") a.zoom = std::stof(next());
     else if (s == "--size") std::sscanf(next().c_str(), "%dx%d", &a.w, &a.h);
-    else a.course = s;
+    else if (s == "--windowed") a.windowed = true;
+    else if (s == "--low") a.low = true;
+    else if (s == "--screen") a.screen = std::stoi(next());
+    else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
-  if (!a.shot.empty() && a.w == 1280) a.w = 1920, a.h = 1080;
   return a;
 }
 
-// Where the camera sits relative to what it looks at: in front of the
-// mountain face (-Z), high, turned a little so the slope reads in depth.
+// The ride's road, stage after stage.
+struct Journey {
+  WorkoutStream stream;
+  bool classic = false;
+  int built = 0;           // stages handed out so far
+  float elevation = 1450;  // where the next stage starts
+  Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {}
+
+  Course nextCourse() {
+    Course c;
+    if (classic && built == 0) {
+      c = loadCourse(std::string(TRAINER_ROOT) + "/courses/col_des_marmottes.json");
+    } else {
+      unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
+      c = makeCourse("", stream.nextStage(3000), elevation, seed);
+      c.name = c.isClimb() ? colName(seed) : std::string(modeName(stream.spec().mode));
+    }
+    elevation = c.startElevation + c.heightAt(c.length);
+    built++;
+    return c;
+  }
+};
+
+// Where the camera sits relative to what it looks at.
 Vector3 cameraOffset(float dist, float yawDeg, float pitchDeg) {
   float yaw = yawDeg * DEG2RAD, pitch = pitchDeg * DEG2RAD;
   return {dist * std::sin(yaw) * std::cos(pitch), dist * std::sin(pitch), -dist * std::cos(yaw) * std::cos(pitch)};
 }
 
+float wrapDeg(float a) {
+  while (a > 180) a -= 360;
+  while (a < -180) a += 360;
+  return a;
+}
+
+// Follows the rider from the side, from the downhill side of the road.
+struct CameraRig {
+  Vector3 target{};
+  float yaw = 22;  // degrees
+  int side = 1;
+  bool snapped = false;
+
+  void follow(const Stage& st, Vector3 riderPos, float s, float dt) {
+    RoadPoint rp = st.road.at(s);
+    Vector3 want = Vector3Lerp(riderPos, st.road.at(s + 12).pos, 0.35f);
+    want.y += 1.0f;
+    // Look from whichever side is lower; change sides only when the other
+    // is clearly lower.
+    auto groundAt = [&](int sd) {
+      Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, sd * 45.0f));
+      return st.terrain->heightAt(p.x, p.z);
+    };
+    if (groundAt(-side) < groundAt(side) - 12) side = -side;
+    Vector3 dir = Vector3Normalize(Vector3Subtract(Vector3Scale(rp.right, float(side)), Vector3Scale(rp.forward, 0.4f)));
+    float wantYaw = std::atan2(dir.x, -dir.z) * RAD2DEG;
+    if (!snapped) {
+      target = want;
+      yaw = wantYaw;
+      snapped = true;
+    }
+    target = Vector3Lerp(target, want, 1 - std::exp(-dt * 3.0f));
+    yaw += wrapDeg(wantYaw - yaw) * (1 - std::exp(-dt * 0.35f));
+  }
+};
+
+struct BlockView {
+  Vector3 centre;
+  float size;
+};
+BlockView blockOf(const Stage& st) {
+  const Terrain& t = *st.terrain;
+  return {{(t.minX + t.maxX) / 2, (t.baseY + t.peakY) / 2, (t.minZ + t.maxZ) / 2},
+          std::max(t.maxX - t.minX, t.maxZ - t.minZ)};
+}
+
+void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, Vector3 target, float viewRadius, float clock,
+               const Rider* rider, const Ride* ride, Matrix bike) {
+  auto near = [&](const Tile& tile) {
+    Vector3 c = Vector3Scale(Vector3Add(tile.box.min, tile.box.max), 0.5f);
+    float half = std::max(tile.box.max.x - tile.box.min.x, tile.box.max.z - tile.box.min.z) / 2;
+    return Vector2Distance({c.x, c.z}, {target.x, target.z}) < viewRadius + half;
+  };
+  for (auto& tile : st.terrain->tiles)
+    if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
+  for (auto& tile : st.scenery.tiles)
+    if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
+  if (pass == Pass::Scene) {
+    r.setWater(true);
+    DrawMesh(st.terrain->water, mat, MatrixIdentity());
+    r.setWater(false);
+  }
+  const Terrain& t = *st.terrain;
+  for (auto& cl : st.scenery.cloudList) {
+    float span = t.maxX - t.minX;
+    float x = t.minX + std::fmod(cl.pos.x - t.minX + clock * cl.speed + span * 10, span);
+    Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(cl.scale, cl.scale * 0.8f, cl.scale), MatrixRotateY(cl.yaw)),
+                              MatrixTranslate(x, cl.pos.y, cl.pos.z));
+    DrawMesh(st.scenery.clouds[cl.kind], mat, m);
+  }
+  if (rider && ride) rider->draw(mat, bike, *ride);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+  auto t0 = Clock::now();
   Args args = parse(argc, argv);
-  bool shotMode = !args.shot.empty();
-  SetConfigFlags(FLAG_MSAA_4X_HINT | (shotMode ? 0 : FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT));
-  InitWindow(args.w, args.h, "Cycle Trainer");
-  SetTargetFPS(60);
-  rlSetClipPlanes(1.0, 8000.0);
+  bool shotMode = !args.shot.empty(), bench = args.bench > 0;
+  SetTraceLogLevel(LOG_WARNING);
+  unsigned flags = 0;
+  if (!shotMode && !bench) flags |= FLAG_VSYNC_HINT;
+  bool fullscreen = !shotMode && !args.windowed;
+  if (!fullscreen) flags |= FLAG_WINDOW_RESIZABLE;
+  SetConfigFlags(flags);
+  int w = args.w, h = args.h;
+  if (w == 0) w = shotMode ? 1920 : 1280, h = shotMode ? 1080 : 720;
+  InitWindow(w, h, "Cycle Trainer");
+  if (fullscreen) {
+    int m = GetCurrentMonitor();
+    SetWindowSize(GetMonitorWidth(m), GetMonitorHeight(m));
+    ToggleFullscreen();
+  }
+  SetExitKey(KEY_NULL);
+  SetTargetFPS(bench ? 0 : 60);
+  rlSetClipPlanes(1.0, 20000.0);
+  float tWindow = msSince(t0);
 
-  Course course = loadCourse(args.course);
-  Road road = buildRoad(course);
-  Terrain terrain(course, road);
-  Scenery scenery = buildScenery(course, road, terrain);
-  Rider rider;
-  rider.load();
+  auto tp = Clock::now();
+  preloadParts();
   Hud hud;
   hud.load();
   Renderer renderer;
-  renderer.init(GetScreenWidth(), GetScreenHeight());
+  renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
+  Profiles profiles;
+  profiles.load();
+  std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
+
   Light light;
   Lens lens;
+  Menu menu(profiles, hud);
+  menu.show(args.screen);
+  enum class State { Menu, Loading, Riding } state = State::Menu;
 
+  // A diorama to sit behind the menus, built while they're up.
+  std::unique_ptr<Stage> backdrop;
+  std::future<std::unique_ptr<Stage>> backdropF;
+  if (!bench && (!shotMode || args.view == "menu")) {
+    WorkoutSpec show;
+    show.mode = Mode::Climb;
+    show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
+    Journey j(show, false);
+    j.nextCourse();  // the approach; the climb after it makes the better picture
+    backdropF = buildStageAsync(j.nextCourse(), 0);
+  }
+
+  // The ride.
+  std::unique_ptr<Journey> journey;
+  std::unique_ptr<Stage> stage;
+  std::future<std::unique_ptr<Stage>> nextF;
+  Rider rider;
+  bool riderLoaded = false;
   Ride ride;
-  ride.s = args.start;
-  ride.v = 4.5f;
-  ride.cadence = 85;
   FakeTrainer fake;
-  bool paused = false, overview = args.view == "overview", showFps = false;
-  float zoom = args.zoom, clock = 0;
-  float intro = args.view == "intro" ? 0.0f : 1.0f;
-
-  Vector3 blockCentre{(terrain.minX + terrain.maxX) / 2, (terrain.baseY + terrain.peakY) / 2,
-                      (terrain.minZ + terrain.maxZ) / 2};
-  float blockSize = std::max(terrain.maxX - terrain.minX, terrain.maxZ - terrain.minZ);
+  RideParams params;
+  CameraRig rig;
   Camera3D cam{};
   cam.up = {0, 1, 0};
   cam.fovy = 18;
   cam.projection = CAMERA_PERSPECTIVE;
-  Vector3 smoothTarget = road.at(ride.s).pos;
+  float zoom = args.zoom, clock = 0, intro = 0, trans = -1, loadT = 0;
+  bool paused = false, overview = args.view == "overview", showFps = false;
+  int lastSeg = -1;
+  bool summitShown = false;
+  std::vector<float> frameMs;
+  auto tLoad = Clock::now();
 
-  // In shot mode, ride the first N seconds without drawing.
-  if (shotMode)
-    for (float t = 0; t < args.secs; t += 1.0f / 60) {
-      ride.step(course, fake.watts(course, ride), 1.0f / 60);
-      clock += 1.0f / 60;
-    }
+  auto startRide = [&](const MenuResult& m) {
+    journey = std::make_unique<Journey>(m.spec, m.classic);
+    const Profile& p = profiles.list[size_t(profiles.last)];
+    params.mass = p.mass();
+    fake.target = std::round(p.ftp * 0.85f / 5) * 5;
+    if (riderLoaded) rider.unload();
+    rider.load(kJerseys[p.jersey]);
+    riderLoaded = true;
+    if (stage) stage->unload(), stage.reset();
+    ride = Ride{};
+    ride.v = 4;
+    if (nextF.valid()) nextF.wait();
+    nextF = buildStageAsync(journey->nextCourse(), 0);
+    tLoad = Clock::now();
+    state = State::Loading;
+    intro = 0;
+    rig.snapped = false;
+    lastSeg = -1;
+    summitShown = false;
+  };
+  if ((shotMode && args.view != "menu") || bench) {
+    MenuResult m;
+    m.start = true;
+    const char* modes[] = {"climb", "rolling", "intervals", "random"};
+    for (int i = 0; i < 4; i++)
+      if (args.mode == modes[i]) m.spec.mode = Mode(i);
+    m.classic = args.mode == "classic";
+    m.spec.seed = args.seed ? args.seed : 7;
+    m.spec.ftp = profiles.list[0].ftp;
+    m.spec.mass = profiles.list[0].mass();
+    profiles.last = 0;
+    startRide(m);
+  }
 
-  int frames = 0;
-  while (!WindowShouldClose()) {
+  // Swap to the stage that's been building, keeping the rider's overrun.
+  auto adoptNext = [&]() {
+    float over = stage ? ride.s - stage->course.length : 0;
+    if (stage) stage->unload();
+    stage = nextF.get();
+    stage->upload();
+    std::printf("stage %d: %s, %.1f km, built in %.0f ms\n", stage->index + 1, stage->course.name.c_str(),
+                stage->course.length / 1000, stage->buildMs);
+    ride.s = std::max(0.0f, over);
+    lastSeg = -1;
+    summitShown = false;
+    nextF = buildStageAsync(journey->nextCourse(), stage->index + 1);
+  };
+
+  int frames = 0, shotFrames = 0;
+  while (!WindowShouldClose() && !menu.quit) {
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
-    if (IsKeyPressed(KEY_UP)) fake.target += 10;
-    if (IsKeyPressed(KEY_DOWN)) fake.target = std::max(0.0f, fake.target - 10);
-    if (IsKeyPressed(KEY_O)) overview = !overview;
-    if (IsKeyPressed(KEY_SPACE)) paused = !paused;
-    if (IsKeyPressed(KEY_F1)) showFps = !showFps;
-    if (IsKeyPressed(KEY_F)) ToggleFullscreen();
-    if (IsKeyPressed(KEY_R)) ride = Ride{}, ride.v = 4.5f;
-    zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
-    if (!paused && !shotMode) {
-      ride.step(course, fake.watts(course, ride), dt);
-      clock += dt;
+    clock += dt;
+    if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
+    if (backdropF.valid() &&
+        (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+      backdrop = backdropF.get();
+      backdrop->upload();
     }
-    intro = std::min(1.0f, intro + dt / 6.0f);
 
-    // Camera: follow the rider, looking a little ahead, or take in the block.
-    Matrix bike = rider.pose(road, course, ride);
-    Vector3 riderPos{bike.m12, bike.m13, bike.m14};
-    Vector3 ahead = road.at(ride.s + 12).pos;
-    Vector3 followTarget = Vector3Lerp(riderPos, ahead, 0.35f);
-    followTarget.y += 1.0f;
-    if (frames == 0 || shotMode) smoothTarget = followTarget;
-    smoothTarget = Vector3Lerp(smoothTarget, followTarget, 1 - std::exp(-dt * 3.0f));
-    float followDist = 100 * zoom, overDist = blockSize * 3.5f;
-    float blend = overview ? 0.0f : smoothstep(0.0f, 1.0f, intro);
-    Vector3 target = Vector3Lerp(blockCentre, smoothTarget, blend);
-    float dist = overDist + (followDist - overDist) * blend;
-    float yaw = 22 + 8 * (1 - blend) + 3 * std::sin(clock * 0.05f), pitch = 36 + 6 * (1 - blend);
-    cam.target = target;
-    cam.position = Vector3Add(target, cameraOffset(dist, yaw, pitch));
+    if (state == State::Loading && nextF.valid() &&
+        (shotMode || bench || nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+      adoptNext();
+      std::printf("first stage ready %.0f ms after choosing\n", msSince(tLoad));
+      state = State::Riding;
+      intro = (shotMode || bench) ? 1.0f : 0.0f;
+      if (shotMode) {
+        // Ride the first N seconds without drawing, building stages as needed.
+        for (float t = 0; t < args.secs; t += 1.0f / 60) {
+          ride.step(stage->course, fake.watts(stage->course, ride), 1.0f / 60, params);
+          if (ride.s > stage->course.length) adoptNext();
+        }
+      }
+    }
 
-    // Tilt-shift focus on the rider; the band widens for the wide view.
-    int sw = GetScreenWidth(), sh = GetScreenHeight();
-    Vector2 sp = GetWorldToScreenEx(riderPos, cam, sw, sh);
-    lens.focusY = Clamp(Lerp(0.55f, sp.y / float(sh), blend), 0.15f, 0.85f);
-    lens.bandHalf = Lerp(0.16f, 0.06f, blend);
-    lens.maxRadius = Lerp(7.0f, 10.0f, blend);
+    if (state == State::Riding) {
+      if (IsKeyPressed(KEY_UP)) fake.target += 10;
+      if (IsKeyPressed(KEY_DOWN)) fake.target = std::max(0.0f, fake.target - 10);
+      if (IsKeyPressed(KEY_O)) overview = !overview;
+      if (IsKeyPressed(KEY_SPACE)) paused = !paused;
+      if (IsKeyPressed(KEY_F1)) showFps = !showFps;
+      if (IsKeyPressed(KEY_ESCAPE)) state = State::Menu;
+      zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
+      if (!paused && !shotMode) ride.step(stage->course, fake.watts(stage->course, ride), dt, params);
+      intro = std::min(1.0f, intro + dt / 5.0f);
+      // Off the end of the stage: fly out, swap, fly in.
+      if (ride.s > stage->course.length && trans < 0 &&
+          nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        trans = 0;
+      ride.s = std::min(ride.s, stage->road.last() - 20);
+      if (trans >= 0) {
+        float before = trans;
+        trans += dt / 3.2f;
+        if (before < 0.5f && trans >= 0.5f) adoptNext(), rig.snapped = false;
+        if (trans >= 1) trans = -1;
+      }
+      // Passing messages: a new part of the workout, a summit.
+      const Segment* seg = stage->course.segmentAt(ride.s);
+      int segIdx = seg ? int(seg - stage->course.segments.data()) : -1;
+      if (seg && segIdx != lastSeg && ride.s < stage->course.length) {
+        bool fresh = lastSeg >= 0 && seg->label != stage->course.segments[size_t(lastSeg)].label;
+        if (fresh || ride.distance < 50) {
+          char sub[96];
+          std::snprintf(sub, sizeof sub, "%.1f km at %.0f%%", seg->length / 1000, seg->grade);
+          hud.toast(seg->label.empty() ? stage->course.name : seg->label, sub, 4);
+        }
+        lastSeg = segIdx;
+      }
+      if (stage->course.isClimb() && !summitShown && ride.s > stage->course.summitAt()) {
+        summitShown = true;
+        char sub[96];
+        std::snprintf(sub, sizeof sub, "%s  \xC2\xB7  %d m", stage->course.name.c_str(),
+                      int(std::lround(stage->course.startElevation + stage->course.top())));
+        hud.toast("Summit!", sub, 6);
+      }
+    }
 
-    float viewRadius = dist * 0.55f + 120;
-    float shadowExtent = Lerp(blockSize * 1.5f, 180.0f * zoom, blend);
-    Vector3 shadowCentre = Vector3Lerp(blockCentre, smoothTarget, blend);
-    auto draw = [&](Material& mat) {
-      for (auto& tile : terrain.tiles) {
-        Vector3 c = Vector3Scale(Vector3Add(tile.box.min, tile.box.max), 0.5f);
-        if (blend > 0.98f && Vector2Distance({c.x, c.z}, {target.x, target.z}) > viewRadius + 60) continue;
-        DrawMesh(tile.mesh, mat, MatrixIdentity());
+    // Camera: a slow turn round the backdrop in the menus; the rider when riding.
+    Stage* view = state == State::Riding ? stage.get() : backdrop.get();
+    Matrix bike = MatrixIdentity();
+    Vector3 riderPos{};
+    float blend = 0;
+    if (view) {
+      BlockView bv = blockOf(*view);
+      Vector3 target = bv.centre;
+      float far = bv.size * 2.5f;
+      float dist = far, yaw = 25 + clock * 3, pitch = 40;
+      if (state == State::Riding) {
+        bike = rider.pose(stage->road, stage->course, ride);
+        riderPos = {bike.m12, bike.m13, bike.m14};
+        rig.follow(*stage, riderPos, ride.s, (frames == 0 || shotMode) ? 10.0f : dt);
+        blend = overview ? 0.0f : smoothstep(0.0f, 1.0f, intro);
+        if (trans >= 0) blend *= smoothstep(0.0f, 1.0f, std::fabs(trans - 0.5f) * 2);
+        target = Vector3Lerp(bv.centre, rig.target, blend);
+        dist = far + (100 * zoom - far) * blend;
+        yaw = 25 + wrapDeg(rig.yaw - 25) * blend;
+        pitch = 36 + 6 * (1 - blend);
       }
-      for (auto& tile : scenery.tiles) {
-        Vector3 c = Vector3Scale(Vector3Add(tile.box.min, tile.box.max), 0.5f);
-        if (blend > 0.98f && Vector2Distance({c.x, c.z}, {target.x, target.z}) > viewRadius + 60) continue;
-        DrawMesh(tile.mesh, mat, MatrixIdentity());
-      }
-      for (auto& cl : scenery.cloudList) {
-        float span = terrain.maxX - terrain.minX;
-        float x = terrain.minX + std::fmod(cl.pos.x - terrain.minX + clock * cl.speed + span * 10, span);
-        Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(cl.scale, cl.scale * 0.8f, cl.scale), MatrixRotateY(cl.yaw)),
-                                  MatrixTranslate(x, cl.pos.y, cl.pos.z));
-        DrawMesh(scenery.clouds[cl.kind], mat, m);
-      }
-      rider.draw(mat, bike, ride);
-    };
+      cam.target = target;
+      cam.position = Vector3Add(target, cameraOffset(dist, yaw, pitch));
+      int sw = GetScreenWidth(), sh = GetScreenHeight();
+      Vector2 sp = state == State::Riding ? GetWorldToScreenEx(riderPos, cam, sw, sh) : Vector2{0, sh * 0.55f};
+      lens.focusY = Clamp(Lerp(0.55f, sp.y / float(sh), blend), 0.15f, 0.85f);
+      lens.bandHalf = Lerp(0.16f, 0.06f, blend);
+      lens.radius = Lerp(7.0f, 9.0f, blend);
+      lens.fade = trans >= 0 ? smoothstep(0.3f, 0.5f, 0.5f - std::fabs(trans - 0.5f)) : 0.0f;
+    }
 
     BeginDrawing();
-    ClearBackground(BLACK);
-    renderer.frame(cam, shadowCentre, shadowExtent, light, lens, draw);
-    if (blend > 0.5f) hud.draw(course, ride, showFps ? float(GetFPS()) : 0);
+    ClearBackground(light.skyTop);
+    if (view) {
+      float viewRadius = Vector3Distance(cam.position, cam.target) * 0.55f + 120;
+      float shadowExtent = Lerp(blockOf(*view).size * 1.4f, 180.0f * zoom, blend);
+      bool withRider = state == State::Riding;
+      renderer.frame(cam, cam.target, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
+        drawStage(*view, renderer, m, pass, cam.target, blend > 0.98f ? viewRadius : 1e9f, clock,
+                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike);
+      });
+    } else {
+      DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), light.skyTop, light.skyHorizon);
+    }
+    if (state == State::Menu) {
+      MenuResult m = menu.frame();
+      if (m.start) startRide(m);
+    } else if (state == State::Loading) {
+      float k = GetScreenHeight() / 1080.0f;
+      loadT += dt;
+      std::string msg = "Building your mountain";
+      for (int i = 0; i < int(loadT * 3) % 4; i++) msg += ".";
+      hud.panel({GetScreenWidth() / 2 - 300 * k, GetScreenHeight() / 2 - 50 * k, 600 * k, 100 * k});
+      hud.text(msg, GetScreenWidth() / 2.0f - hud.measure("Building your mountain", 40 * k) / 2,
+               GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
+    } else if (blend > 0.5f) {
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0);
+    }
     EndDrawing();
     frames++;
-    if (shotMode && frames == 3) {
+    if (bench && state == State::Riding) {
+      frameMs.push_back(GetFrameTime() * 1000);
+      if (ride.time > args.bench) break;
+    }
+    if (shotMode && state != State::Loading && ++shotFrames == 3) {
       TakeScreenshot(args.shot.c_str());
       break;
     }
   }
 
-  rider.unload();
+  if (bench && frameMs.size() > 40) {
+    std::vector<float> v(frameMs.begin() + 30, frameMs.end());
+    std::sort(v.begin(), v.end());
+    float avg = 0;
+    for (float x : v) avg += x;
+    avg /= float(v.size());
+    std::printf("bench: %zu frames at %dx%d, average %.1f ms (%.0f fps), median %.1f ms, 95th %.1f ms, worst %.1f ms\n",
+                v.size(), GetScreenWidth(), GetScreenHeight(), avg, 1000 / avg, v[v.size() / 2],
+                v[size_t(float(v.size()) * 0.95f)], v.back());
+  }
+  if (nextF.valid()) nextF.wait();
+  if (backdropF.valid()) backdropF.wait();
+  if (stage) stage->unload();
+  if (backdrop) backdrop->unload();
+  if (riderLoaded) rider.unload();
   hud.unload();
   renderer.unload();
   CloseWindow();

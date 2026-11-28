@@ -1,0 +1,49 @@
+// Rider profiles, kept in ~/.config/cycle-trainer/profiles.json (or
+// $XDG_CONFIG_HOME). Each has its own body numbers, kit colour and an
+// optional Strava connection. The Strava app's own id and secret (one
+// per install, from strava.com/settings/api) live in config.json beside it.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "raylib.h"
+
+struct StravaLink {
+  bool enabled = false;       // upload rides for this profile
+  std::string athlete;        // name shown once connected
+  std::string refreshToken;   // long-lived; empty = not connected
+  std::string accessToken;    // six hours
+  long expiresAt = 0;         // unix seconds
+  bool connected() const { return !refreshToken.empty(); }
+};
+
+struct Profile {
+  std::string name = "Rider";
+  float riderKg = 75, bikeKg = 8;
+  float ftp = 220;
+  int jersey = 0;  // index into kJerseys
+  StravaLink strava;
+  float mass() const { return riderKg + bikeKg; }
+};
+
+struct AppConfig {
+  std::string stravaClientId, stravaClientSecret;
+  bool stravaReady() const { return !stravaClientId.empty() && !stravaClientSecret.empty(); }
+};
+
+struct Profiles {
+  std::vector<Profile> list;
+  int last = 0;  // the one picked last time
+  AppConfig app;
+
+  void load();
+  void save() const;
+  std::string dir() const;
+};
+
+struct Jersey {
+  const char* name;
+  Color colour, trim;
+};
+extern const Jersey kJerseys[];
+extern const int kJerseyCount;

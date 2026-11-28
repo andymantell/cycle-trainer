@@ -1,0 +1,50 @@
+// The screens before a ride: pick a profile (or make or edit one, and
+// connect it to Strava), then pick a workout. Keyboard first, since the
+// laptop sits in front of a bike; the mouse works too.
+#pragma once
+#include <future>
+#include <string>
+
+#include "hud.h"
+#include "profile.h"
+#include "workout.h"
+
+struct MenuResult {
+  bool start = false;
+  bool classic = false;  // the Col des Marmottes as made, then free ride
+  WorkoutSpec spec;
+};
+
+class Menu {
+ public:
+  Menu(Profiles& profiles, Hud& hud) : profiles_(profiles), hud_(hud) {}
+  // Call between BeginDrawing/EndDrawing, over the backdrop.
+  MenuResult frame();
+  const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
+  bool quit = false;
+  void show(int screen) { screen_ = Screen(screen); }  // for screenshots
+
+ private:
+  enum class Screen { Profiles, Edit, Strava, Workout } screen_ = Screen::Profiles;
+  Profiles& profiles_;
+  Hud& hud_;
+  int cursor_ = 0;          // highlighted row on the current screen
+  int mode_ = 0;            // workout card: 0..3 modes, 4 classic
+  bool confirmDelete_ = false;
+  Profile draft_;           // the profile being edited
+  int editing_ = -1;        // its index, -1 for a new one
+  std::string field_;       // text of the focused field while typing
+  WorkoutSpec spec_;
+  std::string code_, stravaMsg_;
+  std::future<bool> exchange_;
+  StravaLink pending_;
+  std::string exchangeErr_;
+
+  void profilesScreen();
+  void editScreen();
+  void stravaScreen();
+  MenuResult workoutScreen();
+  void title(const std::string& t, const std::string& sub);
+  void hint(const std::string& h);
+  bool typeInto(std::string& s, size_t max, bool digitsOnly);
+};
