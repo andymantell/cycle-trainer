@@ -247,9 +247,10 @@ Terrain::Terrain(const Course& c, const Road& road) {
       col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
-                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces)) {
+                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces) ||
+                            (coarse > 0 && m.y > rockLine + 60 && n.y < 0.93f && !B.terraces)) {
       col = mix(rockA, rockB, fine);
-    } else if (m.y > snowLine + patch * 25) {
+    } else if (m.y > snowLine + patch * 25 + 120 * coarse) {  // far off, snow on the tops only
       col = B.snowy ? mix(snow, grassB, 0.35f + 0.4f * patch + 0.3f * fine) : snow;
     } else {
       float low = smoothstep(ry0 + (ry1 - ry0) * 0.3f + 5, ry0 - 5, m.y);  // lusher low down
@@ -424,7 +425,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
         float coarse = smoothstep(20, 300, out);
         // The large-scale noise at a scale to match the triangles, or it flickers between neighbours.
         float patch = fbm(m.x * (0.02f - 0.017f * coarse), m.z * (0.02f - 0.017f * coarse), seed + 21, 3);
-        Vector3 soft = Vector3Normalize({nrm.x * (1 - 0.5f * coarse), nrm.y, nrm.z * (1 - 0.5f * coarse)});
+        Vector3 soft = Vector3Normalize({nrm.x * (1 - 0.35f * coarse), nrm.y, nrm.z * (1 - 0.35f * coarse)});
         Color col = colourOf(m, soft, FLT_MAX, fine, patch, coarse);
         if (B.fields && coarse >= 0.2f && soft.y > 0.9f) {
           // Farmland far off: a soft wash of the fields' colours.
