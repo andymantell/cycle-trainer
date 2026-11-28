@@ -40,6 +40,7 @@ add_executable(trainer
   src/ride.cpp
   src/workout.cpp
   src/stage.cpp
+  src/sheet.cpp
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
@@ -67,3 +68,10 @@ target_include_directories(workout_test PRIVATE src)
 target_link_libraries(workout_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
+
+# The models in assets/models, read with raylib's copy of cgltf (no window).
+add_executable(models_test test/models_test.cpp src/meshes.cpp src/profile.cpp)
+target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/external)
+target_link_libraries(models_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_compile_definitions(models_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME models COMMAND models_test)

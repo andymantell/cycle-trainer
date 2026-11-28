@@ -14,6 +14,22 @@ Color shade(Color c, float f) {
   return {ch(c.r), ch(c.g), ch(c.b), c.a};
 }
 
+bool boxInView(const BoundingBox& b, const Matrix& m, float pad) {
+  // Clip-space corners; the box is out only if all eight are beyond one
+  // of the six planes.
+  int out[6] = {0, 0, 0, 0, 0, 0};
+  for (int i = 0; i < 8; i++) {
+    float x = (i & 1) ? b.max.x + pad : b.min.x - pad, y = (i & 2) ? b.max.y + pad : b.min.y - pad,
+          z = (i & 4) ? b.max.z + pad : b.min.z - pad;
+    float cx = m.m0 * x + m.m4 * y + m.m8 * z + m.m12, cy = m.m1 * x + m.m5 * y + m.m9 * z + m.m13,
+          cz = m.m2 * x + m.m6 * y + m.m10 * z + m.m14, cw = m.m3 * x + m.m7 * y + m.m11 * z + m.m15;
+    out[0] += cx < -cw, out[1] += cx > cw, out[2] += cy < -cw, out[3] += cy > cw, out[4] += cz < -cw, out[5] += cz > cw;
+  }
+  for (int k : out)
+    if (k == 8) return false;
+  return true;
+}
+
 void Soup::append(const Soup& s, Matrix m, float tint, bool sway) {
   pos.reserve(pos.size() + s.pos.size());
   col.reserve(col.size() + s.col.size());
@@ -29,13 +45,21 @@ namespace {
 std::map<std::string, Soup> gParts;
 }
 
+std::vector<std::string> partNames() {
+  std::vector<std::string> names = {"barrier", "chalet", "cloud_0", "cloud_1", "cow", "marmot",
+                                    "summit_arch", "camper", "gantry_red", "gantry_blue"};
+  for (const char* n : {"pine_0", "pine_1", "pine_2", "tree_0", "tree_1", "tree_2", "rock_0", "rock_1", "rock_2", "bush_0",
+                        "bush_1", "flowers_0", "flowers_1"}) {
+    names.push_back(n);
+    names.push_back(std::string(n) + "_far");
+  }
+  for (int i = 1; i <= 9; i++) names.push_back("marker_" + std::to_string(i));
+  for (int i = 0; i < 6; i++) names.push_back("fan_" + std::to_string(i));
+  return names;
+}
+
 void preloadParts() {
-  const char* names[] = {"barrier", "bush_0", "bush_1", "chalet", "cloud_0", "cloud_1", "cow", "flowers_0",
-                         "flowers_1", "marmot", "pine_0", "pine_1", "pine_2", "rock_0", "rock_1", "rock_2",
-                         "summit_arch", "tree_0", "tree_1", "tree_2", "camper", "gantry_red", "gantry_blue"};
-  for (const char* n : names) gParts[n] = loadPart(n);
-  for (int i = 1; i <= 9; i++) gParts["marker_" + std::to_string(i)] = loadPart("marker_" + std::to_string(i));
-  for (int i = 0; i < 6; i++) gParts["fan_" + std::to_string(i)] = loadPart("fan_" + std::to_string(i));
+  for (auto& n : partNames()) gParts[n] = loadPart(n);
 }
 
 const Soup& part(const std::string& name) {

@@ -19,5 +19,5 @@ class Rider {
   float laneOffset = 1.3f;  // metres right of the centre line
 
  private:
-  Mesh frame_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{};
+  Mesh frame_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{}, foot_{};
 };

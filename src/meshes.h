@@ -31,6 +31,11 @@ struct Soup {
 // the vertices (as sRGB). Needs the GL context (raylib's loader uploads).
 Soup loadPart(const std::string& name);
 
+// The names of every model the scenery uses (files in assets/models).
+// The plants and rocks are there twice: the full model for near the road
+// and, as "<name>_far", a few triangles in the same shape for the rest.
+std::vector<std::string> partNames();
+
 // Every model the scenery uses, loaded once on the main thread; part()
 // is then safe from any thread.
 void preloadParts();
@@ -55,5 +60,10 @@ class TiledSoup {
   float size_;
   std::map<std::pair<int, int>, Soup> tiles_;
 };
+
+// Whether any of a box (grown by pad) could be on screen under a combined
+// view-projection matrix (raymath's MatrixMultiply(view, projection)).
+// Never says no to a box that is in view; it may say yes to one just out.
+bool boxInView(const BoundingBox& box, const Matrix& viewProj, float pad = 0);
 
 Color shade(Color c, float f);  // brightness multiply, clamped

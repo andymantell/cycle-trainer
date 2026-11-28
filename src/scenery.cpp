@@ -10,6 +10,10 @@
 
 namespace {
 
+// How far from the road's edge the full models reach, in metres. The
+// riding camera's sharp band is about 30 m deep around the rider.
+const float kFullDetail = 35;
+
 Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255}; }
 
 // Model transform: scale, turn about Y, then place.
@@ -74,6 +78,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
     soup.at(p).append(part(name), m, tint, sway);
   };
 
+  // Plants and rocks near the road, where the camera rides, are the full
+  // models; further off, the same shapes in a few triangles each.
+  auto lod = [&](float x, float z) { return t.roadDistAt(x, z) < hw + kFullDetail ? "" : "_far"; };
+
   // Trees: forests in patches, thinning out to nothing at the tree line.
   for (float z = t.minZ; z < t.maxZ; z += 5.5f)
     for (float x = t.minX; x < t.maxX; x += 5.5f) {
@@ -89,7 +97,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
       bool lowland = p.y < t.treeLine - 140 || p.y < t.waterY + 40;
       std::string kind = lowland && r < 0.35f ? "tree_" + std::to_string(int(r * 10) % 3) : "pine_" + std::to_string(int(r * 97) % 3);
       if (p.y > t.treeLine - 30) sc *= 0.75f;  // stunted high up
-      put(kind, place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, 0.92f + 0.16f * r, true);
+      put(kind + lod(px, pz), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, 0.92f + 0.16f * r, true);
     }
 
   // Rocks on steep ground and above the trees.
@@ -102,7 +110,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
       float chance = 0.04f + (1 - n.y) * 1.2f + smoothstep(t.treeLine - 20, t.treeLine + 30, p.y) * 0.3f;
       if (hash01(ix, iz, seed + 8) > chance) continue;
       float r = hash01(ix, iz, seed + 9);
-      put("rock_" + std::to_string(int(r * 31) % 3), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, 0.5f + 1.8f * r * r), p);
+      put("rock_" + std::to_string(int(r * 31) % 3) + lod(px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, 0.5f + 1.8f * r * r), p);
     }
 
   // Flowers on the verges, a bush now and then.
@@ -116,9 +124,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
       float verge = 1 - smoothstep(hw + 2, hw + 25, t.roadDistAt(px, pz));
       float r = hash01(ix, iz, seed + 12);
       if (r < 0.006f + 0.13f * verge)
-        put("flowers_" + std::to_string(int(r * 1000) % 2), place(p, r * 40, 1.2f), p);
+        put("flowers_" + std::to_string(int(r * 1000) % 2) + lod(px, pz), place(p, r * 40, 1.2f), p);
       else if (r > 0.965f)
-        put("bush_" + std::to_string(int(r * 1000) % 2), place(p, r * 40, 0.8f + r), p, 1, true);
+        put("bush_" + std::to_string(int(r * 1000) % 2) + lod(px, pz), place(p, r * 40, 0.8f + r), p, 1, true);
     }
 
   // Hamlets by the road: a chalet or three on level ground, cows nearby.
@@ -190,7 +198,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t) {
         float off = hw + 0.9f + u(rng) * (1.2f + 2.5f * near);
         Vector3 p = Vector3Add(Vector3Add(rp.pos, Vector3Scale(rp.right, side * off)), Vector3Scale(rp.forward, (u(rng) - 0.5f) * 0.8f));
         p.y = t.heightAt(p.x, p.z);
-        put("fan_" + std::to_string(int(u(rng) * 6) % 6),
+        // Each kind as often as the others, but for the one holding a sign up.
+        static const int kFans[] = {0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 3};
+        put("fan_" + std::to_string(kFans[int(u(rng) * 16) % 16]),
             place(p, alongYaw(Vector3Scale(rp.right, float(-side))) + (u(rng) - 0.5f) * 0.8f, 0.95f + 0.12f * u(rng)), p);
       }
     }
