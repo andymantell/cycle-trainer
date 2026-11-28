@@ -15,7 +15,7 @@ Biome alpine() {
   b.turf = hex(0x8fa860), b.rockA = hex(0x9a958c), b.rockB = hex(0x857f77), b.snow = hex(0xf2f5f7);
   b.sand = hex(0xd8c79a), b.verge = hex(0xc9b48f);
   b.strata[0] = hex(0xb08a63), b.strata[1] = hex(0x96714f), b.strata[2] = hex(0xc4a27a), b.strata[3] = hex(0x8a6a50);
-  b.topsoil = hex(0x5c4331), b.waterTop = hex(0x5fb0d8), b.waterSide = hex(0x4a98c4);
+  b.waterTop = hex(0x5fb0d8);
   b.trees = {"pine", 3}, b.highTrees = {"pine", 3};
   b.rocks = {"rock", 3}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 0};
   b.light = Light{};
@@ -46,7 +46,7 @@ Biome canyon() {
   b.turf = hex(0xc28552), b.rockA = hex(0xb4583a), b.rockB = hex(0x9c4a30), b.sand = hex(0xe2c08c);
   b.verge = hex(0xd8aa78), b.snow = hex(0xf0e2cc);
   b.strata[0] = hex(0xc8683e), b.strata[1] = hex(0xe0a06a), b.strata[2] = hex(0xb0502f), b.strata[3] = hex(0xd88a56);
-  b.topsoil = hex(0x9a5534), b.waterTop = hex(0x4fb3b0), b.waterSide = hex(0x3f9e9c);
+  b.waterTop = hex(0x4fb3b0);
   b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0, b.terraces = true;
   b.snowLine = 2000, b.treeLine = 400;
   b.trees = {"cactus", 2}, b.highTrees = {"cactus", 2}, b.forest = 0.22f;
@@ -66,7 +66,7 @@ Biome winter() {
   b.grassA = hex(0xeef3f7), b.grassB = hex(0xdfe8f0), b.grassDark = hex(0xc9d6e2), b.meadow = hex(0xf6f8fa);
   b.turf = hex(0xe6edf3), b.rockA = hex(0x7d7f86), b.rockB = hex(0x6a6c73), b.snow = hex(0xffffff);
   b.sand = hex(0xd5dde4), b.verge = hex(0xb8b2a8);
-  b.waterTop = hex(0xbfe0ee), b.waterSide = hex(0x9ccbe0);
+  b.waterTop = hex(0xbfe0ee);
   b.snowy = true, b.frozen = true, b.snowLine = -2000;
   b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 0.85f;
   b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
@@ -84,7 +84,7 @@ Biome coast() {
   b.grassA = hex(0x9cc062), b.grassB = hex(0x84ad55), b.grassDark = hex(0x6b9648), b.meadow = hex(0xb9cf72);
   b.turf = hex(0xa8b866), b.sand = hex(0xead8a6), b.verge = hex(0xdcc89a);
   b.rockA = hex(0xa69f92), b.rockB = hex(0x8f887c);
-  b.waterTop = hex(0x3fa6cf), b.waterSide = hex(0x2f8fbf);
+  b.waterTop = hex(0x3fa6cf);
   b.relief = 0.75f, b.mountains = 0, b.lakes = 0.4f, b.sea = true;
   b.snowLine = 1000, b.treeLine = 300;
   b.trees = {"palm", 2}, b.highTrees = {"pine", 3}, b.forest = 0.55f;
@@ -120,7 +120,7 @@ Biome moor() {
   Biome b = alpine();
   b.id = BiomeId::Moor, b.name = "Highland moor", b.key = "moor";
   b.grassA = hex(0x8f9a5c), b.grassB = hex(0x7a8650), b.grassDark = hex(0x646e44), b.meadow = hex(0x9fa868);
-  b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0), b.waterSide = hex(0x3f7c9c);
+  b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0);
   b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
   b.snowLine = 600, b.treeLine = -40;
   b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;

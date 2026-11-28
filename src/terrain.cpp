@@ -232,6 +232,50 @@ Terrain::Terrain(const Course& c, const Road& road) {
   // Tuscan fields, heather and leaf litter.
   const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
   const Color heather = hex(0x7e5f78), peat = hex(0x7a6248), leaves = hex(0xc0703a);
+  // A triangle's colour from its centre, its (upward) normal and how far
+  // it is from the road; `fine` and `patch` are its small and large noise.
+  // `coarse` (0..1) is for the big triangles far out, which leave out the
+  // small patterns (single fields, heather) that would only look like confetti.
+  auto colourOf = [&](Vector3 m, Vector3 n, float dist, float fine, float patch, float coarse = 0) {
+    Color col;
+    if (dist < halfW + 1.6f) {
+      col = mix(gravel, dirt, fine * 0.3f);
+    } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
+      col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
+    } else if (B.terraces && n.y < 0.75f) {
+      // Cliff faces banded in the sandstone's layers.
+      col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
+    } else if (gentle ? n.y < 0.42f + 0.08f * patch
+                      : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
+                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces)) {
+      col = mix(rockA, rockB, fine);
+    } else if (m.y > snowLine + patch * 25) {
+      col = B.snowy ? mix(snow, grassB, 0.35f + 0.4f * patch + 0.3f * fine) : snow;
+    } else {
+      float low = smoothstep(ry0 + (ry1 - ry0) * 0.3f + 5, ry0 - 5, m.y);  // lusher low down
+      col = mix(grassA, grassB, patch * 0.8f + 0.5f);
+      col = mix(col, meadow, low * 0.6f);
+      col = mix(col, grassDark, smoothstep(0.85f, 0.65f, n.y));
+      if (m.y > rockLine - 15) col = mix(col, turf, 0.35f);
+      if (B.fields && n.y > 0.9f && dist > halfW + 5 && coarse < 0.2f) {
+        // A patchwork of fields on a grid turned to the land.
+        float fu = m.x * 0.8f + m.z * 0.6f, fv = -m.x * 0.6f + m.z * 0.8f;
+        int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
+        float edgeU = std::fabs(fu / 46 - cu - 0.5f), edgeV = std::fabs(fv / 34 - cv - 0.5f);
+        if (hash01(cu, cv, seed + 41) > 0.45f && std::max(edgeU, edgeV) < 0.46f) {
+          float pick = hash01(cu, cv, seed + 43);  // mostly wheat, grass and plough; some sunflowers, a little lavender
+          int f = pick < 0.3f ? 0 : pick < 0.55f ? 1 : pick < 0.75f ? 2 : pick < 0.88f ? 5 : pick < 0.96f ? 3 : 4;
+          col = mix(fieldCols[f], col, 0.15f * fine);
+        }
+      }
+      if (B.heath) {
+        float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);
+        col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f * (1 - coarse * 0.6f));
+      }
+      if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+    }
+    return col;
+  };
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
@@ -249,87 +293,172 @@ Terrain::Terrain(const Course& c, const Road& road) {
         float dist = roadDistAt(m.x, m.z);
         float patch = fbm(m.x * 0.02f, m.z * 0.02f, seed + 21, 3);
         float fine = hash01(x * 2 + t, z, seed + 31);
-        Color col;
-        if (dist < halfW + 1.6f) {
-          col = mix(gravel, dirt, fine * 0.3f);
-        } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
-          col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
-        } else if (B.terraces && n.y < 0.75f) {
-          // Cliff faces banded in the sandstone's layers.
-          col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
-        } else if (gentle ? n.y < 0.42f + 0.08f * patch
-                          : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
-                                (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces)) {
-          col = mix(rockA, rockB, fine);
-        } else if (m.y > snowLine + patch * 25) {
-          col = B.snowy ? mix(snow, grassB, 0.35f + 0.4f * patch + 0.3f * fine) : snow;
-        } else {
-          float low = smoothstep(ry0 + (ry1 - ry0) * 0.3f + 5, ry0 - 5, m.y);  // lusher low down
-          col = mix(grassA, grassB, patch * 0.8f + 0.5f);
-          col = mix(col, meadow, low * 0.6f);
-          col = mix(col, grassDark, smoothstep(0.85f, 0.65f, n.y));
-          if (m.y > rockLine - 15) col = mix(col, turf, 0.35f);
-          if (B.fields && n.y > 0.9f && dist > halfW + 5) {
-            // A patchwork of fields on a grid turned to the land.
-            float fu = m.x * 0.8f + m.z * 0.6f, fv = -m.x * 0.6f + m.z * 0.8f;
-            int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
-            float edgeU = std::fabs(fu / 46 - cu - 0.5f), edgeV = std::fabs(fv / 34 - cv - 0.5f);
-            if (hash01(cu, cv, seed + 41) > 0.45f && std::max(edgeU, edgeV) < 0.46f) {
-              float pick = hash01(cu, cv, seed + 43);  // mostly wheat, grass and plough; some sunflowers, a little lavender
-              int f = pick < 0.3f ? 0 : pick < 0.55f ? 1 : pick < 0.75f ? 2 : pick < 0.88f ? 5 : pick < 0.96f ? 3 : 4;
-              col = mix(fieldCols[f], col, 0.15f * fine);
-            }
-          }
-          if (B.heath) {
-            float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);
-            col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f);
-          }
-          if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
-        }
+        Color col = colourOf(m, n, dist, fine, patch);
         col = shade(col, 0.95f + 0.1f * fine);
         soup_.at(m).tri(a, b, cc, col);
       }
     }
 
-  // Diorama sides: layered earth from the surface down to the base, with
-  // the water's edge where a lake meets the side.
-  const Color topsoil = B.topsoil, *strata = B.strata, waterSide = B.waterSide;
-  auto side = [&](Vector3 a, Vector3 b) {
-    Soup& s = soup_.at(Vector3Lerp(a, b, 0.5f));
-    float top = std::min(a.y, b.y);
-    if (top < waterY) waterSoup_.quad({a.x, waterY, a.z}, {b.x, waterY, b.z}, {b.x, top, b.z}, {a.x, top, a.z}, waterSide);
-    s.quad(a, b, {b.x, top - 1.5f, b.z}, {a.x, top - 1.5f, a.z}, topsoil);
-    float y = top - 1.5f;
-    while (y > baseY) {
-      float band = std::floor(y / 7.0f);
-      float y2 = std::max(baseY, band * 7.0f - 0.01f);
-      s.quad({a.x, y, a.z}, {b.x, y, b.z}, {b.x, y2, b.z}, {a.x, y2, a.z}, strata[(int(band) % 4 + 4) % 4]);
-      y = y2;
-    }
-  };
-  for (int x = 0; x + 1 < nx_; x++) {
-    side(vert(x, 0), vert(x + 1, 0));
-    side(vert(x + 1, nz_ - 1), vert(x, nz_ - 1));
-  }
-  for (int z = 0; z + 1 < nz_; z++) {
-    side(vert(0, z + 1), vert(0, z));
-    side(vert(nx_ - 1, z), vert(nx_ - 1, z + 1));
-  }
-  // The water's surface, one sheet across the block: the land hides it
-  // everywhere but the hollows.
-  waterSoup_.quad({minX, waterY, minZ}, {maxX, waterY, minZ}, {maxX, waterY, maxZ}, {minX, waterY, maxZ}, B.waterTop);
+  // The land beyond the block, out to the horizon: rings of ever bigger
+  // triangles round it, the first ring sharing the block's own edge
+  // vertices so there is no seam. Near the block the land carries on as
+  // it was; further out it settles to the country's general lie, with
+  // hills, and the biome's mountain ranges (or the open sea) rising out of
+  // the haze. Haze hides the outer edge (horizonStart..horizonEnd).
   {
-    const Color wood = hex(0x6b4528), woodTop = hex(0x7d5433);
-    const float m = 3, hgt = 6;
-    Vector3 p0{minX - m, baseY, minZ - m}, p1{maxX + m, baseY, minZ - m}, p2{maxX + m, baseY, maxZ + m},
-        p3{minX - m, baseY, maxZ + m};
-    Soup& s = soup_.at({minX, 0, minZ});
-    s.quad(p0, p1, p2, p3, woodTop);
-    auto down = [hgt](Vector3 p) { return Vector3{p.x, p.y - hgt, p.z}; };
-    s.quad(p0, p1, down(p1), down(p0), wood);
-    s.quad(p1, p2, down(p2), down(p1), shade(wood, 0.9f));
-    s.quad(p2, p3, down(p3), down(p2), wood);
-    s.quad(p3, p0, down(p0), down(p3), shade(wood, 0.9f));
+    // The block's edge as a closed loop, and where along it (0..1) each point is.
+    std::vector<Vector3> rim;
+    for (int x = 0; x < nx_ - 1; x++) rim.push_back(vert(x, 0));
+    for (int z = 0; z < nz_ - 1; z++) rim.push_back(vert(nx_ - 1, z));
+    for (int x = nx_ - 1; x > 0; x--) rim.push_back(vert(x, nz_ - 1));
+    for (int z = nz_ - 1; z > 0; z--) rim.push_back(vert(0, z));
+    // The same loop through the land's broad shape (the road's heights smeared out).
+    std::vector<float> rimBase;
+    for (int x = 0; x < nx_ - 1; x++) rimBase.push_back(base[size_t(x)]);
+    for (int z = 0; z < nz_ - 1; z++) rimBase.push_back(base[size_t(z) * size_t(nx_) + size_t(nx_ - 1)]);
+    for (int x = nx_ - 1; x > 0; x--) rimBase.push_back(base[size_t(nz_ - 1) * size_t(nx_) + size_t(x)]);
+    for (int z = nz_ - 1; z > 0; z--) rimBase.push_back(base[size_t(z) * size_t(nx_)]);
+    const int P = int(rim.size());
+    std::vector<float> ru(static_cast<size_t>(P) + 1, 0.0f);
+    for (int i = 1; i <= P; i++) {
+      Vector3 p = rim[size_t(i - 1)], q = rim[size_t(i % P)];
+      ru[size_t(i)] = ru[size_t(i - 1)] + std::hypot(q.x - p.x, q.z - p.z);
+    }
+    const float rimLen = ru[size_t(P)];
+    for (float& u : ru) u /= rimLen;
+    // The general lie of the land along the edge: its broad shape smoothed
+    // over about a twelfth of the way round each side.
+    std::vector<float> lie(static_cast<size_t>(P));
+    {
+      std::vector<double> sum(size_t(3 * P) + 1, 0);  // the loop three times over
+      for (int i = 0; i < 3 * P; i++) sum[size_t(i) + 1] = sum[size_t(i)] + rimBase[size_t(i % P)];
+      const int w = std::min(std::max(1, P / 12), P - 1);
+      for (int i = 0; i < P; i++)
+        lie[size_t(i)] = float((sum[size_t(P + i + w) + 1] - sum[size_t(P + i - w)]) / double(2 * w + 1));
+    }
+    // Position and lie on the edge at u, by straight lines between edge points.
+    auto onRim = [&](float u, float* lieOut) {
+      u -= std::floor(u);
+      int i = int(std::upper_bound(ru.begin(), ru.end(), u) - ru.begin()) - 1;
+      i = std::clamp(i, 0, P - 1);
+      float t = (u - ru[size_t(i)]) / std::max(1e-9f, ru[size_t(i) + 1] - ru[size_t(i)]);
+      Vector3 p = Vector3Lerp(rim[size_t(i)], rim[size_t((i + 1) % P)], t);
+      *lieOut = lie[size_t(i)] + (lie[size_t((i + 1) % P)] - lie[size_t(i)]) * t;
+      return p;
+    };
+
+    const float cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    const float halfMin = std::min(maxX - minX, maxZ - minZ) / 2;
+    const float size = std::max(maxX - minX, maxZ - minZ);
+    reach = std::max(8000.0f, 4.0f * size);
+    horizonStart = halfMin + reach * 0.55f;
+    horizonEnd = halfMin + reach * 0.97f;
+    centreX = cx, centreZ = cz;
+
+    // Rings: close together by the block, further apart (and with fewer
+    // points round) going out.
+    std::vector<float> ringD = {0};
+    for (float d = 0, step = cell_ * 2; d < reach;) {
+      d = std::min(reach, d + step);
+      ringD.push_back(d);
+      step *= 1.15f;
+    }
+    auto height = [&](Vector3 e, float lieY, float px, float pz, float d) {
+      // The block's own recipe carried on: its hills, and the mountains
+      // it raises towards its edges (the same noise, so they run on across
+      // the seam), giving way further out to bigger, broader ranges.
+      float h = lieY + fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * (22 + 0.25f * (lieY - ry0)) * B.relief;
+      float nearM = (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains;
+      h += nearM * (1 - smoothstep(250, 1400, d));
+      float ranges = ridged(px * 0.0011f, pz * 0.0011f, seed + 53, 5);
+      h += smoothstep(400, 2500, d) * B.mountains * (60 + 520 * ranges * ranges);
+      if (B.sea) {
+        // Open sea, with the odd island.
+        float isle = smoothstep(0.62f, 0.85f, ridged(px * 0.0016f, pz * 0.0016f, seed + 55, 3));
+        h = waterY - 35 + isle * (60 + 80 * B.mountains);
+      } else {
+        // No lakes out here: they would flicker against the land at this distance.
+        h = std::max(h, waterY + 2 + d * 0.004f);
+      }
+      // Start exactly at the block's edge.
+      h = e.y + (h - e.y) * smoothstep(0, 90, d);
+      if (B.terraces) {
+        const float step = 7.5f + std::min(d * 0.004f, 20.0f);  // bigger mesas further out
+        float f = (h - waterY - 1.5f) / step, fl = std::max(0.0f, std::floor(f));
+        float stepped = waterY + 1.5f + (fl + smoothstep(0.72f, 1.0f, f - fl)) * step;
+        h += (stepped - h) * smoothstep(0, 60, d);
+      }
+      return h;
+    };
+    std::vector<Vector3> prev = rim, cur;
+    std::vector<float> prevU(ru.begin(), ru.end() - 1), curU;
+    float farX0 = minX, farX1 = maxX, farZ0 = minZ, farZ1 = maxZ;
+    for (size_t k = 1; k < ringD.size(); k++) {
+      float d = ringD[k];
+      float step = d - ringD[k - 1];
+      int n = int((rimLen + 6.2832f * d) / (step * 1.2f));
+      n = std::clamp(n, 200, P);
+      cur.resize(size_t(n));
+      curU.resize(size_t(n));
+      for (int j = 0; j < n; j++) {
+        float u = float(j) / float(n), lieY;
+        Vector3 e = onRim(u, &lieY);
+        Vector2 dir = Vector2Normalize({e.x - cx, e.z - cz});
+        float px = e.x + dir.x * d, pz = e.z + dir.y * d;
+        cur[size_t(j)] = {px, height(e, lieY, px, pz, d), pz};
+        curU[size_t(j)] = u;
+        farX0 = std::min(farX0, px), farX1 = std::max(farX1, px);
+        farZ0 = std::min(farZ0, pz), farZ1 = std::max(farZ1, pz);
+      }
+      // Stitch the two rings by how far round each point is.
+      auto tri = [&](Vector3 a, Vector3 b, Vector3 c) {
+        Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
+        if (nrm.y < 0) nrm = Vector3Negate(nrm);
+        Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), c), 1.0f / 3);
+        // Big far triangles take less of the speckle, or they look patchy.
+        float out = std::hypot(m.x - cx, m.z - cz) - halfMin;
+        float fine = 0.5f + (hash01(int(std::floor(m.x)), int(std::floor(m.z)), seed + 31) - 0.5f) *
+                                (1 - 0.75f * smoothstep(100, 1500, out));
+        // Colour by a gentler slope than the facet's: each big facet is a
+        // whole hillside, and by its own slope they flick rock, snow, rock.
+        float coarse = smoothstep(20, 300, out);
+        // The large-scale noise at a scale to match the triangles, or it flickers between neighbours.
+        float patch = fbm(m.x * (0.02f - 0.017f * coarse), m.z * (0.02f - 0.017f * coarse), seed + 21, 3);
+        Vector3 soft = Vector3Normalize({nrm.x * (1 - 0.5f * coarse), nrm.y, nrm.z * (1 - 0.5f * coarse)});
+        Color col = colourOf(m, soft, FLT_MAX, fine, patch, coarse);
+        if (B.fields && coarse >= 0.2f && soft.y > 0.9f) {
+          // Farmland far off: a soft wash of the fields' colours.
+          float f = fbm(m.x * 0.004f, m.z * 0.004f, seed + 59, 2);
+          col = mix(col, f > 0 ? fieldCols[0] : fieldCols[2], std::fabs(f) * 0.6f);
+        }
+        // Woods: from afar the trees read as darker patches on the green.
+        if (B.forest > 0 && !B.snowy && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
+            fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
+          col = mix(col, shade(grassDark, 0.7f), 0.6f);
+        col = shade(col, 0.95f + 0.1f * fine);
+        skirt_.at(m).tri(a, b, c, col);
+      };
+      const int na = int(prev.size()), nb = n;
+      int i = 0, j = 0;
+      while (i < na || j < nb) {
+        float ua = i < na ? (i + 1 < na ? prevU[size_t(i + 1)] : 1.0f) : 2.0f;
+        float ub = j < nb ? (j + 1 < nb ? curU[size_t(j + 1)] : 1.0f) : 2.0f;
+        Vector3 a = prev[size_t(i % na)], b = cur[size_t(j % nb)];
+        if (ua <= ub) {
+          tri(a, prev[size_t((i + 1) % na)], b);
+          i++;
+        } else {
+          tri(a, cur[size_t((j + 1) % nb)], b);
+          j++;
+        }
+      }
+      prev.swap(cur);
+      prevU.swap(curU);
+    }
+    // The water's surface, one sheet across the block and out to the
+    // horizon: the land hides it everywhere but the hollows (and the sea).
+    waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1},
+                    B.waterTop);
   }
 }
 
@@ -341,14 +470,18 @@ void Terrain::upload() {
 
 void Terrain::queueUpload(UploadQueue& q) {
   soup_.queueUpload(tiles, q);
+  skirt_.queueUpload(skirt, q);
   waterSoup_.queueUpload(water, q);
 }
 
-size_t Terrain::vertexCount() const { return soup_.vertexCount() + waterSoup_.pos.size(); }
+size_t Terrain::vertexCount() const { return soup_.vertexCount() + skirt_.vertexCount() + waterSoup_.pos.size(); }
+size_t Terrain::skirtVertexCount() const { return skirt_.vertexCount(); }
 
 void Terrain::unload() {
   for (auto& t : tiles) UnloadMesh(t.mesh);
   tiles.clear();
+  for (auto& t : skirt) UnloadMesh(t.mesh);
+  skirt.clear();
   UnloadMesh(water);
   water = Mesh{};
 }

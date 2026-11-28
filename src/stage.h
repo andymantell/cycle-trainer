@@ -1,4 +1,4 @@
-// A stage: one diorama block of the ride, about 4 km of road with its
+// A stage: one block of land of the ride, about 4 km of road with its
 // land and scenery. Stages are built on a worker thread from the workout
 // stream, one ahead of the rider, then sent to the GPU a slice per frame
 // while the rider is still on the stage before, so the swap itself
