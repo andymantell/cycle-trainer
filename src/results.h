@@ -14,6 +14,7 @@ class ResultsScreen {
   // Call between BeginDrawing/EndDrawing. True once the rider is done.
   bool frame();
   Feel feel() const { return feel_; }
+  std::string strava;  // a line about the Strava upload, set each frame
 
  private:
   Hud& hud_;

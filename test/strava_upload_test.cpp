@@ -1,0 +1,220 @@
+// The FIT file's framing (header, CRCs, one record a second) and the
+// Strava upload against a stand-in Strava on loopback: a ride that
+// becomes an activity, a duplicate, a refusal, and the queue moving a
+// pending ride beside the others once Strava has it.
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <string>
+#include <thread>
+
+#include "fit.h"
+#include "profile.h"
+#include "strava.h"
+#include "strava_queue.h"
+
+static int failures = 0;
+#define CHECK(c)                                                           \
+  do {                                                                     \
+    if (!(c)) std::printf("FAIL line %d: %s\n", __LINE__, #c), failures++; \
+  } while (0)
+
+// A one-request-at-a-time HTTP server; `reply` maps a request to a status and body.
+struct FakeApi {
+  int fd = -1, port = 0;
+  std::atomic<bool> stop{false};
+  std::thread t;
+  std::function<std::pair<int, std::string>(const std::string& method, const std::string& path, const std::string& req)> reply;
+  std::string lastUpload;  // the last POST, whole
+
+  void start() {
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bind(fd, reinterpret_cast<sockaddr*>(&a), sizeof a);
+    socklen_t len = sizeof a;
+    getsockname(fd, reinterpret_cast<sockaddr*>(&a), &len);
+    port = ntohs(a.sin_port);
+    listen(fd, 8);
+    t = std::thread([this] {
+      while (!stop) {
+        int c = accept(fd, nullptr, nullptr);
+        if (c < 0) break;
+        std::string req;
+        char buf[65536];
+        size_t want = std::string::npos;
+        while (true) {
+          ssize_t n = recv(c, buf, sizeof buf, 0);
+          if (n <= 0) break;
+          req.append(buf, size_t(n));
+          size_t he = req.find("\r\n\r\n");
+          if (he != std::string::npos && want == std::string::npos) {
+            size_t cl = req.find("Content-Length: ");
+            if (cl == std::string::npos) cl = req.find("content-length: ");
+            want = he + 4 + (cl != std::string::npos && cl < he ? std::stoul(req.substr(cl + 16)) : 0);
+            if (req.find("Expect: 100-continue") != std::string::npos && req.size() < want)
+              send(c, "HTTP/1.1 100 Continue\r\n\r\n", 25, 0);
+          }
+          if (want != std::string::npos && req.size() >= want) break;
+        }
+        std::string method = req.substr(0, req.find(' '));
+        size_t p0 = req.find(' ') + 1;
+        std::string path = req.substr(p0, req.find(' ', p0) - p0);
+        if (method == "POST") lastUpload = req;
+        auto [status, body] = reply(method, path, req);
+        std::string out = "HTTP/1.1 " + std::to_string(status) + " X\r\nContent-Type: application/json\r\nContent-Length: " +
+                          std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+        send(c, out.data(), out.size(), 0);
+        close(c);
+      }
+    });
+  }
+  std::string base() const { return "http://127.0.0.1:" + std::to_string(port); }
+  ~FakeApi() {
+    stop = true;
+    shutdown(fd, SHUT_RDWR);
+    close(fd);
+    if (t.joinable()) t.join();
+  }
+};
+
+static std::vector<RideSample> someRide(int secs) {
+  std::vector<RideSample> v;
+  for (int i = 0; i < secs; i++) v.push_back({float(i), i * 7.5f, 1200 + i * 0.05f, 210, 88, 7.5f});
+  return v;
+}
+
+int main() {
+  RideSummary s;
+  s.start = 1795900000, s.workout = "Random", s.seconds = 599, s.distance = 4492, s.climbed = 30;
+  s.avgPower = 210, s.normPower = 212, s.maxPower = 230;
+
+  // FIT framing: header, header CRC, data size, file CRC, a record a second.
+  {
+    auto f = encodeFit(someRide(600), s);
+    CHECK(f.size() > 14 + 2);
+    CHECK(f[0] == 14 && std::memcmp(&f[8], ".FIT", 4) == 0);
+    uint32_t dataSize = uint32_t(f[4]) | uint32_t(f[5]) << 8 | uint32_t(f[6]) << 16 | uint32_t(f[7]) << 24;
+    CHECK(dataSize == f.size() - 16);
+    CHECK((uint16_t(f[12]) | uint16_t(f[13]) << 8) == fitCrc(f.data(), 12));
+    CHECK(fitCrc(f.data(), f.size()) == 0);  // a whole file with its CRC checks to zero
+    // Walk the messages by their definitions and count the records.
+    std::map<int, std::pair<int, int>> defs;  // local type -> global number, data size
+    std::map<int, int> count;
+    size_t i = 14, end = 14 + dataSize;
+    bool ok = true;
+    while (i < end && ok) {
+      uint8_t h = f[i++];
+      int local = h & 0x0F;
+      if (h & 0x40) {
+        int global = f[i + 2] | f[i + 3] << 8, nf = f[i + 4], size = 0;
+        for (int k = 0; k < nf; k++) size += f[i + 5 + k * 3 + 1];
+        defs[local] = {global, size};
+        i += 5 + size_t(nf) * 3;
+      } else if (defs.count(local)) {
+        count[defs[local].first]++;
+        i += size_t(defs[local].second);
+      } else {
+        ok = false;
+      }
+    }
+    CHECK(ok && i == end);
+    CHECK(count[20] == 600);  // records
+    CHECK(count[0] == 1 && count[19] == 1 && count[18] == 1 && count[34] == 1);  // file_id, lap, session, activity
+    CHECK(count[21] == 2);  // timer start and stop
+  }
+
+  std::string tmp = std::string(TEST_TMP) + "/strava_upload_test";
+  std::filesystem::remove_all(tmp);
+  std::filesystem::create_directories(tmp);
+  std::string fit = tmp + "/ride.fit";
+  CHECK(writeFit(fit, someRide(120), s));
+
+  // An upload that becomes an activity after a poll.
+  {
+    FakeApi api;
+    api.reply = [](const std::string& m, const std::string& path, const std::string& req) -> std::pair<int, std::string> {
+      if (req.find("Authorization: Bearer tok") == std::string::npos) return {401, "{}"};
+      if (m == "POST" && path == "/uploads")
+        return {201, R"({"id":42,"status":"Your activity is still being processed.","error":null,"activity_id":null})"};
+      if (m == "GET" && path == "/uploads/42") return {200, R"({"id":42,"status":"Your activity is ready.","error":null,"activity_id":777})"};
+      return {404, "{}"};
+    };
+    api.start();
+    UploadResult r = stravaUpload("tok", fit, "Random (cycle trainer)", "ext-1", api.base());
+    CHECK(r.done && r.activityId == 777);
+    CHECK(api.lastUpload.find("VirtualRide") != std::string::npos);
+    CHECK(api.lastUpload.find("name=\"data_type\"") != std::string::npos);
+    CHECK(api.lastUpload.find(".FIT") != std::string::npos);
+    CHECK(api.lastUpload.find("ext-1") != std::string::npos);
+  }
+  // A duplicate counts as done; a refusal doesn't.
+  {
+    FakeApi api;
+    api.reply = [](const std::string&, const std::string&, const std::string&) -> std::pair<int, std::string> {
+      return {201, R"({"id":5,"status":"There was an error processing your activity.","error":"ride.fit duplicate of activity 9","activity_id":null})"};
+    };
+    api.start();
+    UploadResult r = stravaUpload("tok", fit, "x", "ext-2", api.base());
+    CHECK(r.done && r.error.empty());
+  }
+  {
+    FakeApi api;
+    api.reply = [](const std::string&, const std::string&, const std::string&) -> std::pair<int, std::string> {
+      return {500, "oops"};
+    };
+    api.start();
+    UploadResult r = stravaUpload("tok", fit, "x", "ext-3", api.base());
+    CHECK(!r.done && !r.error.empty());
+  }
+
+  // The queue: a pending ride goes up and moves beside the other rides.
+  {
+    FakeApi api;
+    api.reply = [](const std::string& m, const std::string&, const std::string&) -> std::pair<int, std::string> {
+      if (m == "POST") return {201, R"({"id":1,"status":"Your activity is ready.","error":null,"activity_id":3})"};
+      return {404, "{}"};
+    };
+    api.start();
+    setenv("XDG_CONFIG_HOME", tmp.c_str(), 1);
+    Profiles ps;
+    ps.load();
+    ps.app.stravaClientId = "1", ps.app.stravaClientSecret = "s";
+    Profile& p = ps.list[0];
+    p.strava.enabled = true;
+    p.strava.refreshToken = "r";
+    p.strava.accessToken = "tok";
+    p.strava.expiresAt = long(std::time(nullptr)) + 6 * 3600;  // no refresh needed
+    ps.save();
+    std::string pend = pendingDir(ps, p);
+    std::filesystem::create_directories(pend);
+    CHECK(writeFit(pend + "/1795900000.fit", someRide(120), s));
+    StravaQueue q;
+    q.api = api.base();
+    for (int i = 0; i < 200 && !(i > 0 && !q.busy() && !q.status(p).empty()); i++) {
+      q.poll(ps);
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    CHECK(q.status(p) == "On Strava");
+    CHECK(!std::filesystem::exists(pend + "/1795900000.fit"));
+    CHECK(std::filesystem::exists(ps.ridesDir(p) + "/1795900000.fit"));
+  }
+  std::filesystem::remove_all(tmp);
+
+  if (failures) std::printf("%d check(s) failed\n", failures);
+  else std::printf("strava_upload_test: all passed\n");
+  return failures ? 1 : 0;
+}

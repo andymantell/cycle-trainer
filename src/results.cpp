@@ -118,6 +118,7 @@ bool ResultsScreen::frame() {
   }
   if (!saved_) note += note.empty() ? "Too short to save" : "  \xC2\xB7  too short to save";
   if (!note.empty()) hud_.text(note, W / 2, by + bh + 26 * k, 30 * k, WHITE, 1);
+  if (!strava.empty()) hud_.text(strava, W / 2, by + bh + 70 * k, 26 * k, {255, 255, 255, 220}, 1);
 
   const char* hint = feel_ == Feel::Unsaid ? "Left/Right: choose   Enter: answer   Esc: skip" : "Enter: back to the rides";
   float hw = hud_.measure(hint, 24 * k) + 60 * k;
