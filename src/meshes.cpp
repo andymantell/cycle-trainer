@@ -7,6 +7,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "paths.h"
 #include "raymath.h"
 
 Color shade(Color c, float f) {
@@ -68,7 +69,7 @@ static unsigned char toSrgb(unsigned char linear) {
 }
 
 Soup loadPart(const std::string& name) {
-  std::string path = std::string(TRAINER_ROOT) + "/assets/models/" + name + ".glb";
+  std::string path = dataRoot() + "/assets/models/" + name + ".glb";
   Model model = LoadModel(path.c_str());
   if (model.meshCount == 0) throw std::runtime_error("cannot load model " + path);
   Soup soup;

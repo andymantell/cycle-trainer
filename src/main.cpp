@@ -6,6 +6,8 @@
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
+//   trainer --no-update             don't look for a newer release
+//   trainer --version               print the version
 //
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
 // wheel zoom, Space pause, F1 frame rate, Esc back to the menus.
@@ -13,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -21,6 +24,7 @@
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
+#include "paths.h"
 #include "profile.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -29,6 +33,7 @@
 #include "rider.h"
 #include "rlgl.h"
 #include "stage.h"
+#include "updater.h"
 #include "workout.h"
 
 namespace {
@@ -47,7 +52,7 @@ struct Args {
   int difficulty = 100;
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false;
+  bool windowed = false, low = false, noUpdate = false;
   int screen = 0;  // which menu screen a --view menu shot shows
 };
 
@@ -65,6 +70,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--size") std::sscanf(next().c_str(), "%dx%d", &a.w, &a.h);
     else if (s == "--windowed") a.windowed = true;
     else if (s == "--low") a.low = true;
+    else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--screen") a.screen = std::stoi(next());
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
@@ -83,7 +89,7 @@ struct Journey {
   Course nextCourse() {
     Course c;
     if (classic && built == 0) {
-      c = loadCourse(std::string(TRAINER_ROOT) + "/courses/col_des_marmottes.json");
+      c = loadCourse(dataRoot() + "/courses/col_des_marmottes.json");
     } else {
       unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
       c = makeCourse("", stream.nextStage(3000), elevation, seed);
@@ -178,6 +184,8 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, Vector3 target,
 
 int main(int argc, char** argv) {
   auto t0 = Clock::now();
+  for (int i = 1; i < argc; i++)
+    if (std::string(argv[i]) == "--version") return std::printf("%s\n", trainerVersion()), 0;
   Args args = parse(argc, argv);
   bool shotMode = !args.shot.empty(), bench = args.bench > 0;
   SetTraceLogLevel(LOG_WARNING);
@@ -207,6 +215,14 @@ int main(int argc, char** argv) {
   renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
   Profiles profiles;
   profiles.load();
+  // Look for a newer release while the menus are up (see updater.h).
+  update::Updater updater;
+  if (!shotMode && !bench && !args.noUpdate) {
+    const char* api = std::getenv("CYCLE_TRAINER_API");  // a stand-in GitHub, for testing
+    updater.start(trainerVersion(), exePath(), api ? api : "");
+  }
+  bool restart = false;
+  std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
   std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
 
   Light light;
@@ -301,7 +317,7 @@ int main(int argc, char** argv) {
   };
 
   int frames = 0, shotFrames = 0;
-  while (!WindowShouldClose() && !menu.quit) {
+  while (!WindowShouldClose() && !menu.quit && !restart) {
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
     clock += dt;
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
@@ -429,6 +445,12 @@ int main(int argc, char** argv) {
     if (state == State::Menu) {
       MenuResult m = menu.frame();
       if (m.start) startRide(m);
+      float k = GetScreenHeight() / 1080.0f;
+      std::string note = updater.message();  // top left, clear of the menus' key hints
+      hud.text(note.empty() ? trainerVersion() : std::string(trainerVersion()) + "  \xC2\xB7  " + note, 24 * k,
+               20 * k, 24 * k, kSoft);
+      // The launcher (run.sh) starts the game again on exit code 42.
+      if (updater.state() == update::Updater::State::Installed && IsKeyPressed(KEY_F5)) restart = true;
     } else if (state == State::Loading) {
       float k = GetScreenHeight() / 1080.0f;
       loadT += dt;
@@ -470,5 +492,5 @@ int main(int argc, char** argv) {
   hud.unload();
   renderer.unload();
   CloseWindow();
-  return 0;
+  return restart ? 42 : 0;
 }
