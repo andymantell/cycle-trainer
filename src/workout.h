@@ -16,7 +16,7 @@ const char* modeName(Mode m);
 struct WorkoutSpec {
   Mode mode = Mode::Climb;
   int minutes = 45;  // planned length; it carries on after (not intervals)
-  int reps = 5, workMin = 4, restMin = 3;  // intervals
+  int reps = 5, workMin = 4, restMin = 3;  // intervals; random: hilly and easy stretches
   float effortPct = 105;                   // intervals: effort power, % of FTP
   float effortGrade = 7;                   // intervals: ramps from this to 1.5% steeper
   float minGrade = -4, maxGrade = 9;       // random: the range; climb: its ramps
@@ -37,6 +37,7 @@ inline WorkoutSpec defaultSpec(Mode m) {
   switch (m) {
     case Mode::Climb: s.minGrade = 5, s.maxGrade = 10.5f; break;
     case Mode::Intervals: s.warmMin = 8; break;
+    case Mode::Random: s.workMin = 4, s.restMin = 2; break;
     default: break;
   }
   return s;
@@ -60,7 +61,12 @@ class WorkoutStream {
   float planned_ = 0;
   Segment carry_;  // the rest of a segment cut at a stage end
   bool hasCarry_ = false;
-  int phase_ = 0, sinceRest_ = 0;
+  int phase_ = 0;
+  float pushed_ = 0;  // random: minutes into the current hilly stretch
+  struct {
+    Segment seg;
+    bool valid = false;
+  } queued_;  // random: the flat half of an easy stretch
   Segment next();
   Segment generate(bool rolling);
   float lengthFor(float minutes, float watts, float grade) const;
