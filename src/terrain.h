@@ -19,6 +19,7 @@ class Terrain {
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
+  std::vector<Tile> layout() const { return soup_.layout(); }  // the tiles, without the GPU
   size_t vertexCount() const;
   size_t skirtVertexCount() const;
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests

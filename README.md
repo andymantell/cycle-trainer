@@ -26,6 +26,7 @@ cmake --build build
 ./build/trainer --windowed      # in a window
 ./build/trainer --low           # smaller shadow map, for a struggling GPU
 ./build/trainer --bench 60      # ride a climb unattended, print frame times and triangles drawn
+./build/stage_stats             # vertices per stage and per frame, before and after level of detail (no window)
 ./build/trainer --no-sound      # leave the sound card alone
 ```
 
@@ -424,6 +425,42 @@ merged into 64 m tiles; a tile is drawn only if its box is in the
 camera's view, and casts shadows only if it is within 20 m of that view.
 `--bench` prints the triangles drawn a frame in each pass.
 
+The zoomed-out views (the fly-out between stages, the O overview, the
+menus' backdrop) see the whole block from kilometres away, where a tree
+is a few pixels. So each scenery tile has a second, far layer
+(`src/meshes.h`, `src/view.h`): every model as a stand-in made when the
+models load, a tree or bush as one double pyramid in its crown's colour
+(8 triangles), anything else simplified to about a tenth, and anything
+under 2 m left out. A tile more than 800 m from the camera draws its far
+layer, and scenery more than 1.6 km off casts no shadow (a texel or two
+of a shadow map that size). The riding camera never sees the far layer;
+screenshots of the overview and menus with and without it differ in
+about 1-2% of pixels, by a shade. `--lod near` or `--lod far` forces one
+layer everywhere, to compare.
+
+A stage's full detail goes to the GPU in tiles round the rider: within
+420 m of the rider a tile is sent (a few a frame, nearest first), and
+past 520 m it's freed (`Stage::streamNear`). The riding camera draws no
+further than about 370 m out, so tiles are there before they're needed.
+The land and the far layer go up whole, so the zoomed-out views have
+everything. Full detail is also only kept within 220-380 m of the road,
+as far as a 2.5 million vertex budget allows (`kNearBudget` in
+`src/scenery.h`); further out there's only the far layer.
+
+`./build/stage_stats` builds the first stage of each kind of ride in each
+biome on both bikes and prints the most each puts on the GPU at once and
+what a riding frame and a zoomed-out frame draw, before and after.
+`test/lod_test.cpp` holds the big rolling stages to that budget. From
+the stats tool, 56 stages (vertices; a triangle is three):
+
+| | on the GPU per stage | riding frame | zoomed-out frame |
+|---|---|---|---|
+| before | 4.16M average, 7.94M worst | 0.49M, 0.96M | 8.20M, 15.77M |
+| after | 2.73M average, 4.33M worst | 0.49M, 0.96M | 2.27M, 3.62M |
+
+The riding frame was already lean (view culling); the win is in the
+zoomed-out views, which were what made the fly-out slow.
+
 The bikes and riders are exported in parts (frame, wheel, crank, pedal,
 body, thigh, shin, foot), each with its origin at its pivot;
 `src/rider.cpp` puts them together and turns them every frame, so the
@@ -438,4 +475,3 @@ level on the pedal whatever the shin is doing.
 - Any test on the Dell itself. Everything so far has run under Mesa's
   software renderer in a cloud container, so frame rates from here mean
   nothing for the HD 4000: run `--bench` on the laptop.
-- The stage swap uploads the new stage in one go (a hitch hidden by the fade).

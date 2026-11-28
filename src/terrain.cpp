@@ -479,10 +479,8 @@ size_t Terrain::vertexCount() const { return soup_.vertexCount() + skirt_.vertex
 size_t Terrain::skirtVertexCount() const { return skirt_.vertexCount(); }
 
 void Terrain::unload() {
-  for (auto& t : tiles) UnloadMesh(t.mesh);
-  tiles.clear();
-  for (auto& t : skirt) UnloadMesh(t.mesh);
-  skirt.clear();
+  unloadTiles(tiles);
+  unloadTiles(skirt);
   UnloadMesh(water);
   water = Mesh{};
 }
