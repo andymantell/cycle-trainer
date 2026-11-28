@@ -624,7 +624,19 @@ MenuResult Menu::workoutScreen() {
                                          "Coast", "Tuscan hills", "Highland moor"};
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
   opts.push_back({"Scenery", nullptr, &w.scenery, 0, 7, 1, "", kScenery});
-  opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
+  // How the trainer is used (control.h): hills for everyone; ERG where the
+  // ride has target powers; a fixed resistance on any adult ride.
+  static const char* const kControlAll[] = {"Hills", "ERG: holds the power", "Fixed resistance"};
+  static const char* const kControlNoErg[] = {"Hills", "Fixed resistance"};
+  static int control;  // the setting as a step on the row shown
+  const bool ergHere = hasTargets(cardMode(mode_));
+  if (young) w.control = 0;
+  if (!ergHere && w.control == 1) w.control = 0;
+  control = ergHere ? w.control : (w.control == 2 ? 1 : 0);
+  if (!young) opts.push_back({"Trainer", nullptr, &control, 0, ergHere ? 2.0f : 1.0f, 1, "", ergHere ? kControlAll : kControlNoErg});
+  if (w.control == 2) opts.push_back(num("Resistance", &w.resistance, 0, 100, 5, "%"));
+  // Difficulty scales the hills, which only hills mode sends to the trainer.
+  if (w.control == 0) opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
   if (mode_ != kClassicCard) opts.push_back({"Route", nullptr, &sameRoute, 0, 1, 1, "", kRoute});
 
   const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
@@ -663,12 +675,15 @@ MenuResult Menu::workoutScreen() {
     hud_.text(std::string("<  ") + val + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
   }
   w.sameRoute = sameRoute == 1;
+  if (!young) w.control = ergHere ? control : (control == 1 ? 2 : 0);
   if (young) w.minutes = std::min(w.minutes, 90);
   // Keep a range a range.
   if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
   if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;
 
-  hint("Left/Right: choose   Up/Down: settings   +/-: difficulty while riding   Enter: start   Esc: back");
+  hint(std::string("Left/Right: choose   Up/Down: settings   +/-: ") +
+       (w.control == 1 ? "target power" : w.control == 2 ? "resistance" : "difficulty") +
+       " while riding   Enter: start   Esc: back");
   if (IsKeyPressed(KEY_ESCAPE)) {
     profiles_.save();
     screen_ = Screen::Profiles;

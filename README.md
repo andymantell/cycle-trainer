@@ -30,7 +30,7 @@ cmake --build build
 ```
 
 **Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
-the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
+the difficulty by 10% (in ERG every target power by 5%, with a fixed resistance the resistance by 5%; see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
 asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 50 m just goes back to the menus).
 
@@ -59,7 +59,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
-#   --difficulty PCT (0-150)
+#   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
 ```
 
 ## Workouts become road
@@ -247,6 +247,29 @@ treat it as untried. In particular the resistance level's encoding differs
 between trainers (the spec's one byte tops out at 25.5); the test shows
 whether the Hub accepts it.
 
+### Hills, ERG or a fixed resistance
+
+The ride screen's **Trainer** setting picks how a ride uses the trainer
+(adults only: under 14 it is always hills):
+
+- **Hills** (the default): the trainer makes the road's grade, scaled by
+  the difficulty. + and - change the difficulty.
+- **ERG: holds the power**, on Intervals and the structured sessions: the
+  trainer holds each part's target power (warm-up, efforts, recoveries,
+  cool-down) whatever gear or cadence you ride. Sprints are flat out, which
+  ERG can't hold, so they ride as hills, as does the free ride after the
+  plan and any pause. + and - make every target 5% harder or easier for
+  that ride. A trainer that says it can't hold a power rides hills instead.
+- **Fixed resistance**, on any ride: one brake level, 0 to 100% of the
+  trainer's range, like a turbo's lever; the road's shape doesn't change
+  it. + and - move it 5%, kept for next time.
+
+Outside hills the difficulty isn't used, so it leaves the ride screen. The
+fake trainer rides the targets either way; the panel under the grade says
+what the trainer is being asked for. `src/control.*` decides what to send
+each frame; `test/control_test.cpp` follows a session through the stand-in
+Hub. ERG and resistance have only run against that stand-in so far.
+
 ## Biomes and bikes
 
 Every workout card has a **Bike** and a **Scenery** setting, kept per
@@ -342,6 +365,7 @@ crowd and every cue.
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |

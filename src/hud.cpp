@@ -52,7 +52,8 @@ void Hud::toast(const std::string& title, const std::string& sub, float secs) {
   toastLeft_ = toastTotal_ = secs;
 }
 
-void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty, float ftp) {
+void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty, float ftp,
+               const std::string& trainerNote) {
   const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
   char buf[96];
 
@@ -120,8 +121,13 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   std::snprintf(buf, sizeof buf, "%.1f%%", g);
   text(buf, chip.x + chip.width - 22 * k, chip.y + 10 * k, 64 * k, WHITE, -1);
   text("GRADE", chip.x + 20 * k, chip.y + 30 * k, 22 * k, {255, 255, 255, 220});
-  // With the difficulty turned down (or up), what the legs feel.
-  if (std::fabs(difficulty - 1) > 0.01f) {
+  // What the trainer is doing, when it isn't simply making the hills.
+  if (!trainerNote.empty()) {
+    Rectangle d{chip.x - 40 * k, chip.y + chip.height + 12 * k, chip.width + 40 * k, 44 * k};
+    panel(d);
+    text(trainerNote, d.x + d.width / 2, d.y + 9 * k, 24 * k, kSoft, 1);
+  } else if (std::fabs(difficulty - 1) > 0.01f) {
+    // With the difficulty turned down (or up), what the legs feel.
     Rectangle d{chip.x - 40 * k, chip.y + chip.height + 12 * k, chip.width + 40 * k, 44 * k};
     panel(d);
     std::snprintf(buf, sizeof buf, "Difficulty %d%%  \xC2\xB7  feels %.1f%%", int(std::lround(difficulty * 100)),

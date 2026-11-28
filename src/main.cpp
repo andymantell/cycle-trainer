@@ -8,6 +8,7 @@
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
+//   trainer ... --trainer-mode M    hills (default), erg or resistance
 //   trainer --no-update             don't look for a newer release
 //   trainer --no-sound              don't open the sound card
 //   trainer --version               print the version
@@ -33,6 +34,7 @@
 #include "ble_tool.h"
 #include "biome.h"
 #include "course.h"
+#include "control.h"
 #include "ftms.h"
 #include "hud.h"
 #include "menu.h"
@@ -70,6 +72,7 @@ struct Args {
   std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed";
   float secs = 0, zoom = 1, bench = 0;
   int difficulty = 100;
+  std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
   unsigned seed = 0;
   int w = 0, h = 0;
   bool windowed = false, low = false, noUpdate = false, fake = false, noSound = false;
@@ -102,6 +105,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--yaw") a.yaw = std::stof(next());
     else if (s == "--pitch") a.pitch = std::stof(next());
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
+    else if (s == "--trainer-mode") a.trainerMode = next();
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
   return a;
@@ -325,7 +329,8 @@ int main(int argc, char** argv) {
     hub->start();
   }
   bool hubLive = false;
-  float gradeSent = -999;
+  TrainerAsk sent;        // what the trainer was last asked
+  bool haveSent = false;  // false: ask again, whatever it was
   std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
   std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
 
@@ -383,11 +388,23 @@ int main(int argc, char** argv) {
   auto tLoad = Clock::now();
 
   int rideCard = -1;  // which ride-screen card the ride came from, for saving a difficulty change
+  // How this ride uses the trainer (control.h), and what +/- change in each way.
+  TrainerMode tmode = TrainerMode::Hills;
+  int resistancePct = 30;
+  int ergPct = 100;  // ERG: every target as a share of the plan
+  bool young = false;
   auto startRide = [&](const MenuResult& m) {
     journey = std::make_unique<Journey>(m.spec, m.classic);
     const Profile& p = profiles.list[size_t(profiles.last)];
     params.mass = p.mass();
-    params.difficulty = float(m.spec.difficulty) / 100.0f;
+    young = p.young();
+    tmode = young ? TrainerMode::Hills : TrainerMode(std::clamp(m.spec.control, 0, 2));
+    if (tmode == TrainerMode::Erg && !hasTargets(m.spec.mode)) tmode = TrainerMode::Hills;
+    resistancePct = std::clamp(m.spec.resistance, 0, 100);
+    ergPct = 100;
+    // The difficulty scales the hills the trainer makes; in the other modes
+    // the road rides as made.
+    params.difficulty = tmode == TrainerMode::Hills ? float(m.spec.difficulty) / 100.0f : 1.0f;
     params.crr = bikeCrr(Bike(m.spec.bike));
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
@@ -420,6 +437,7 @@ int main(int argc, char** argv) {
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
     m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
+    m.spec.control = args.trainerMode == "erg" ? 1 : args.trainerMode == "resistance" ? 2 : 0;
     m.spec.bike = args.bike == "mtb" ? 1 : 0;
     BiomeId b;
     m.spec.scenery = biomeFromKey(args.biome, &b) ? int(b) + 1 : 0;
@@ -481,16 +499,32 @@ int main(int argc, char** argv) {
     // Ride the real trainer while it's there, the fake one otherwise.
     if (hub && hub->live() != hubLive) {
       hubLive = !hubLive;
-      gradeSent = -999;
+      haveSent = false;
       if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
       else hud.toast("Trainer disconnected", "Riding the fake trainer until it's back", 4);
       std::printf("%s\n", hub->status().c_str());
     }
     Trainer& trainer = hubLive ? static_cast<Trainer&>(*hub) : fake;
     if (hubLive) {
-      float g = state == State::Riding && stage ? feltGrade(stage->course.gradeAt(ride.s), params.difficulty) : 0.0f;
-      if (paused || confirmEnd) g = 0;
-      if (std::fabs(g - gradeSent) >= 0.05f) hub->setGrade(g), gradeSent = g;
+      const bool riding = state == State::Riding && stage;
+      ControlInput ci;
+      ci.mode = riding ? tmode : TrainerMode::Hills;  // menus and results: a flat road
+      ci.course = riding ? &stage->course : nullptr;
+      ci.s = ride.s;
+      ci.difficulty = params.difficulty;
+      ci.ftp = profiles.list[size_t(profiles.last)].ftp * float(ergPct) / 100.0f;
+      ci.resistance = float(resistancePct) / 100.0f;
+      ci.paused = paused || confirmEnd;
+      ci.young = young;
+      ftms::Features f = hub->features();
+      ci.ergSupported = f.target == 0 || f.powerTarget();  // 0: it didn't say
+      TrainerAsk a = trainerAsk(ci);
+      if (!haveSent || a.differs(sent)) {
+        if (a.kind == TrainerAsk::Power) hub->setTargetPower(a.watts);
+        else if (a.kind == TrainerAsk::Level) hub->setResistance(a.level);
+        else hub->setGrade(a.grade);
+        sent = a, haveSent = true;
+      }
     }
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
     if (backdropF.valid() &&
@@ -521,10 +555,26 @@ int main(int argc, char** argv) {
       if (IsKeyPressed(KEY_UP)) fake.target += 10;
       if (IsKeyPressed(KEY_DOWN)) fake.target = std::max(0.0f, fake.target - 10);
       if (IsKeyPressed(KEY_O)) overview = !overview;
-      // Difficulty, any time: + and - in steps of 10%, kept for this
-      // profile's next ride of the same kind.
+      // + and -, any time: the difficulty in steps of 10%, kept for this
+      // profile's next ride of the same kind; in ERG every target power, 5%
+      // at a time, for this ride; in resistance mode the resistance, kept.
       int dd = (pressedAny({KEY_EQUAL, KEY_KP_ADD}) ? 1 : 0) - (pressedAny({KEY_MINUS, KEY_KP_SUBTRACT}) ? 1 : 0);
-      if (dd != 0 && !shotMode) {
+      if (dd != 0 && !shotMode && tmode == TrainerMode::Erg) {
+        ergPct = std::clamp(ergPct + dd * 5, 50, 150);
+        fake.ftp = profiles.list[size_t(profiles.last)].ftp * float(ergPct) / 100.0f;
+        sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
+        hud.toast("Target power " + std::to_string(ergPct) + "%",
+                  ergPct < 100 ? "Every target a little easier" : ergPct > 100 ? "Every target a little harder" : "Targets as planned", 2);
+      } else if (dd != 0 && !shotMode && tmode == TrainerMode::Resistance) {
+        resistancePct = std::clamp(resistancePct + dd * 5, 0, 100);
+        sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
+        hud.toast("Resistance " + std::to_string(resistancePct) + "%", dd > 0 ? "Harder to turn" : "Easier to turn", 2);
+        Profile& p = profiles.list[size_t(profiles.last)];
+        if (rideCard >= 0 && rideCard < kRideCards) {
+          p.rides[size_t(rideCard)].resistance = resistancePct;
+          profiles.save();
+        }
+      } else if (dd != 0 && !shotMode) {
         int pct = std::clamp(int(std::lround(params.difficulty * 10)) * 10 + dd * 10, 0, 150);
         params.difficulty = float(pct) / 100.0f;
         sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
@@ -688,7 +738,8 @@ int main(int argc, char** argv) {
         RideSummary sum = log.summary(ride);
         sum.feel = f;
         if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
-        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards) {
+        // (Only hills use the difficulty; the other modes have their own +/-.)
+        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards && tmode == TrainerMode::Hills) {
           int& d = p.rides[size_t(rideCard)].difficulty;
           d = nextDifficulty(int(std::lround(params.difficulty * 100)), f);
         }
@@ -697,8 +748,17 @@ int main(int argc, char** argv) {
         menu.show(3);  // back to the ride screen
       }
     } else if (blend > 0.5f) {
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty,
-               profiles.list[size_t(profiles.last)].ftp);
+      const float ftp = profiles.list[size_t(profiles.last)].ftp * float(ergPct) / 100.0f;
+      std::string note;
+      if (tmode == TrainerMode::Erg) {
+        const Segment* seg = stage->course.segmentAt(ride.s);
+        bool holding = seg && seg->target > 0 && (!hubLive || sent.kind == TrainerAsk::Power);
+        note = holding ? "ERG: the trainer holds the power" : seg && seg->target < 0 ? "ERG off for the sprint" : "ERG off: riding the hills";
+        if (ergPct != 100) note += "  \xC2\xB7  " + std::to_string(ergPct) + "%";
+      } else if (tmode == TrainerMode::Resistance) {
+        note = "Fixed resistance " + std::to_string(resistancePct) + "%";
+      }
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
         hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
