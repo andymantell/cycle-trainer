@@ -374,3 +374,125 @@ def arc(centre, radius, a0, a1, steps, plane="xz"):
         else:
             pts.append((centre[0] + c, centre[1] + s, centre[2]))
     return pts
+
+
+# ---------------------------------------------------------------- whole plants
+
+
+def conifer(colour, height, radius, tiers, trunk, seed=0, snow=None):
+    """A spruce: a trunk and tiers of boughs. Each bough is a ragged,
+    drooping rim flaring out from a waist, then steeply up to a collar
+    hidden under the bough above. The flare catches the light and the
+    steep part is painted darker, as if shaded from above, so the layers
+    read from any distance. With snow (a colour), the flares carry it."""
+    rng = random.Random(seed)
+    tube(lit(trunk), [(0, 0, 0), (0.02, 0.01, height * 0.25), (0, 0, height * 0.55)], [0.21, 0.16, 0.08], n=6,
+         caps=(False, False))
+    n = 8
+    step = height * 0.8 / tiers
+    for k in range(tiers):
+        t = k / (tiers - 1)
+        z0 = height * 0.23 + step * k
+        h = step * (2.0 - 0.3 * t) if k < tiers - 1 else step * 1.25
+        r = radius * (1 - t) ** 0.8 + 0.28
+        phase = rng.uniform(0, math.pi)
+        rim, waist, collar = [], [], []
+        for j in range(n):
+            a = phase + 2 * math.pi * j / n
+            out = 1.16 if j % 2 == 0 else 0.82
+            rr = r * out * rng.uniform(0.94, 1.06)
+            droop = (0.2 if j % 2 == 0 else 0.02) * r + rng.uniform(-0.04, 0.04)
+            c, sn = math.cos(a), math.sin(a)
+            rim.append(Vector((rr * c, rr * sn, z0 - droop)))
+            waist.append(Vector((0.56 * r * c, 0.56 * r * sn, z0 + h * 0.22)))
+            collar.append(Vector((0.16 * r * c, 0.16 * r * sn, z0 + h)))
+        shade = 0.94 + 0.16 * t
+        tones = [tone(colour, shade), tone(colour, shade * 0.94), tone(colour, shade * 1.07)]
+        if snow:
+            tones = [snow, snow, tone(snow, 0.93), tone(colour, shade * 1.1)]
+        leaves = dappled(tones, 20 * seed + k, top=1.14 if not snow else 1.0, under=0.72 if not snow else 0.85)
+        loft(leaves, [rim, waist], caps=(False, False))
+        if k == tiers - 1:  # the top bough runs straight up to the tip, in the light
+            loft(leaves, [waist, [Vector((0, 0, z0 + step * 1.55))]], caps=(False, False))
+        else:
+            loft(tone(colour, shade * 0.7), [waist, collar], caps=(False, False))
+
+
+def conifer_far(colour, height, radius, trunk, snow=None):
+    """The same tree in two dozen triangles, for far from the road."""
+    tube(tone(trunk, 0.9), [(0, 0, 0), (0, 0, height * 0.3)], [0.17, 0.12], n=3, caps=(False, False))
+    for k in range(3):
+        t = k / 3
+        z0 = height * (0.14 + 0.27 * k)
+        r = radius * (1 - 0.72 * t)
+        c = tone(colour, 0.92 + 0.14 * t)
+        if snow:
+            c = (lambda g: lambda centre, normal: snow if (int(math.atan2(centre.y, centre.x) * 3 / math.pi + 6) % 2) else g)(c)
+        lathe(c, [(r, z0), (0, z0 + height * (0.44 - 0.07 * k))], n=6, caps=(False, False), phase=k * 0.5)
+
+
+def broadleaf(leaves, bark, crowns, trunk_top, seed=0, lean=0.0, lumps=0.13):
+    """A leafy tree: a flared trunk, a branch out to each clump of leaves.
+    crowns are (x, y, z, radius, (sx, sy, sz), detail); leaves a list of colours."""
+    tube(lit(bark), [(0, 0, 0), (lean, 0.03, trunk_top * 0.5), (0, 0, trunk_top)], [0.26, 0.18, 0.11], n=6,
+         caps=(False, False))
+    lathe(lit(bark), [(0.36, -0.05), (0.24, 0.22)], n=6, caps=(False, False))  # the flare at the foot
+    for k, (x, y, z, r, sc, detail) in enumerate(crowns):
+        if k > 0:
+            tube(lit(bark), [(0, 0, trunk_top * 0.72), (x * 0.6, y * 0.6, z - r * 0.35)], [0.09, 0.05], n=4, caps=(False, False))
+        blob(dappled(leaves, seed + k), r, (x, y, z), subdiv=detail, scale=sc, lumps=lumps if detail == 2 else lumps * 0.8,
+             seed=seed + 10 + k)
+
+
+def broadleaf_far(leaf, bark, crown, trunk_top, seed=0):
+    """A leafy tree as a stick and a ball. crown is (x, y, z, radius, (sx, sy, sz))."""
+    tube(tone(bark, 0.9), [(0, 0, 0), (0, 0, trunk_top)], [0.19, 0.12], n=3, caps=(False, False))
+    x, y, z, r, sc = crown
+    blob(lit(leaf, top=1.08, under=0.8), r, (x, y, z), subdiv=1, scale=sc, lumps=0.1, seed=seed)
+
+
+def window(x, y, z, w=0.9, h=1.0, face=-1, along="x", frame="#f6f4ef", glass="#3b4a5a", shutters=None, sill=None,
+           blooms=None):
+    """A window on a wall: frame, panes, and if wanted shutters and a box of
+    flowers (sill is the box's colour, blooms the flowers'). The wall runs
+    along X or Y; face is which way it looks (-1 for -Y or -X, +1 for +Y or +X)."""
+    turn = {("x", -1): 0, ("x", 1): math.pi, ("y", -1): -math.pi / 2, ("y", 1): math.pi / 2}[(along, face)]
+    with group(loc=(x, y, z), rot=(0, 0, turn)):
+        box(frame, (w + 0.14, 0.06, h + 0.14), (0, -0.03, 0), skip="Y")
+        box(glass, (w, 0.03, h), (0, -0.065, 0), skip="Y")
+        box(frame, (0.05, 0.03, h), (0, -0.075, 0), skip="Y")
+        box(frame, (w, 0.03, 0.05), (0, -0.075, 0.05), skip="Y")
+        if shutters:
+            for s in (-1, 1):
+                box(lit(shutters), (w * 0.48, 0.05, h + 0.08), (s * (w * 0.74 + 0.07), -0.03, 0), skip="Y")
+                box(tone(shutters, 0.8), (w * 0.3, 0.02, 0.05), (s * (w * 0.74 + 0.07), -0.06, h * 0.2), skip="Y")
+        if sill:
+            box(lit(sill), (w + 0.1, 0.24, 0.16), (0, -0.16, -h / 2 - 0.12))
+            rng = random.Random(int(x * 10 + z * 100))
+            for k in range(5):
+                lathe(blooms[k % len(blooms)], [(0.0, -0.02), (0.085, 0.05), (0.0, 0.13)], n=4,
+                      loc=((k - 2) * w / 5 + rng.uniform(-0.03, 0.03), -0.17 + rng.uniform(-0.04, 0.04), -h / 2 - 0.05))
+
+
+def gable_house(wall, roof, size, wall_h, pitch_deg, eave=0.5, verge=0.45, roof_thick=0.2, gable=None, base=0.0,
+                under=None):
+    """Four walls and a pitched roof, the ridge along X, standing on z =
+    base. size is (length, depth). Returns the height of the ridge."""
+    lx, ly = size
+    pitch = math.tan(math.radians(pitch_deg))
+    box(wall, (lx, ly, wall_h), (0, 0, base + wall_h / 2), skip="zZ")
+    top = base + wall_h
+    ridge = top + ly / 2 * pitch
+    with group(rot=(0, 0, math.pi / 2)):
+        prism(gable or wall, [(-ly / 2, top), (ly / 2, top), (0, ridge)], lx)
+        e = ly / 2 + eave
+        hi = ridge + roof_thick
+        lo = hi - e * pitch
+        prism(roof, [(-e, lo - roof_thick), (0, hi - roof_thick * 1.1), (e, lo - roof_thick), (e, lo), (0, hi), (-e, lo)],
+              lx + 2 * verge)
+        if under:  # boards along the eaves
+            prism(under, [(-e, lo - roof_thick), (-e + 0.2, lo - roof_thick + 0.2 * pitch), (-e + 0.2, lo + 0.2 * pitch - roof_thick - 0.12),
+                          (-e, lo - roof_thick - 0.12)], lx + 2 * verge + 0.02)
+            prism(under, [(e, lo - roof_thick), (e, lo - roof_thick - 0.12), (e - 0.2, lo + 0.2 * pitch - roof_thick - 0.12),
+                          (e - 0.2, lo - roof_thick + 0.2 * pitch)], lx + 2 * verge + 0.02)
+    return ridge

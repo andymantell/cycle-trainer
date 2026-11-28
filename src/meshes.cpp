@@ -7,6 +7,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "paths.h"
 #include "raymath.h"
 
 Color shade(Color c, float f) {
@@ -45,22 +46,18 @@ namespace {
 std::map<std::string, Soup> gParts;
 }
 
-std::vector<std::string> partNames() {
-  std::vector<std::string> names = {"barrier", "chalet", "cloud_0", "cloud_1", "cow", "marmot",
-                                    "summit_arch", "camper", "gantry_red", "gantry_blue"};
-  for (const char* n : {"pine_0", "pine_1", "pine_2", "tree_0", "tree_1", "tree_2", "rock_0", "rock_1", "rock_2", "bush_0",
-                        "bush_1", "flowers_0", "flowers_1"}) {
-    names.push_back(n);
-    names.push_back(std::string(n) + "_far");
+void preloadParts() {
+  // Every model in assets/models: the scenery of all the biomes.
+  std::string dir = dataRoot() + "/assets/models";
+  FilePathList files = LoadDirectoryFilesEx(dir.c_str(), ".glb", false);
+  for (unsigned i = 0; i < files.count; i++) {
+    std::string name = GetFileNameWithoutExt(files.paths[i]);
+    gParts[name] = loadPart(name);
   }
-  for (int i = 1; i <= 9; i++) names.push_back("marker_" + std::to_string(i));
-  for (int i = 0; i < 6; i++) names.push_back("fan_" + std::to_string(i));
-  return names;
+  UnloadDirectoryFiles(files);
 }
 
-void preloadParts() {
-  for (auto& n : partNames()) gParts[n] = loadPart(n);
-}
+bool hasPart(const std::string& name) { return gParts.count(name) > 0; }
 
 const Soup& part(const std::string& name) {
   auto it = gParts.find(name);
@@ -92,7 +89,7 @@ static unsigned char toSrgb(unsigned char linear) {
 }
 
 Soup loadPart(const std::string& name) {
-  std::string path = std::string(TRAINER_ROOT) + "/assets/models/" + name + ".glb";
+  std::string path = dataRoot() + "/assets/models/" + name + ".glb";
   Model model = LoadModel(path.c_str());
   if (model.meshCount == 0) throw std::runtime_error("cannot load model " + path);
   Soup soup;

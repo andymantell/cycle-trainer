@@ -24,7 +24,8 @@ json rideJson(const WorkoutSpec& w) {
           {"min_grade", w.minGrade},  {"max_grade", w.maxGrade},
           {"hill_grade", w.hillGrade}, {"warm_min", w.warmMin},
           {"cool_min", w.coolMin},    {"difficulty", w.difficulty},
-          {"same_route", w.sameRoute}, {"seed", w.seed}};
+          {"same_route", w.sameRoute}, {"seed", w.seed},
+          {"bike", w.bike},           {"scenery", w.scenery}};
 }
 void readRide(const json& j, WorkoutSpec& w) {
   w.minutes = j.value("minutes", w.minutes);
@@ -41,6 +42,8 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.difficulty = j.value("difficulty", w.difficulty);
   w.sameRoute = j.value("same_route", w.sameRoute);
   w.seed = j.value("seed", w.seed);
+  w.bike = j.value("bike", w.bike);
+  w.scenery = j.value("scenery", w.scenery);
 }
 }  // namespace
 

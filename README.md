@@ -12,6 +12,8 @@ booting straight into the game. The design discussion is in the Claude Doc
 ![A climb stage, and its summit](docs/shots/climb.png)
 ![Profiles, a profile, Strava, the workout picker](docs/shots/menus.png)
 ![Every model, rendered in Blender](docs/shots/models.png)
+![The same climb in each biome, and a mountain bike trail](docs/shots/biomes.png)
+![Riding in the woods, the canyon, the snow, by the sea, in Tuscany and on the moor](docs/shots/riding_biomes.png)
 
 ## Building and running
 
@@ -34,6 +36,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic   --seed S   --secs N (ride first)
+#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)
 ```
@@ -118,11 +121,96 @@ from the address of the page the phone can't load, typed in.
 
 `ctest --test-dir build` runs the tests: `test/workout_test.cpp` checks the
 workout plans follow their settings, the difficulty control and ride
-settings surviving a save and load; `test/strava_login_test.cpp` plays
+settings surviving a save and load; `test/world_test.cpp` checks the
+Mixed biome order, trail grades keeping the climbing, the trail never
+running over itself, each biome's land (the road on it, the sea round the
+coast, no lakes in the canyon), every biome's models being there, and bike
+and scenery surviving a save and load; `test/updater_test.cpp` and
+`test/launcher_test.sh` cover updates; `test/strava_login_test.cpp` plays
 Strava's redirect against the listener with a fake browser. Not yet tried
 against Strava itself: that it accepts a port on a `localhost` redirect is
 assumed (its docs say only that localhost is allowed), and the upload
 waits for FIT recording.
+
+## Getting it onto the laptop, and updates
+
+GitHub builds the game and runs the tests on every pull request and push
+to `main` (`.github/workflows/build.yml`); each run keeps the packed game
+and two screenshots taken from it as the run's artifact.
+
+**Making a release:** Actions › Release › Run workflow, and type a version
+like `1.2.0` (or push a tag `v1.2.0`, or make a release with a new `v1.2.0`
+tag on the Releases page). It builds that commit, runs the tests, and
+attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256` to the
+release. Versions go `vMAJOR.MINOR.PATCH`, and only ever upwards.
+
+**First install on the laptop** (into `~/cycle-trainer`):
+
+```bash
+sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6
+curl -fsSL https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh | sh
+~/cycle-trainer/run.sh
+```
+
+Start it with `~/cycle-trainer/run.sh` from then on (that's what the
+kiosk image should launch). **Updates:** at start-up the game asks GitHub
+for the latest release; if it's newer it downloads it in the background,
+checks it against its `.sha256`, unpacks it into `versions/` and points
+`current` at it. The menus say so (top left), and the new version runs the
+next time the game starts, or straight away with F5. If a new version
+fails within 30 seconds of its first start, `run.sh` goes back to the one
+before and doesn't fetch that version again. `--no-update` skips the check.
+The build is made on Ubuntu 22.04, so it needs glibc 2.35 or later
+(Debian 12, Ubuntu 22.04 and newer).
+
+## Biomes and bikes
+
+Every workout card has a **Bike** and a **Scenery** setting, kept per
+profile like the rest.
+
+**Scenery** is one of seven biomes, or *Mixed*, which puts each stage
+somewhere new (every biome once before any comes round again, never the
+same twice running). A biome sets how the land is shaped, its colours, what
+stands on it and the light:
+
+| Biome | The land | On it |
+|---|---|---|
+| Alpine | Valleys between high peaks, lakes, snow on the tops | Pines, chalets, cows; marmots on a climb |
+| Autumn woods | Lower, softer hills, leaf litter | Orange, red and gold trees, birches, toadstools, fallen logs, timber cottages, deer |
+| Red rock canyon | Sandstone stepping down in ledges and banded cliffs, no lakes | Saguaros, sagebrush, hoodoos, adobe houses, windpumps |
+| Winter | Snow everywhere but the cliffs; frozen lakes | Snow-laden pines, log cabins, snowmen, sledges, deer |
+| Coast | An island: the land slopes to beaches and the sea at the block's edges | Palms, beach huts, parasols, sailing boats, a lighthouse on a headland, sheep |
+| Tuscan hills | Gentle hills, a patchwork of wheat, plough, sunflowers and lavender | Cypress avenues along the road, olive groves, vineyards, hay bales, stone farmhouses |
+| Highland moor | Rough upland, heather, peat and tarns | Dry-stone walls, a stone circle, windswept hawthorns, crofts, sheep |
+
+A climb outside the Alps gets a name to match (Lizard Butte, Passo del
+Grano, Black Fell...).
+
+**Bike: Mountain bike** rides a dirt singletrack instead of the road:
+2.2 m wide with a worn line wandering down it, twistier, folding into tight
+switchbacks on any climb over about 4% for 300 m, the outside of each
+switchback banked into a berm with timber edging. A trailhead board starts
+each stage and waymarkers every 220 m carry the trail-centre colour of the
+next 400 m (green, blue, red, black by its steepest 50 m). Boardwalk takes
+it over wet ground, and now and then across the moor and through the
+woods. The grades are broken into pitches of 40 to 160 m, alternately up to
+3.5% steeper and easier than the plan, in equal pairs so the climbing (and
+the work) is the same. Dirt and an upright position cost more watts
+(rolling resistance 0.011 against 0.005, drag area 0.42 m² against 0.32),
+so the same effort covers less ground, and timed efforts are sized for it.
+The rider sits up on a green full-suspension bike with flat bars, baggies,
+knee pads and a visor, and leans into bends on either bike.
+
+The props are made by `blender/biomes.py` (kept apart from `assets.py` so
+the original set isn't rebuilt by a newer Blender):
+
+```bash
+blender -b --factory-startup -P blender/biomes.py -- assets/models [names...]
+```
+
+Each biome's scenery has been trimmed to within about a third of the
+alpine biome's triangle count, but none of this has been tried on the
+HD 4000 yet: `--bench` with `--biome` on the laptop will say.
 
 ## How it is put together
 
@@ -131,14 +219,16 @@ waits for FIT recording.
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
-| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, colours, diorama sides |
-| `src/scenery.*` | Road paint, forests, rocks, flowers, hamlets, cows, gantries; on a climb km stones, fans, camper vans, marmots and the arch |
+| `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
+| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, diorama sides |
+| `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*` | Speed from power (gravity, rolling resistance, drag); a fake trainer |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
+| `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
 | `blender/assets.py` | Builds every model and exports `assets/models/*.glb` |
 

@@ -26,6 +26,7 @@ class Terrain {
   float minX, maxX, minZ, maxZ;  // the block's extent
   float baseY, peakY, waterY;
   float snowLine, treeLine;
+  bool frozen = false;      // the lakes are ice
   std::vector<Tile> tiles;  // after upload()
   Mesh water{};             // after upload()
 

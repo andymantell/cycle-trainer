@@ -42,7 +42,7 @@ void modelSheet(Renderer& renderer, const std::string& models, float yawDeg, flo
                 const std::string& out) {
   Soup soup;
   Box all;
-  std::vector<Vector3> riders;
+  std::vector<Vector3> riders, bikers;
   float z = 0;
   for (auto& row : split(models.empty() ? kAll : models, ';')) {
     // Lay the row out along X, each model given the room it needs.
@@ -50,7 +50,8 @@ void modelSheet(Renderer& renderer, const std::string& models, float yawDeg, flo
     float x = 0, depth = 0;
     std::vector<std::pair<std::string, float>> placed;
     for (auto& n : names) {
-      Box b = n == "rider" ? Box{{-0.9f, 0, -0.3f}, {0.9f, 1.8f, 0.3f}} : boundsOf(part(n));
+      bool person = n == "rider" || n == "mtb";
+      Box b = person ? Box{{-0.9f, 0, -0.3f}, {0.9f, 1.8f, 0.3f}} : boundsOf(part(n));
       float half = std::max((b.hi.x - b.lo.x) / 2, 0.5f) + 0.5f;
       x += half;
       placed.push_back({n, x - (b.hi.x + b.lo.x) / 2});
@@ -60,8 +61,8 @@ void modelSheet(Renderer& renderer, const std::string& models, float yawDeg, flo
     z += depth / 2 + 0.6f;
     for (auto& [n, px] : placed) {
       Vector3 p{px - x / 2, 0, z};
-      if (n == "rider") {
-        riders.push_back(p);
+      if (n == "rider" || n == "mtb") {
+        (n == "rider" ? riders : bikers).push_back(p);
         all.add({p.x - 0.9f, 0, p.z}), all.add({p.x + 0.9f, 1.8f, p.z});
         continue;
       }
@@ -76,8 +77,9 @@ void modelSheet(Renderer& renderer, const std::string& models, float yawDeg, flo
   soup.quad({-400, 0, -400}, {-400, 0, 400}, {400, 0, 400}, {400, 0, -400}, lawn);
   Mesh mesh = soup.upload();
 
-  Rider rider;
-  if (!riders.empty()) rider.load(kJerseys[0]);
+  Rider rider, biker;
+  if (!riders.empty()) rider.load(kJerseys[0], Bike::Road);
+  if (!bikers.empty()) biker.load(kJerseys[2], Bike::Mtb);
   Ride ride;
   ride.crank = 1.1f;
   ride.wheel = 0.4f;
@@ -100,10 +102,12 @@ void modelSheet(Renderer& renderer, const std::string& models, float yawDeg, flo
     renderer.frame(cam, cam.target, radius * 2.6f, light, lens, 0, [&](Material& m, Pass) {
       DrawMesh(mesh, m, MatrixIdentity());
       for (auto& p : riders) rider.draw(m, MatrixTranslate(p.x, p.y + 0.03f, p.z), ride);
+      for (auto& p : bikers) biker.draw(m, MatrixTranslate(p.x, p.y + 0.03f, p.z), ride);
     });
     EndDrawing();
   }
   TakeScreenshot(out.c_str());
   UnloadMesh(mesh);
   if (!riders.empty()) rider.unload();
+  if (!bikers.empty()) biker.unload();
 }

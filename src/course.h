@@ -5,6 +5,15 @@
 #include <string>
 #include <vector>
 
+// Where a stage is (see biome.h) and what it's ridden on.
+enum class BiomeId { Alpine, Autumn, Canyon, Winter, Coast, Tuscany, Moor };
+enum class Bike { Road, Mtb };
+// Rolling resistance, drag area and track width for each bike: a road bike
+// on tarmac; a mountain bike, upright, on knobbly tyres on a dirt trail.
+inline float bikeCrr(Bike b) { return b == Bike::Mtb ? 0.011f : 0.005f; }
+inline float bikeCda(Bike b) { return b == Bike::Mtb ? 0.42f : 0.32f; }
+inline float bikeWidth(Bike b) { return b == Bike::Mtb ? 2.2f : 6.0f; }
+
 struct Segment {
   float length = 0;
   float grade = 0;
@@ -18,6 +27,8 @@ struct Course {
   float startElevation = 0;  // metres above sea level at the start
   float length = 0;          // total distance
   float roadWidth = 6;
+  BiomeId biome = BiomeId::Alpine;
+  Bike bike = Bike::Road;
   std::vector<Segment> segments;
 
   // Sampled every metre: height above the start, and the grade (percent)

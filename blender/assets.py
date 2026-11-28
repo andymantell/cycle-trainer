@@ -104,50 +104,11 @@ PINES = [  # height, widest radius, tiers
 
 
 def pine(i, far=False):
-    rng = random.Random(10 + i)
     height, radius, tiers = PINES[i]
-    col = P["pine"][i % 3]
     if far:
-        K.tube(tone(P["trunk"], 0.9), [(0, 0, 0), (0, 0, height * 0.3)], [0.17, 0.12], n=3, caps=(False, False))
-        for k in range(3):
-            t = k / 3
-            z0 = height * (0.14 + 0.27 * k)
-            r = radius * (1 - 0.72 * t)
-            K.lathe(tone(col, 0.92 + 0.14 * t), [(r, z0), (0, z0 + height * (0.44 - 0.07 * k))], n=6,
-                    caps=(False, False), phase=k * 0.5)
+        K.conifer_far(P["pine"][i % 3], height, radius, P["trunk"])
         return save("pine_%d_far" % i)
-    K.tube(lit(P["trunk"]), [(0, 0, 0), (0.02, 0.01, height * 0.25), (0, 0, height * 0.55)], [0.21, 0.16, 0.08], n=6,
-           caps=(False, False))
-    n = 8
-    step = height * 0.8 / tiers
-    for k in range(tiers):
-        t = k / (tiers - 1)
-        z0 = height * 0.23 + step * k
-        h = step * (2.0 - 0.3 * t) if k < tiers - 1 else step * 1.25
-        r = radius * (1 - t) ** 0.8 + 0.28
-        phase = rng.uniform(0, math.pi)
-        # A bough: a ragged, drooping rim, flaring out from a waist, then
-        # steeply up to a collar hidden under the bough above. The flare
-        # catches the light and the steep part is painted darker, as if
-        # shaded from above, so the layers read from any distance.
-        rim, waist, collar = [], [], []
-        for j in range(n):
-            a = phase + 2 * math.pi * j / n
-            out = 1.16 if j % 2 == 0 else 0.82
-            rr = r * out * rng.uniform(0.94, 1.06)
-            droop = (0.2 if j % 2 == 0 else 0.02) * r + rng.uniform(-0.04, 0.04)
-            c, sn = math.cos(a), math.sin(a)
-            rim.append(Vector((rr * c, rr * sn, z0 - droop)))
-            waist.append(Vector((0.56 * r * c, 0.56 * r * sn, z0 + h * 0.22)))
-            collar.append(Vector((0.16 * r * c, 0.16 * r * sn, z0 + h)))
-        shade = 0.94 + 0.16 * t
-        tones = [tone(col, shade), tone(col, shade * 0.94), tone(col, shade * 1.07)]
-        leaves = dappled(tones, 20 * i + k, top=1.14)
-        K.loft(leaves, [rim, waist], caps=(False, False))
-        if k == tiers - 1:  # the top bough runs straight up to the tip, in the light
-            K.loft(leaves, [waist, [Vector((0, 0, z0 + step * 1.55))]], caps=(False, False))
-        else:
-            K.loft(tone(col, shade * 0.7), [waist, collar], caps=(False, False))
+    K.conifer(P["pine"][i % 3], height, radius, tiers, P["trunk"], seed=10 + i)
     save("pine_%d" % i)
 
 

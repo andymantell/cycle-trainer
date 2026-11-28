@@ -31,15 +31,11 @@ struct Soup {
 // the vertices (as sRGB). Needs the GL context (raylib's loader uploads).
 Soup loadPart(const std::string& name);
 
-// The names of every model the scenery uses (files in assets/models).
-// The plants and rocks are there twice: the full model for near the road
-// and, as "<name>_far", a few triangles in the same shape for the rest.
-std::vector<std::string> partNames();
-
 // Every model the scenery uses, loaded once on the main thread; part()
 // is then safe from any thread.
 void preloadParts();
 const Soup& part(const std::string& name);
+bool hasPart(const std::string& name);  // whether there is such a model
 
 // Swap one baked colour for another (within a small tolerance).
 void recolour(Soup& s, Color from, Color to);

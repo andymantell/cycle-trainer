@@ -2,10 +2,13 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic]
-//           [--seed S] [--view follow|overview|menu] [--zoom Z] [--size WxH]
+//           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
+//           [--view follow|overview|menu] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
+//   trainer --no-update             don't look for a newer release
+//   trainer --version               print the version
 //
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
 // wheel zoom, Space pause, F1 frame rate, Esc back to the menus.
@@ -13,14 +16,17 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <string>
 #include <vector>
 
+#include "biome.h"
 #include "course.h"
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
+#include "paths.h"
 #include "profile.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -30,6 +36,7 @@
 #include "rlgl.h"
 #include "sheet.h"
 #include "stage.h"
+#include "updater.h"
 #include "workout.h"
 
 namespace {
@@ -43,12 +50,12 @@ bool pressedAny(std::initializer_list<int> keys) {
 float msSince(Clock::time_point t) { return std::chrono::duration<float, std::milli>(Clock::now() - t).count(); }
 
 struct Args {
-  std::string shot, mode = "climb", view = "follow";
+  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed";
   float secs = 0, zoom = 1, bench = 0;
   int difficulty = 100;
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false;
+  bool windowed = false, low = false, noUpdate = false;
   int screen = 0;  // which menu screen a --view menu shot shows
   std::string model;   // --view models: which models (all of them if empty)
   float yaw = 25, pitch = 24;
@@ -63,11 +70,14 @@ Args parse(int argc, char** argv) {
     else if (s == "--secs") a.secs = std::stof(next());
     else if (s == "--mode") a.mode = next();
     else if (s == "--seed") a.seed = unsigned(std::stoul(next()));
+    else if (s == "--bike") a.bike = next();
+    else if (s == "--biome") a.biome = next();
     else if (s == "--view") a.view = next();
     else if (s == "--zoom") a.zoom = std::stof(next());
     else if (s == "--size") std::sscanf(next().c_str(), "%dx%d", &a.w, &a.h);
     else if (s == "--windowed") a.windowed = true;
     else if (s == "--low") a.low = true;
+    else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--screen") a.screen = std::stoi(next());
     else if (s == "--model") a.model = next();
     else if (s == "--yaw") a.yaw = std::stof(next());
@@ -89,12 +99,19 @@ struct Journey {
   Course nextCourse() {
     Course c;
     if (classic && built == 0) {
-      c = loadCourse(std::string(TRAINER_ROOT) + "/courses/col_des_marmottes.json");
+      c = loadCourse(dataRoot() + "/courses/col_des_marmottes.json");
     } else {
       unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
-      c = makeCourse("", stream.nextStage(3000), elevation, seed);
-      c.name = c.isClimb() ? colName(seed) : std::string(modeName(stream.spec().mode));
+      Bike bike = Bike(stream.spec().bike);
+      std::vector<Segment> segs = stream.nextStage(3000);
+      if (bike == Bike::Mtb) segs = trailify(segs, seed);
+      c = makeCourse("", segs, elevation, seed);
+      c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
+      c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
+                           : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
     }
+    c.bike = Bike(stream.spec().bike);
+    c.roadWidth = bikeWidth(c.bike);
     elevation = c.startElevation + c.heightAt(c.length);
     built++;
     return c;
@@ -184,7 +201,7 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
     if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
   }
   if (pass == Pass::Scene) {
-    r.setWater(true);
+    r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
     r.setWater(false);
   }
@@ -203,6 +220,8 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
 
 int main(int argc, char** argv) {
   auto t0 = Clock::now();
+  for (int i = 1; i < argc; i++)
+    if (std::string(argv[i]) == "--version") return std::printf("%s\n", trainerVersion()), 0;
   Args args = parse(argc, argv);
   bool shotMode = !args.shot.empty(), bench = args.bench > 0;
   SetTraceLogLevel(LOG_WARNING);
@@ -232,6 +251,14 @@ int main(int argc, char** argv) {
   renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
   Profiles profiles;
   profiles.load();
+  // Look for a newer release while the menus are up (see updater.h).
+  update::Updater updater;
+  if (!shotMode && !bench && !args.noUpdate) {
+    const char* api = std::getenv("CYCLE_TRAINER_API");  // a stand-in GitHub, for testing
+    updater.start(trainerVersion(), exePath(), api ? api : "");
+  }
+  bool restart = false;
+  std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
   std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
 
   if (shotMode && args.view == "models") {
@@ -286,10 +313,12 @@ int main(int argc, char** argv) {
     const Profile& p = profiles.list[size_t(profiles.last)];
     params.mass = p.mass();
     params.difficulty = float(m.spec.difficulty) / 100.0f;
+    params.crr = bikeCrr(Bike(m.spec.bike));
+    params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     if (riderLoaded) rider.unload();
-    rider.load(kJerseys[p.jersey]);
+    rider.load(kJerseys[p.jersey], Bike(m.spec.bike));
     riderLoaded = true;
     if (stage) stage->unload(), stage.reset();
     ride = Ride{};
@@ -313,6 +342,9 @@ int main(int argc, char** argv) {
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
     m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
+    m.spec.bike = args.bike == "mtb" ? 1 : 0;
+    BiomeId b;
+    m.spec.scenery = biomeFromKey(args.biome, &b) ? int(b) + 1 : 0;
     m.spec.ftp = profiles.list[0].ftp;
     m.spec.mass = profiles.list[0].mass();
     profiles.last = 0;
@@ -337,7 +369,7 @@ int main(int argc, char** argv) {
   };
 
   int frames = 0, shotFrames = 0;
-  while (!WindowShouldClose() && !menu.quit) {
+  while (!WindowShouldClose() && !menu.quit && !restart) {
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
     clock += dt;
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
@@ -449,6 +481,7 @@ int main(int argc, char** argv) {
       lens.fade = trans >= 0 ? smoothstep(0.3f, 0.5f, 0.5f - std::fabs(trans - 0.5f)) : 0.0f;
     }
 
+    if (view) light = biome(view->course.biome).light;
     BeginDrawing();
     ClearBackground(light.skyTop);
     if (view) {
@@ -465,6 +498,12 @@ int main(int argc, char** argv) {
     if (state == State::Menu) {
       MenuResult m = menu.frame();
       if (m.start) startRide(m);
+      float k = GetScreenHeight() / 1080.0f;
+      std::string note = updater.message();  // top left, clear of the menus' key hints
+      hud.text(note.empty() ? trainerVersion() : std::string(trainerVersion()) + "  \xC2\xB7  " + note, 24 * k,
+               20 * k, 24 * k, kSoft);
+      // The launcher (run.sh) starts the game again on exit code 42.
+      if (updater.state() == update::Updater::State::Installed && IsKeyPressed(KEY_F5)) restart = true;
     } else if (state == State::Loading) {
       float k = GetScreenHeight() / 1080.0f;
       loadT += dt;
@@ -509,5 +548,5 @@ int main(int argc, char** argv) {
   hud.unload();
   renderer.unload();
   CloseWindow();
-  return 0;
+  return restart ? 42 : 0;
 }

@@ -3,12 +3,13 @@
 #include <algorithm>
 #include <string>
 
+#include "paths.h"
 #include "raymath.h"
 #include "rlgl.h"
 
 namespace {
 
-std::string shaderPath(const char* name) { return std::string(TRAINER_ROOT) + "/shaders/" + name; }
+std::string shaderPath(const char* name) { return dataRoot() + "/shaders/" + name; }
 
 RenderTexture2D loadShadowTarget(int size) {
   RenderTexture2D t{};

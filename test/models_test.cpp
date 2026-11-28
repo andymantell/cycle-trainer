@@ -5,6 +5,7 @@
 // in src/rider.cpp, and that the view test used to skip tiles is sound.
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -106,7 +107,12 @@ int budget(const std::string& n) {
 
 void testSceneryModels() {
   std::map<std::string, ModelInfo> models;
-  for (auto& n : partNames()) {
+  // The game loads every .glb in the folder.
+  std::vector<std::string> names;
+  for (auto& e : std::filesystem::directory_iterator(std::string(TRAINER_ROOT) + "/assets/models"))
+    if (e.path().extension() == ".glb") names.push_back(e.path().stem().string());
+  CHECK(names.size() > 50, "only %zu models found", names.size());
+  for (auto& n : names) {
     ModelInfo m = readModel(n);
     CHECK(m.ok, "%s.glb is missing or empty", n.c_str());
     if (!m.ok) continue;
