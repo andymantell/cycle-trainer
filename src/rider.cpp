@@ -7,26 +7,29 @@
 
 namespace {
 // Bike geometry in model space (X forward, Y up, Z to the right), matching
-// blender/assets.py.
-const Vector3 kRear{-0.5f, 0.34f, 0}, kFront{0.5f, 0.34f, 0}, kBB{-0.08f, 0.27f, 0};
+// blender/assets.py (road) and blender/biomes.py (mountain bike).
+const Rider::Geometry kRoad{{-0.5f, 0.34f, 0}, {0.5f, 0.34f, 0}, {-0.08f, 0.27f, 0}, {-0.25f, 1.0f}};
+const Rider::Geometry kMtb{{-0.54f, 0.36f, 0}, {0.56f, 0.36f, 0}, {-0.07f, 0.31f, 0}, {-0.25f, 1.0f}};
 const float kCrank = 0.17f, kThigh = 0.44f, kShin = 0.45f;
-const Vector2 kHip{-0.25f, 1.0f};
 
 Matrix at(Vector3 p) { return MatrixTranslate(p.x, p.y, p.z); }
 }  // namespace
 
-void Rider::load(const Jersey& kit) {
+void Rider::load(const Jersey& kit, Bike bike) {
+  bike_ = bike;
+  bool mtb = bike == Bike::Mtb;
+  g_ = mtb ? kMtb : kRoad;
   // The models are made in the default kit; swap its colours for the profile's.
-  Soup body = loadPart("rider_body");
+  Soup body = loadPart(mtb ? "mtb_body" : "rider_body");
   recolour(body, kJerseys[0].colour, kit.colour);
   recolour(body, kJerseys[0].trim, kit.trim);
-  frame_ = loadPart("bike_frame").upload();
-  wheel_ = loadPart("bike_wheel").upload();
+  frame_ = loadPart(mtb ? "mtb_frame" : "bike_frame").upload();
+  wheel_ = loadPart(mtb ? "mtb_wheel" : "bike_wheel").upload();
   crank_ = loadPart("bike_crank").upload();
-  pedal_ = loadPart("bike_pedal").upload();
+  pedal_ = loadPart(mtb ? "mtb_pedal" : "bike_pedal").upload();
   body_ = body.upload();
-  thigh_ = loadPart("rider_thigh").upload();
-  shin_ = loadPart("rider_shin").upload();
+  thigh_ = loadPart(mtb ? "mtb_thigh" : "rider_thigh").upload();
+  shin_ = loadPart(mtb ? "mtb_shin" : "rider_shin").upload();
 }
 
 void Rider::unload() {
@@ -40,8 +43,16 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   float grade = (road.at(ride.s + 1).pos.y - road.at(ride.s - 1).pos.y) / 2.0f;
   Vector3 fwd = Vector3Normalize({rp.forward.x, grade, rp.forward.z});
   Vector3 right = rp.right;
+  // Lean into bends: the angle that balances the turn at this speed, from
+  // how fast the road's heading changes over a few metres either side.
+  Vector3 f0 = road.at(ride.s - 4).forward, f1 = road.at(ride.s + 4).forward;
+  float turn = std::atan2(f0.x * f1.z - f0.z * f1.x, f0.x * f1.x + f0.z * f1.z) / 8.0f;  // rad per metre
+  float lean = std::clamp(std::atan(ride.v * ride.v * turn / 9.81f), -0.5f, 0.5f);
+  right = Vector3RotateByAxisAngle(right, fwd, -lean);
   Vector3 up = Vector3Normalize(Vector3CrossProduct(right, fwd));
-  Vector3 p = Vector3Add(rp.pos, Vector3Scale(right, laneOffset));
+  right = Vector3Normalize(Vector3CrossProduct(fwd, up));
+  float lane = bike_ == Bike::Mtb ? 0.0f : laneOffset;  // singletrack: ride the middle
+  Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, lane));
   p.y += 0.03f;
   Matrix m = MatrixIdentity();
   m.m0 = fwd.x, m.m1 = fwd.y, m.m2 = fwd.z;
@@ -58,20 +69,20 @@ void Rider::draw(Material& mat, Matrix bike, const Ride& ride) const {
   drawAt(frame_, MatrixIdentity());
   drawAt(body_, MatrixTranslate(0, bob, 0));
   Matrix spin = MatrixRotateZ(-ride.wheel);
-  drawAt(wheel_, MatrixMultiply(spin, at(kRear)));
-  drawAt(wheel_, MatrixMultiply(spin, at(kFront)));
-  drawAt(crank_, MatrixMultiply(MatrixRotateZ(-ride.crank), at(kBB)));
+  drawAt(wheel_, MatrixMultiply(spin, at(g_.rear)));
+  drawAt(wheel_, MatrixMultiply(spin, at(g_.front)));
+  drawAt(crank_, MatrixMultiply(MatrixRotateZ(-ride.crank), at(g_.bb)));
 
   for (int leg = 0; leg < 2; leg++) {
     float side = leg == 0 ? 1.0f : -1.0f;  // right (+Z), left (-Z)
     float a = -ride.crank + (leg == 0 ? 0.0f : PI);
     // The right arm points down at crank angle 0; rotate (0,-r) by a.
-    Vector2 pedal{kBB.x + kCrank * std::sin(a), kBB.y - kCrank * std::cos(a)};
+    Vector2 pedal{g_.bb.x + kCrank * std::sin(a), g_.bb.y - kCrank * std::cos(a)};
     Vector3 pedal3{pedal.x, pedal.y, side * 0.125f};
     drawAt(pedal_, at(pedal3));
 
     // Two-bone leg from hip to ankle, knee forward.
-    Vector2 hip{kHip.x, kHip.y + bob};
+    Vector2 hip{g_.hip.x, g_.hip.y + bob};
     Vector2 ankle{pedal.x - 0.065f, pedal.y + 0.075f};
     Vector2 d{ankle.x - hip.x, ankle.y - hip.y};
     float len = std::clamp(std::sqrt(d.x * d.x + d.y * d.y), std::fabs(kThigh - kShin) + 0.01f, kThigh + kShin - 0.002f);

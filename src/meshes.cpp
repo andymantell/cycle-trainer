@@ -30,12 +30,14 @@ std::map<std::string, Soup> gParts;
 }
 
 void preloadParts() {
-  const char* names[] = {"barrier", "bush_0", "bush_1", "chalet", "cloud_0", "cloud_1", "cow", "flowers_0",
-                         "flowers_1", "marmot", "pine_0", "pine_1", "pine_2", "rock_0", "rock_1", "rock_2",
-                         "summit_arch", "tree_0", "tree_1", "tree_2", "camper", "gantry_red", "gantry_blue"};
-  for (const char* n : names) gParts[n] = loadPart(n);
-  for (int i = 1; i <= 9; i++) gParts["marker_" + std::to_string(i)] = loadPart("marker_" + std::to_string(i));
-  for (int i = 0; i < 6; i++) gParts["fan_" + std::to_string(i)] = loadPart("fan_" + std::to_string(i));
+  // Every model in assets/models: the scenery of all the biomes.
+  std::string dir = std::string(TRAINER_ROOT) + "/assets/models";
+  FilePathList files = LoadDirectoryFilesEx(dir.c_str(), ".glb", false);
+  for (unsigned i = 0; i < files.count; i++) {
+    std::string name = GetFileNameWithoutExt(files.paths[i]);
+    gParts[name] = loadPart(name);
+  }
+  UnloadDirectoryFiles(files);
 }
 
 const Soup& part(const std::string& name) {

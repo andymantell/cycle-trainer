@@ -2,7 +2,8 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic]
-//           [--seed S] [--view follow|overview|menu] [--zoom Z] [--size WxH]
+//           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
+//           [--view follow|overview|menu] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
@@ -17,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "biome.h"
 #include "course.h"
 #include "hud.h"
 #include "menu.h"
@@ -42,7 +44,7 @@ bool pressedAny(std::initializer_list<int> keys) {
 float msSince(Clock::time_point t) { return std::chrono::duration<float, std::milli>(Clock::now() - t).count(); }
 
 struct Args {
-  std::string shot, mode = "climb", view = "follow";
+  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed";
   float secs = 0, zoom = 1, bench = 0;
   int difficulty = 100;
   unsigned seed = 0;
@@ -60,6 +62,8 @@ Args parse(int argc, char** argv) {
     else if (s == "--secs") a.secs = std::stof(next());
     else if (s == "--mode") a.mode = next();
     else if (s == "--seed") a.seed = unsigned(std::stoul(next()));
+    else if (s == "--bike") a.bike = next();
+    else if (s == "--biome") a.biome = next();
     else if (s == "--view") a.view = next();
     else if (s == "--zoom") a.zoom = std::stof(next());
     else if (s == "--size") std::sscanf(next().c_str(), "%dx%d", &a.w, &a.h);
@@ -86,9 +90,16 @@ struct Journey {
       c = loadCourse(std::string(TRAINER_ROOT) + "/courses/col_des_marmottes.json");
     } else {
       unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
-      c = makeCourse("", stream.nextStage(3000), elevation, seed);
-      c.name = c.isClimb() ? colName(seed) : std::string(modeName(stream.spec().mode));
+      Bike bike = Bike(stream.spec().bike);
+      std::vector<Segment> segs = stream.nextStage(3000);
+      if (bike == Bike::Mtb) segs = trailify(segs, seed);
+      c = makeCourse("", segs, elevation, seed);
+      c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
+      c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
+                           : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
     }
+    c.bike = Bike(stream.spec().bike);
+    c.roadWidth = bikeWidth(c.bike);
     elevation = c.startElevation + c.heightAt(c.length);
     built++;
     return c;
@@ -159,7 +170,7 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, Vector3 target,
   for (auto& tile : st.scenery.tiles)
     if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
   if (pass == Pass::Scene) {
-    r.setWater(true);
+    r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
     r.setWater(false);
   }
@@ -253,10 +264,12 @@ int main(int argc, char** argv) {
     const Profile& p = profiles.list[size_t(profiles.last)];
     params.mass = p.mass();
     params.difficulty = float(m.spec.difficulty) / 100.0f;
+    params.crr = bikeCrr(Bike(m.spec.bike));
+    params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     if (riderLoaded) rider.unload();
-    rider.load(kJerseys[p.jersey]);
+    rider.load(kJerseys[p.jersey], Bike(m.spec.bike));
     riderLoaded = true;
     if (stage) stage->unload(), stage.reset();
     ride = Ride{};
@@ -280,6 +293,9 @@ int main(int argc, char** argv) {
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
     m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
+    m.spec.bike = args.bike == "mtb" ? 1 : 0;
+    BiomeId b;
+    m.spec.scenery = biomeFromKey(args.biome, &b) ? int(b) + 1 : 0;
     m.spec.ftp = profiles.list[0].ftp;
     m.spec.mass = profiles.list[0].mass();
     profiles.last = 0;
@@ -413,6 +429,7 @@ int main(int argc, char** argv) {
       lens.fade = trans >= 0 ? smoothstep(0.3f, 0.5f, 0.5f - std::fabs(trans - 0.5f)) : 0.0f;
     }
 
+    if (view) light = biome(view->course.biome).light;
     BeginDrawing();
     ClearBackground(light.skyTop);
     if (view) {

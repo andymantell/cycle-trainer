@@ -10,7 +10,7 @@
 
 class Rider {
  public:
-  void load(const Jersey& kit);
+  void load(const Jersey& kit, Bike bike = Bike::Road);
   void unload();
   // The bike's world transform for where the rider is on the road.
   Matrix pose(const Road& road, const Course& course, const Ride& ride) const;
@@ -18,6 +18,14 @@ class Rider {
 
   float laneOffset = 1.3f;  // metres right of the centre line
 
+  // Bike geometry in model space (X forward, Y up), matching the Blender scripts.
+  struct Geometry {
+    Vector3 rear, front, bb;
+    Vector2 hip;
+  };
+
  private:
+  Bike bike_ = Bike::Road;
+  Geometry g_{};
   Mesh frame_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{};
 };

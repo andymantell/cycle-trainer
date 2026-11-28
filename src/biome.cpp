@@ -29,7 +29,7 @@ Biome autumn() {
   b.turf = hex(0xb07a3e), b.verge = hex(0xa8865a);
   b.relief = 0.8f, b.mountains = 0.45f, b.lakes = 0.8f;
   b.snowLine = 400, b.treeLine = 250;
-  b.trees = {"autumn", 4}, b.highTrees = {"birch", 2}, b.forest = 1.35f;
+  b.trees = {"autumn", 4}, b.highTrees = {"birch", 2}, b.forest = 0.85f;
   b.cover = {"toadstool", 0}, b.house = {"cottage", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
   b.light.sunDir = {-0.6f, 0.5f, -0.6f};
   b.light.sunColor = {1.6f, 1.2f, 0.85f};
@@ -47,7 +47,7 @@ Biome canyon() {
   b.verge = hex(0xd8aa78), b.snow = hex(0xf0e2cc);
   b.strata[0] = hex(0xc8683e), b.strata[1] = hex(0xe0a06a), b.strata[2] = hex(0xb0502f), b.strata[3] = hex(0xd88a56);
   b.topsoil = hex(0x9a5534), b.waterTop = hex(0x4fb3b0), b.waterSide = hex(0x3f9e9c);
-  b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0.25f, b.terraces = true;
+  b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0, b.terraces = true;
   b.snowLine = 2000, b.treeLine = 400;
   b.trees = {"cactus", 2}, b.highTrees = {"cactus", 2}, b.forest = 0.22f;
   b.rocks = {"redrock", 3}, b.cover = {"scrub", 2}, b.house = {"adobe", 0}, b.animal = {};
@@ -68,7 +68,7 @@ Biome winter() {
   b.sand = hex(0xd5dde4), b.verge = hex(0xb8b2a8);
   b.waterTop = hex(0xbfe0ee), b.waterSide = hex(0x9ccbe0);
   b.snowy = true, b.frozen = true, b.snowLine = -2000;
-  b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 1.1f;
+  b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 0.85f;
   b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
   b.light.sunDir = {-0.62f, 0.42f, -0.6f};
   b.light.sunColor = {1.3f, 1.22f, 1.18f};
@@ -164,18 +164,17 @@ BiomeId stageBiome(int scenery, unsigned rideSeed, int index) {
   // Mixed: walk a shuffled order of every biome, reshuffling each lap so
   // the same one never comes twice running.
   int lap = index / kBiomeCount, at = index % kBiomeCount;
-  auto order = [&](int l) {
-    std::vector<int> o(kBiomeCount);
+  std::vector<int> o(kBiomeCount);
+  int prevLast = -1;
+  for (int l = 0; l <= lap; l++) {
     for (int i = 0; i < kBiomeCount; i++) o[size_t(i)] = i;
     std::mt19937 rng(rideSeed * 2654435761u + unsigned(l) * 40503u + 11u);
-    std::shuffle(o.begin(), o.end(), rng);
-    return o;
-  };
-  std::vector<int> o = order(lap);
-  if (lap > 0) {
+    // std::shuffle's algorithm isn't fixed by the standard; this is, so a
+    // ride's biomes are the same on every build.
+    for (int i = kBiomeCount - 1; i > 0; i--) std::swap(o[size_t(i)], o[rng() % unsigned(i + 1)]);
     // Don't start a lap with the biome the last one ended on.
-    int prevLast = order(lap - 1).back();
     if (o.front() == prevLast) std::swap(o.front(), o.back());
+    prevLast = o.back();
   }
   return BiomeId(o[size_t(at)]);
 }
@@ -233,4 +232,11 @@ std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed) {
     }
   }
   return out;
+}
+
+int trailGrade(const Course& c, float s, float span) {
+  float steepest = 0;
+  for (float a = std::max(0.0f, s); a + 50 <= std::min(c.length, s + span); a += 10)
+    steepest = std::max(steepest, (c.heightAt(a + 50) - c.heightAt(a)) / 50 * 100);
+  return steepest < 4 ? 0 : steepest < 7.5f ? 1 : steepest < 11 ? 2 : 3;
 }

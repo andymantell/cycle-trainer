@@ -13,8 +13,8 @@ const char* modeName(Mode m) {
   return "";
 }
 
-float steadySpeed(float watts, float gradePct, float mass) {
-  const float G = 9.81f, crr = 0.005f, cda = 0.32f, rho = 1.1f;
+float steadySpeed(float watts, float gradePct, float mass, float crr, float cda) {
+  const float G = 9.81f, rho = 1.1f;
   float th = std::atan(gradePct / 100.0f);
   auto need = [&](float v) { return v * (mass * G * (std::sin(th) + crr * std::cos(th)) + 0.5f * rho * cda * v * v); };
   float lo = 0.5f, hi = 25.0f;  // bisection: need() rises with speed above the climbing range
@@ -25,8 +25,13 @@ float steadySpeed(float watts, float gradePct, float mass) {
   return lo;
 }
 
+float WorkoutStream::speed(float watts, float grade) const {
+  Bike b = Bike(spec_.bike);
+  return steadySpeed(watts, grade, spec_.mass, bikeCrr(b), bikeCda(b));
+}
+
 float WorkoutStream::lengthFor(float minutes, float watts, float grade) const {
-  return steadySpeed(watts, grade, spec_.mass) * minutes * 60.0f;
+  return speed(watts, grade) * minutes * 60.0f;
 }
 
 WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.seed) {
@@ -38,7 +43,7 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
   auto add = [&](float len, float g, const std::string& label, bool effort = false, float watts = 0) {
     plan_.push_back({len, g, label, effort});
     if (watts <= 0) watts = ftp * (effort ? 1.0f : 0.75f);
-    planned += len / std::max(0.5f, steadySpeed(watts, g, spec_.mass)) / 60.0f;
+    planned += len / std::max(0.5f, speed(watts, g)) / 60.0f;
   };
 
   switch (spec.mode) {
@@ -54,7 +59,7 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
         if (u(rng_) < 0.18f) g = pick(lo * 0.6f, lo * 0.9f);  // a brief easing
         float len = pick(250, 700);
         add(len, g, "The climb", true);
-        t += len / steadySpeed(ftp * 0.88f, g, spec_.mass) / 60.0f;
+        t += len / speed(ftp * 0.88f, g) / 60.0f;
       }
       add(pick(1800, 2600), -pick(5.0f, 7.0f), "Descent");
       break;

@@ -429,6 +429,11 @@ MenuResult Menu::workoutScreen() {
       break;
     default: break;
   }
+  static const char* const kBikes[] = {"Road", "Mountain bike"};
+  static const char* const kScenery[] = {"Mixed", "Alpine", "Autumn woods", "Red rock canyon", "Winter",
+                                         "Coast", "Tuscan hills", "Highland moor"};
+  opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
+  opts.push_back({"Scenery", nullptr, &w.scenery, 0, 7, 1, "", kScenery});
   opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
   if (mode_ < 4) opts.push_back({"Route", nullptr, &sameRoute, 0, 1, 1, "", kRoute});
 

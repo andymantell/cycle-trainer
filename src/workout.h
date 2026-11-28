@@ -24,6 +24,8 @@ struct WorkoutSpec {
   int warmMin = 4, coolMin = 6;            // warm-up (not climb); cool-down (intervals)
   int difficulty = 100;                    // % of each uphill the trainer makes you feel
   bool sameRoute = false;                  // ride `seed` again rather than a new one
+  int bike = 0;                            // 0 road, 1 mountain bike (Bike)
+  int scenery = 0;                         // 0 mixed, 1.. one biome (see biome.h)
   float ftp = 230, mass = 82;              // rider and bike, kg
   unsigned seed = 1;
 };
@@ -62,7 +64,9 @@ class WorkoutStream {
   Segment next();
   Segment generate(bool rolling);
   float lengthFor(float minutes, float watts, float grade) const;
+  float speed(float watts, float grade) const;  // steadySpeed on this spec's bike
 };
 
 // Speed (m/s) a rider holds at a steady power on a grade.
-float steadySpeed(float watts, float gradePct, float mass);
+// crr and cda default to a road bike on tarmac.
+float steadySpeed(float watts, float gradePct, float mass, float crr = 0.005f, float cda = 0.32f);

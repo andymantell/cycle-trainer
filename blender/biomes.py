@@ -57,13 +57,7 @@ def autumn_tree(i):
     strut(TRUNK, (0, 0, 1.6), (0.6, 0.2, 2.4), 0.08, verts=4)
     blob(AUTUMN[i % 4], 1.35, (0, 0, 2.7), 2100 + i, scale=(1.1, 1, 1.0), amount=0.16)
     blob(AUTUMN[(i + 1) % 4], 0.9, (0.75, 0.35, 3.2), 2200 + i, amount=0.12)
-    if i != 1:
-        blob(AUTUMN[(i + 2) % 4], 0.8, (-0.6, -0.4, 3.3), 2300 + i, amount=0.1)
-    # A few leaves on the ground under it.
-    for k in range(4):
-        a = rng.uniform(0, 2 * math.pi)
-        box(AUTUMN[(i + k) % 4], (0.5, 0.4, 0.03), (1.3 * math.cos(a), 1.3 * math.sin(a), 0.02),
-            rot=(0, 0, a))
+    del rng
     save("autumn_%d" % i)
 
 
@@ -71,21 +65,19 @@ def birch(i):
     """A slim white birch, yellow leaves."""
     h = 4.0 + 0.8 * i
     cyl("#ece8df", 0.1, h, (0, 0, h / 2), verts=5)
-    for k in range(5):
-        box("#2d2a28", (0.05, 0.21, 0.04), (0, 0, 0.5 + k * h / 6))
+    for k in range(2):
+        box("#2d2a28", (0.05, 0.21, 0.04), (0, 0, 0.9 + k * h / 3))
     for k, (x, y, z, r) in enumerate([(0, 0, h - 0.3, 0.85), (0.4, 0.2, h - 1.1, 0.7), (-0.35, -0.25, h - 1.6, 0.6)]):
         blob(["#e7c13d", "#d7a52f", "#f0d35a"][(i + k) % 3], r, (x, y, z), 2400 + 10 * i + k, scale=(0.9, 0.9, 1.25))
     save("birch_%d" % i)
 
 
 def toadstool():
-    for k, (x, y, s) in enumerate([(0, 0, 1.0), (0.25, 0.15, 0.6), (-0.2, 0.2, 0.75)]):
-        cyl("#f1ead8", 0.04 * s, 0.22 * s, (x, y, 0.11 * s), verts=6)
+    for k, (x, y, s) in enumerate([(0, 0, 1.0), (0.25, 0.15, 0.7)]):
+        cyl("#f1ead8", 0.04 * s, 0.22 * s, (x, y, 0.11 * s), verts=5)
         c = ico("#d6312b", 0.13 * s, (x, y, 0.23 * s), subdiv=1, scale=(1, 1, 0.55))
         jitter(c, 0.01, 2500 + k)
-        for d in range(3):
-            a = d * 2.1 + k
-            ico(WHITE, 0.022 * s, (x + 0.07 * s * math.cos(a), y + 0.07 * s * math.sin(a), 0.28 * s), subdiv=1)
+        box(WHITE, (0.05 * s, 0.05 * s, 0.03 * s), (x + 0.04 * s, y, 0.29 * s))  # a spot
     save("toadstool")
 
 
@@ -268,12 +260,11 @@ def snowman():
 
 def cabin():
     """A log cabin under a thick roof of snow, a light in the window."""
-    for k in range(7):
-        z = 0.2 + k * 0.38
-        cyl("#7a5233", 0.2, 5.6, (0, -2.0, z), verts=6, rot=(0, math.pi / 2, 0))
-        cyl("#7a5233", 0.2, 5.6, (0, 2.0, z), verts=6, rot=(0, math.pi / 2, 0))
-        cyl("#6c4a2e", 0.2, 4.4, (-2.6, 0, z + 0.19), verts=6, rot=(math.pi / 2, 0, 0))
-        cyl("#6c4a2e", 0.2, 4.4, (2.6, 0, z + 0.19), verts=6, rot=(math.pi / 2, 0, 0))
+    for k in range(4):
+        z = 0.3 + k * 0.66
+        cyl("#7a5233", 0.33, 5.6, (0, -2.0, z), verts=5, rot=(0, math.pi / 2, 0))
+        cyl("#6c4a2e", 0.33, 4.4, (-2.6, 0, z + 0.33), verts=5, rot=(math.pi / 2, 0, 0))
+        cyl("#6c4a2e", 0.33, 4.4, (2.6, 0, z + 0.33), verts=5, rot=(math.pi / 2, 0, 0))
     box("#6c4a2e", (5.0, 3.8, 2.6), (0, 0, 1.4))
     for s in (-1, 1):
         box("#5a3a24", (6.4, 2.9, 0.22), (0, s * 1.25, 3.55), rot=(s * math.radians(35), 0, 0))
@@ -284,7 +275,7 @@ def cabin():
     box("#4a3020", (0.9, 0.1, 1.8), (0, -2.25, 0.9))
     box("#8b8178", (0.6, 0.6, 1.6), (1.8, 0.8, 4.3))
     box(SNOW, (0.66, 0.66, 0.15), (1.8, 0.8, 5.15))
-    for k in range(5):  # a stack of firewood
+    for k in range(3):  # a stack of firewood
         cyl("#9a6236", 0.12, 1.2, (3.2, -1.4 + 0.26 * k, 0.15), verts=6, rot=(0, math.pi / 2, 0))
     save("cabin")
 
@@ -307,18 +298,17 @@ def palm(i):
     """A palm, its trunk curving up in segments, a crown of fronds."""
     rng = random.Random(3900 + i)
     lean = 0.12 + 0.08 * i
-    pts = [(lean * k * k * 0.15, 0, k * 0.9) for k in range(8)]
-    for k in range(7):
-        strut("#9c7a55" if k % 2 else "#8a6a48", pts[k], pts[k + 1], 0.16 - 0.01 * k, verts=6)
+    pts = [(lean * (1.6 * k) ** 2 * 0.15, 0, k * 1.6) for k in range(5)]
+    for k in range(4):
+        strut("#9c7a55" if k % 2 else "#8a6a48", pts[k], pts[k + 1], 0.16 - 0.015 * k, verts=5)
     top = pts[-1]
-    for k in range(8):
-        a = k * math.pi / 4 + rng.uniform(-0.2, 0.2)
+    for k in range(7):
+        a = k * 2 * math.pi / 7 + rng.uniform(-0.2, 0.2)
         tip = (top[0] + 2.3 * math.cos(a), top[1] + 2.3 * math.sin(a), top[2] - 0.9)
         mid = (top[0] + 1.2 * math.cos(a), top[1] + 1.2 * math.sin(a), top[2] + 0.25)
         strut(["#3f8f3c", "#4ea245", "#367d36"][k % 3], top, mid, 0.22, verts=3)
         strut(["#4ea245", "#3f8f3c", "#5aae4c"][k % 3], mid, tip, 0.16, verts=3)
-    for k in range(3):
-        ico("#6b4a2b", 0.14, (top[0] + 0.2 * math.cos(k * 2.1), top[1] + 0.2 * math.sin(k * 2.1), top[2] - 0.2), subdiv=1)
+    ico("#6b4a2b", 0.2, (top[0], top[1], top[2] - 0.2), subdiv=1)
     save("palm_%d" % i)
 
 
@@ -385,7 +375,7 @@ def parasol(i):
 
 
 def marram():
-    for k in range(9):
+    for k in range(5):
         rng = random.Random(4000 + k)
         x, y = rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4)
         strut(["#b9b46a", "#9fa65a", "#c8c07c"][k % 3], (x, y, 0), (x * 1.8, y * 1.8, rng.uniform(0.5, 0.8)), 0.03, verts=3)
@@ -422,11 +412,11 @@ def vines():
     for x in (-3.0, 0.0, 3.0):
         box("#8a6a48", (0.08, 0.08, 1.5), (x, 0, 0.75))
     strut("#9aa0a6", (-3, 0, 1.2), (3, 0, 1.2), 0.01, verts=3)
-    for k in range(10):
-        x = -2.7 + 0.6 * k
-        strut("#6b4a32", (x, 0, 0), (x, 0, 0.9), 0.04, verts=4)
-        blob(["#5d8a3a", "#6c9a40", "#4f7d34"][k % 3], 0.38, (x, 0, 1.15), 4400 + k, scale=(1.2, 0.8, 0.9), amount=0.06)
-        if k % 3 == 1:
+    for k in range(5):
+        x = -2.4 + 1.2 * k
+        strut("#6b4a32", (x, 0, 0), (x, 0, 0.9), 0.04, verts=3)
+        blob(["#5d8a3a", "#6c9a40", "#4f7d34"][k % 3], 0.55, (x, 0, 1.15), 4400 + k, scale=(1.3, 0.75, 0.85), amount=0.06)
+        if k % 2 == 1:
             ico("#5a2c4a", 0.09, (x + 0.1, -0.25, 0.85), subdiv=1, scale=(1, 1, 1.4))  # grapes
     save("vines")
 
@@ -478,7 +468,7 @@ def sheep():
 def heather(i):
     for k in range(5):
         rng = random.Random(4700 + 10 * i + k)
-        blob(["#8a4f8c", "#a25e9a", "#6f5a3e", "#9a6aa0"][(i + k) % 4], rng.uniform(0.3, 0.55),
+        blob(["#7d527c", "#8f5e8a", "#6f5a3e", "#86638a"][(i + k) % 4], rng.uniform(0.3, 0.55),
              (rng.uniform(-0.7, 0.7), rng.uniform(-0.7, 0.7), 0.15), 4800 + 10 * i + k, scale=(1.2, 1.2, 0.5), amount=0.08)
     save("heather_%d" % i)
 
@@ -487,16 +477,16 @@ def stone_wall():
     """A 4 m length of dry-stone wall, along X."""
     rng = random.Random(4900)
     cols = ["#9a958c", "#857f77", "#aaa59b", "#78736b"]
-    for row in range(3):
-        x = -2.0 + (0.25 if row % 2 else 0)
+    for row in range(2):
+        x = -2.0 + (0.3 if row % 2 else 0)
         while x < 2.0:
-            w = rng.uniform(0.35, 0.6)
+            w = rng.uniform(0.5, 0.9)
             w = min(w, 2.0 - x)
-            s = box(cols[rng.randrange(4)], (w, 0.55 - 0.08 * row, 0.3), (x + w / 2, 0, 0.15 + 0.3 * row))
+            s = box(cols[rng.randrange(4)], (w, 0.55 - 0.08 * row, 0.42), (x + w / 2, 0, 0.21 + 0.42 * row))
             jitter(s, 0.03, 4950 + int(x * 100) + row)
             x += w + 0.02
-    for k in range(9):  # the coping stones on edge
-        box(cols[k % 4], (0.18, 0.38, 0.3), (-1.8 + 0.45 * k, 0, 1.0), rot=(0, rng.uniform(-0.2, 0.2), 0))
+    for k in range(5):  # the coping stones on edge
+        box(cols[k % 4], (0.3, 0.38, 0.28), (-1.6 + 0.8 * k, 0, 0.98), rot=(0, rng.uniform(-0.2, 0.2), 0))
     save("wall")
 
 

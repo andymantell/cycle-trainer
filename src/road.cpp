@@ -80,14 +80,22 @@ Road buildRoad(const Course& c, float lead, float tail) {
   float heading = axis0;
   enum { Meander, Leg, Hairpin, Exit } state = Meander;
   int side = u(rng) < 0.5f ? 1 : -1;  // which way the current leg runs
+  float stackAxis = 0, calm = 1e9f, held = 0, lastRaw = axis0;
   float legLeft = 0, legAngle = 0, radius = 15, turned = 0, wiggleAmp = 0, wigglePh = 0;
   const uint32_t ns = c.seed * 31u + 5u;
   // The whole stage bends round in a broad arc, left or right, so its
   // block stays compact instead of running off in a line.
-  const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng));
+  // (A trail's is gentler: its tighter wandering would close the arc into a loop.)
+  const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng)) * (trail ? 0.6f : 1.0f);
   for (int i = 0; i < n; i++) {
     float s = courseAt(i);
-    float axis = axis0 + bend * std::clamp(s / c.length, -0.05f, 1.05f) + 0.3f * noise2(s / 1600.0f, 0.5f, ns);
+    float rawAxis = axis0 + bend * std::clamp(s / c.length, -0.05f, 1.05f) + 0.3f * noise2(s / 1600.0f, 0.5f, ns);
+    // A trail's axis holds still through a stack of switchbacks and picks
+    // up from there after it, so the trail leaves the stack the way the
+    // stack was going rather than turning back across its legs.
+    if (trail && (state == Leg || state == Hairpin)) held += rawAxis - lastRaw;
+    lastRaw = rawAxis;
+    float axis = rawAxis - held;
     float turn = 0, pin = 0;
     auto steer = [&](float target, float maxRate) {
       turn = std::clamp(wrap(target - heading) * 0.06f, -maxRate, maxRate);
@@ -95,26 +103,35 @@ Road buildRoad(const Course& c, float lead, float tail) {
     switch (state) {
       case Meander: {
         // Wander either side of the axis, never much more than 70 degrees off it.
-        float target = trail ? axis + 1.35f * noise2(s / 170.0f, 1.5f, ns + 1) + 0.6f * noise2(s / 38.0f, 3.5f, ns + 2)
+        // A trail wanders more, but calmly for a while after a stack of
+        // switchbacks so it doesn't swing back across the stack's legs.
+        calm += 1;
+        float settle = smoothstep(0.0f, 350.0f, calm);
+        float target = trail ? axis + settle * std::clamp(1.3f * noise2(s / 170.0f, 1.5f, ns + 1) +
+                                                              0.55f * noise2(s / 38.0f, 3.5f, ns + 2), -1.15f, 1.15f)
                              : axis + 1.2f * noise2(s / 380.0f, 1.5f, ns + 1) + 0.25f * noise2(s / 90.0f, 3.5f, ns + 2);
         if (trail) turn = std::clamp(wrap(target - heading) * 0.15f, -1.0f / 9, 1.0f / 9);
         else steer(target, 1.0f / 30.0f);
         if (lacets[size_t(i)]) {
           state = Leg;
-          legAngle = (u(rng) - 0.5f) * 0.18f;
-          legLeft = trail ? 25 + u(rng) * 40 : 60 + u(rng) * 120;  // the first leg starts from the middle
+          stackAxis = axis;
+          legAngle = (u(rng) - 0.5f) * (trail ? 0.06f : 0.18f);
+          legLeft = trail ? 45 + u(rng) * 40 : 60 + u(rng) * 120;  // the first leg starts from the middle
         }
         break;
       }
       case Leg: {
         float wig = wiggleAmp * std::sin(legLeft / 45.0f + wigglePh);
-        steer(axis + side * (kPi / 2 + legAngle) + wig, 1.0f / 22.0f);
+        // A trail's stack holds its line (its legs are short, so the
+        // stage's slow bend would fan them out until they cross).
+        steer((trail ? stackAxis : axis) + side * (kPi / 2 + legAngle) + wig, trail ? 1.0f / 9 : 1.0f / 22.0f);
+        if (trail) turn = std::clamp(wrap(stackAxis + side * (kPi / 2 + legAngle) + wig - heading) * 0.2f, -1.0f / 9, 1.0f / 9);
         legLeft -= 1;
         if (!lacets[size_t(i)]) {
           state = Exit;
         } else if (legLeft <= 0) {
           state = Hairpin;
-          radius = trail ? 4 + u(rng) * 4 : 9 + u(rng) * 12;
+          radius = trail ? 6.5f + u(rng) * 3.5f : 9 + u(rng) * 12;
           turned = 0;
         }
         break;
@@ -124,21 +141,28 @@ Road buildRoad(const Course& c, float lead, float tail) {
         turn = (side > 0 ? -1.0f : 1.0f) / radius;
         turned += std::fabs(turn);
         pin = std::sin(std::min(1.0f, turned / kPi) * kPi);
-        if (turned >= kPi) {
+        // A trail's bend ends when it faces straight back along the stack,
+        // however it came in, so its legs stay parallel.
+        bool done = trail ? turned > kPi / 2 && std::fabs(wrap(stackAxis - side * kPi / 2 - (heading + turn))) < std::fabs(turn)
+                          : turned >= kPi;
+        if (trail && turned > kPi * 1.4f) done = true;
+        if (done) {
           side = -side;
           state = lacets[size_t(i)] ? Leg : Exit;
           float g = std::max(0.04f, meanGrade(s, 300));
           // Legs as long as the slope between them allows (a face of ~1:1.6).
-          legLeft = trail ? std::clamp(1.4f * radius / g * (0.55f + 0.45f * u(rng)), 35.0f, 110.0f)
+          legLeft = trail ? std::clamp(1.4f * radius / g * (0.55f + 0.45f * u(rng)), 35.0f, 90.0f)
                           : std::clamp(1.25f * radius / g * (0.55f + 0.45f * u(rng)), 80.0f, 330.0f);
-          legAngle = (u(rng) - 0.5f) * 0.16f;
-          wiggleAmp = u(rng) < 0.4f ? 0.12f + 0.12f * u(rng) : 0.0f;
+          legAngle = (u(rng) - 0.5f) * (trail ? 0.06f : 0.16f);
+          // Trail legs run straight: they're close enough that a wiggle could meet the next.
+          wiggleAmp = u(rng) < 0.4f ? (0.12f + 0.12f * u(rng)) * (trail ? 0.0f : 1.0f) : 0.0f;
           wigglePh = u(rng) * 6.28f;
         }
         break;
       }
       case Exit: {
         steer(axis, 1.0f / 25.0f);
+        calm = 0;
         if (std::fabs(wrap(axis - heading)) < 0.15f) state = Meander;
         break;
       }

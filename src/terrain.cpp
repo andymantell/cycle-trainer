@@ -189,8 +189,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
       if (B.terraces) {
         // Red rock: the land steps down in ledges with sheer faces between.
         const float step = 7.5f;
-        float f = (h - waterY) / step, fl = std::floor(f);
-        float stepped = waterY + (fl + smoothstep(0.72f, 1.0f, f - fl)) * step;
+        // (Ledges start above the water line: a dry canyon floor, no lakes.)
+        float f = (h - waterY - 1.5f) / step, fl = std::max(0.0f, std::floor(f));
+        float stepped = waterY + 1.5f + (fl + smoothstep(0.72f, 1.0f, f - fl)) * step;
         h += (stepped - h) * smoothstep(halfW + 8, halfW + 40, d_[k]);
       }
       // Cut and fill: the ground meets the road edge and blends out.
@@ -225,7 +226,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
               rockB = B.rockB, snow = B.snow, gravel = B.verge, dirt = hex(0x8c6c4a), sand = B.sand, turf = B.turf;
   // Tuscan fields, heather and leaf litter.
   const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
-  const Color heather = hex(0x8a5a86), peat = hex(0x7a6248), leaves = hex(0xc0703a);
+  const Color heather = hex(0x7e5f78), peat = hex(0x7a6248), leaves = hex(0xc0703a);
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
@@ -267,12 +268,15 @@ Terrain::Terrain(const Course& c, const Road& road) {
             float fu = m.x * 0.8f + m.z * 0.6f, fv = -m.x * 0.6f + m.z * 0.8f;
             int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
             float edgeU = std::fabs(fu / 46 - cu - 0.5f), edgeV = std::fabs(fv / 34 - cv - 0.5f);
-            if (hash01(cu, cv, seed + 41) > 0.25f && std::max(edgeU, edgeV) < 0.46f)
-              col = mix(fieldCols[int(hash01(cu, cv, seed + 43) * 6) % 6], col, 0.15f * fine);
+            if (hash01(cu, cv, seed + 41) > 0.45f && std::max(edgeU, edgeV) < 0.46f) {
+              float pick = hash01(cu, cv, seed + 43);  // mostly wheat, grass and plough; some sunflowers, a little lavender
+              int f = pick < 0.3f ? 0 : pick < 0.55f ? 1 : pick < 0.75f ? 2 : pick < 0.88f ? 5 : pick < 0.96f ? 3 : 4;
+              col = mix(fieldCols[f], col, 0.15f * fine);
+            }
           }
           if (B.heath) {
             float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);
-            col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.3f, std::fabs(hp)) * 0.75f);
+            col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f);
           }
           if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
         }

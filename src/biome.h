@@ -75,7 +75,6 @@ std::string climbName(BiomeId id, unsigned seed);
 // effort flags are kept.
 std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed);
 
-// Rolling resistance and drag area for each bike.
-inline float bikeCrr(Bike b) { return b == Bike::Mtb ? 0.011f : 0.005f; }
-inline float bikeCda(Bike b) { return b == Bike::Mtb ? 0.42f : 0.32f; }
-inline float bikeWidth(Bike b) { return b == Bike::Mtb ? 2.2f : 6.0f; }
+// A trail-centre grade for the trail from s over the next `span` metres,
+// by its steepest 50 m: 0 green, 1 blue, 2 red, 3 black.
+int trailGrade(const Course& c, float s, float span);
