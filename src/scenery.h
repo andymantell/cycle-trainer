@@ -24,6 +24,7 @@ struct Scenery {
   TiledSoup soup{64};
 
   void upload();
+  void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
 };
 

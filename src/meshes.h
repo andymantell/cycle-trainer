@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "raylib.h"
+#include "upload_queue.h"
 
 struct Soup {
   std::vector<Vector3> pos;  // three per triangle
@@ -25,6 +26,9 @@ struct Soup {
   // much the wind moves it (by its height in the model), for the shader.
   void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false);
   Mesh upload() const;  // to the GPU, no indices
+  // Queue the upload instead; `out` is filled when the job runs, so it must
+  // stay put (and this soup alive) until then.
+  void queueUpload(Mesh& out, UploadQueue& q) const;
 };
 
 // A .glb from assets/models, with each material's base colour baked into
@@ -50,6 +54,10 @@ class TiledSoup {
   explicit TiledSoup(float size) : size_(size) {}
   Soup& at(Vector3 p);  // the tile that holds p
   std::vector<Tile> upload() const;
+  // Size `out` to one tile per non-empty soup now, and queue each tile's
+  // upload. `out` must not be resized until the queue has run.
+  void queueUpload(std::vector<Tile>& out, UploadQueue& q) const;
+  size_t vertexCount() const;
 
  private:
   float size_;

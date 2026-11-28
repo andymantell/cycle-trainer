@@ -334,12 +334,17 @@ Terrain::Terrain(const Course& c, const Road& road) {
 }
 
 void Terrain::upload() {
-  tiles = soup_.upload();
-  water = waterSoup_.upload();
-  long verts = 0;
-  for (auto& t : tiles) verts += t.mesh.vertexCount;
-  TraceLog(LOG_INFO, "terrain: %d tiles, %ld vertices, cell %.1f m", int(tiles.size()), verts, cell_);
+  UploadQueue q;
+  queueUpload(q);
+  q.run(0);
 }
+
+void Terrain::queueUpload(UploadQueue& q) {
+  soup_.queueUpload(tiles, q);
+  waterSoup_.queueUpload(water, q);
+}
+
+size_t Terrain::vertexCount() const { return soup_.vertexCount() + waterSoup_.pos.size(); }
 
 void Terrain::unload() {
   for (auto& t : tiles) UnloadMesh(t.mesh);

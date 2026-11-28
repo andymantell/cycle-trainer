@@ -64,6 +64,10 @@ Mesh Soup::upload() const {
   return m;
 }
 
+void Soup::queueUpload(Mesh& out, UploadQueue& q) const {
+  q.add(long(pos.size()), [this, &out] { out = upload(); });
+}
+
 static unsigned char toSrgb(unsigned char linear) {
   float l = linear / 255.0f;
   float s = l <= 0.0031308f ? l * 12.92f : 1.055f * std::pow(l, 1 / 2.4f) - 0.055f;
@@ -99,14 +103,34 @@ Soup& TiledSoup::at(Vector3 p) {
 
 std::vector<Tile> TiledSoup::upload() const {
   std::vector<Tile> out;
-  for (auto& [key, soup] : tiles_) {
-    if (soup.pos.empty()) continue;
-    BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
-    for (auto& p : soup.pos) {
-      b.min = Vector3Min(b.min, p);
-      b.max = Vector3Max(b.max, p);
-    }
-    out.push_back({soup.upload(), b});
-  }
+  UploadQueue q;
+  queueUpload(out, q);
+  q.run(0);
   return out;
+}
+
+void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q) const {
+  size_t n = 0;
+  for (auto& kv : tiles_) n += kv.second.pos.empty() ? 0 : 1;
+  out.assign(n, Tile{});
+  size_t i = 0;
+  for (auto& kv : tiles_) {
+    const Soup& soup = kv.second;
+    if (soup.pos.empty()) continue;
+    Tile* t = &out[i++];
+    q.add(long(soup.pos.size()), [&soup, t] {
+      BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+      for (auto& p : soup.pos) {
+        b.min = Vector3Min(b.min, p);
+        b.max = Vector3Max(b.max, p);
+      }
+      *t = {soup.upload(), b};
+    });
+  }
+}
+
+size_t TiledSoup::vertexCount() const {
+  size_t n = 0;
+  for (auto& kv : tiles_) n += kv.second.pos.size();
+  return n;
 }
