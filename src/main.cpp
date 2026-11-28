@@ -266,7 +266,8 @@ int main(int argc, char** argv) {
   // The ride.
   std::unique_ptr<Journey> journey;
   std::unique_ptr<Stage> stage;
-  std::future<std::unique_ptr<Stage>> nextF;
+  std::future<std::unique_ptr<Stage>> nextF;  // building on a worker thread
+  std::unique_ptr<Stage> next;                // built, going up to the GPU a slice a frame
   Rider rider;
   bool riderLoaded = false;
   Ride ride;
@@ -301,6 +302,7 @@ int main(int argc, char** argv) {
     rider.load(kJerseys[p.jersey], Bike(m.spec.bike));
     riderLoaded = true;
     if (stage) stage->unload(), stage.reset();
+    if (next) next->unload(), next.reset();
     ride = Ride{};
     ride.v = 4;
     if (nextF.valid()) nextF.wait();
@@ -356,11 +358,15 @@ int main(int argc, char** argv) {
   // Swap to the stage that's been building, keeping the rider's overrun.
   auto adoptNext = [&]() {
     float over = stage ? ride.s - stage->course.length : 0;
+    auto tUnload = Clock::now();
     if (stage) stage->unload();
-    stage = nextF.get();
-    stage->upload();
-    std::printf("stage %d: %s, %.1f km, built in %.0f ms\n", stage->index + 1, stage->course.name.c_str(),
-                stage->course.length / 1000, stage->buildMs);
+    float unloadMs = msSince(tUnload);
+    if (!next) next = nextF.get();
+    next->upload();  // normally already done, a slice a frame; this finishes any rest
+    stage = std::move(next);
+    std::printf("stage %d: %s, %.1f km, built in %.0f ms, %ld vertices uploaded over %d frames (worst %.1f ms), old stage freed in %.1f ms\n",
+                stage->index + 1, stage->course.name.c_str(), stage->course.length / 1000, stage->buildMs,
+                stage->uploadVerts, stage->uploadFrames, stage->uploadWorstMs, unloadMs);
     ride.s = std::max(0.0f, over);
     lastSeg = -1;
     summitShown = false;
@@ -375,8 +381,9 @@ int main(int argc, char** argv) {
     if (backdropF.valid() &&
         (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
       backdrop = backdropF.get();
-      backdrop->upload();
+      if (shotMode) backdrop->upload();
     }
+    if (backdrop) backdrop->uploadSome(kUploadBudget);
 
     if (state == State::Loading && nextF.valid() &&
         (shotMode || bench || nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
@@ -428,10 +435,12 @@ int main(int argc, char** argv) {
       if (!paused && !confirmEnd && !shotMode) ride.step(stage->course, fake.watts(stage->course, ride), dt, params);
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
+      // The next stage, once built, goes up to the GPU a slice a frame.
+      if (!next && nextF.valid() && nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        next = nextF.get();
+      if (next) next->uploadSome(kUploadBudget);
       // Off the end of the stage: fly out, swap, fly in.
-      if (ride.s > stage->course.length && trans < 0 &&
-          nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-        trans = 0;
+      if (ride.s > stage->course.length && trans < 0 && next && next->uploaded) trans = 0;
       ride.s = std::min(ride.s, stage->road.last() - 20);
       if (trans >= 0) {
         float before = trans;
@@ -461,7 +470,7 @@ int main(int argc, char** argv) {
     }
 
     // Camera: a slow turn round the backdrop in the menus; the rider when riding.
-    Stage* view = state == State::Riding ? stage.get() : backdrop.get();
+    Stage* view = state == State::Riding ? stage.get() : (backdrop && backdrop->uploaded ? backdrop.get() : nullptr);
     Matrix bike = MatrixIdentity();
     Vector3 riderPos{};
     float blend = 0;
@@ -575,6 +584,7 @@ int main(int argc, char** argv) {
   if (nextF.valid()) nextF.wait();
   if (backdropF.valid()) backdropF.wait();
   if (stage) stage->unload();
+  if (next) next->unload();
   if (backdrop) backdrop->unload();
   if (riderLoaded) rider.unload();
   hud.unload();

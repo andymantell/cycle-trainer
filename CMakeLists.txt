@@ -86,6 +86,10 @@ target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Thr
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
 
+add_executable(upload_queue_test test/upload_queue_test.cpp)
+target_include_directories(upload_queue_test PRIVATE src)
+add_test(NAME upload_queue COMMAND upload_queue_test)
+
 add_executable(updater_test test/updater_test.cpp src/updater.cpp)
 target_include_directories(updater_test PRIVATE src)
 target_link_libraries(updater_test PRIVATE nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
