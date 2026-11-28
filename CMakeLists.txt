@@ -24,7 +24,11 @@ set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
 set(OPENGL_VERSION "3.3" CACHE STRING "" FORCE)
 FetchContent_MakeAvailable(raylib)
 
-FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+# The release workflow sets this from the tag (v1.2.3); the game shows it and
+# compares it with GitHub's latest release to update itself.
+set(TRAINER_VERSION "dev" CACHE STRING "Version this build reports")
+
+FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(json)
 
 add_executable(trainer
@@ -45,12 +49,15 @@ add_executable(trainer
   src/strava.cpp
   src/strava_login.cpp
   src/menu.cpp
+  src/paths.cpp
+  src/updater.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
 target_include_directories(trainer PRIVATE src third_party/qrcodegen)
 target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+set_source_files_properties(src/paths.cpp PROPERTIES COMPILE_DEFINITIONS TRAINER_VERSION="${TRAINER_VERSION}")
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(trainer PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 endif()
@@ -69,8 +76,17 @@ target_link_libraries(workout_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
 
-add_executable(world_test test/world_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/profile.cpp)
+add_executable(world_test test/world_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(world_test PRIVATE src)
 target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
+
+add_executable(updater_test test/updater_test.cpp src/updater.cpp)
+target_include_directories(updater_test PRIVATE src)
+target_link_libraries(updater_test PRIVATE nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
+target_compile_definitions(updater_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME updater COMMAND updater_test)
+
+# The launcher's rollback, with stand-in game builds.
+add_test(NAME launcher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/launcher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/run.sh ${CMAKE_CURRENT_BINARY_DIR}/launcher_test.tmp)

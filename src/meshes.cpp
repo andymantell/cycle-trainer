@@ -7,6 +7,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "paths.h"
 #include "raymath.h"
 
 Color shade(Color c, float f) {
@@ -31,7 +32,7 @@ std::map<std::string, Soup> gParts;
 
 void preloadParts() {
   // Every model in assets/models: the scenery of all the biomes.
-  std::string dir = std::string(TRAINER_ROOT) + "/assets/models";
+  std::string dir = dataRoot() + "/assets/models";
   FilePathList files = LoadDirectoryFilesEx(dir.c_str(), ".glb", false);
   for (unsigned i = 0; i < files.count; i++) {
     std::string name = GetFileNameWithoutExt(files.paths[i]);
@@ -70,7 +71,7 @@ static unsigned char toSrgb(unsigned char linear) {
 }
 
 Soup loadPart(const std::string& name) {
-  std::string path = std::string(TRAINER_ROOT) + "/assets/models/" + name + ".glb";
+  std::string path = dataRoot() + "/assets/models/" + name + ".glb";
   Model model = LoadModel(path.c_str());
   if (model.meshCount == 0) throw std::runtime_error("cannot load model " + path);
   Soup soup;

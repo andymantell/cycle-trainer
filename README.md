@@ -125,11 +125,43 @@ settings surviving a save and load; `test/world_test.cpp` checks the
 Mixed biome order, trail grades keeping the climbing, the trail never
 running over itself, each biome's land (the road on it, the sea round the
 coast, no lakes in the canyon), every biome's models being there, and bike
-and scenery surviving a save and load; `test/strava_login_test.cpp` plays
+and scenery surviving a save and load; `test/updater_test.cpp` and
+`test/launcher_test.sh` cover updates; `test/strava_login_test.cpp` plays
 Strava's redirect against the listener with a fake browser. Not yet tried
 against Strava itself: that it accepts a port on a `localhost` redirect is
 assumed (its docs say only that localhost is allowed), and the upload
 waits for FIT recording.
+
+## Getting it onto the laptop, and updates
+
+GitHub builds the game and runs the tests on every pull request and push
+to `main` (`.github/workflows/build.yml`); each run keeps the packed game
+and two screenshots taken from it as the run's artifact.
+
+**Making a release:** Actions › Release › Run workflow, and type a version
+like `1.2.0` (or push a tag `v1.2.0`, or make a release with a new `v1.2.0`
+tag on the Releases page). It builds that commit, runs the tests, and
+attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256` to the
+release. Versions go `vMAJOR.MINOR.PATCH`, and only ever upwards.
+
+**First install on the laptop** (into `~/cycle-trainer`):
+
+```bash
+sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6
+curl -fsSL https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh | sh
+~/cycle-trainer/run.sh
+```
+
+Start it with `~/cycle-trainer/run.sh` from then on (that's what the
+kiosk image should launch). **Updates:** at start-up the game asks GitHub
+for the latest release; if it's newer it downloads it in the background,
+checks it against its `.sha256`, unpacks it into `versions/` and points
+`current` at it. The menus say so (top left), and the new version runs the
+next time the game starts, or straight away with F5. If a new version
+fails within 30 seconds of its first start, `run.sh` goes back to the one
+before and doesn't fetch that version again. `--no-update` skips the check.
+The build is made on Ubuntu 22.04, so it needs glibc 2.35 or later
+(Debian 12, Ubuntu 22.04 and newer).
 
 ## Biomes and bikes
 
@@ -196,6 +228,7 @@ HD 4000 yet: `--bench` with `--biome` on the laptop will say.
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
+| `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
 | `blender/assets.py` | Builds every model and exports `assets/models/*.glb` |
 

@@ -1,0 +1,56 @@
+# Builds the game and runs the tests on every pull request and push to main,
+# then packs it as a release would be and takes a menu screenshot from the
+# packed copy (so a missing asset shows up here, not on the laptop).
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # 22.04 rather than 24.04 so the binary runs on older glibc (Debian 12 and up).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev xvfb
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRAINER_VERSION=dev-${GITHUB_SHA::7}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
+
+      - name: Smoke test the packed copy
+        run: |
+          mkdir -p /tmp/packed /tmp/shots
+          tar -xzf cycle-trainer-linux-x86_64.tar.gz -C /tmp/packed
+          cd /tmp/shots
+          xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot menu.png --view menu --size 1280x720
+          xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot ride.png --mode climb --secs 60 --size 1280x720
+          test -s menu.png && test -s ride.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cycle-trainer-${{ github.sha }}
+          path: |
+            cycle-trainer-linux-x86_64.tar.gz
+            cycle-trainer-linux-x86_64.tar.gz.sha256
+            /tmp/shots/*.png
+          retention-days: 14

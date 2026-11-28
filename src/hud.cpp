@@ -4,11 +4,13 @@
 #include <cmath>
 #include <cstdio>
 
+#include "paths.h"
+
 const Color kInk{38, 44, 56, 255}, kSoft{98, 108, 124, 255}, kAccent{31, 143, 214, 255};
 static const Color kShadow{20, 30, 40, 50};
 
 void Hud::load() {
-  std::string path = std::string(TRAINER_ROOT) + "/assets/fonts/Fredoka.ttf";
+  std::string path = dataRoot() + "/assets/fonts/Fredoka.ttf";
   // Printable ASCII plus the middle dot and degree sign.
   int cps[97];
   int n = 0;
