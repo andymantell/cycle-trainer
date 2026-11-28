@@ -59,6 +59,7 @@ class TiledSoup {
   // upload. `out` must not be resized until the queue has run.
   void queueUpload(std::vector<Tile>& out, UploadQueue& q) const;
   size_t vertexCount() const;
+  const std::map<std::pair<int, int>, Soup>& soups() const { return tiles_; }
 
  private:
   float size_;

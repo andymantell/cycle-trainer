@@ -135,7 +135,9 @@ where the road climbs above 5.5% for more than 700 m it folds into a stack
 of hairpins, each leg its own length and angle, each bend its own radius.
 The land is then built round the road: the road's heights smeared out,
 hills, lakes in the hollows, mountains towards the block's edges and peaks
-beside a summit.
+beside a summit. Past the block's edges the land carries on to the horizon
+in rings of ever bigger triangles (about 18k in all), into the biome's
+distant mountain ranges or the open sea, and a haze hides where it stops.
 
 ## Profiles and Strava
 
@@ -360,7 +362,7 @@ crowd and every cue.
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
-| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, diorama sides |
+| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
@@ -377,9 +379,9 @@ crowd and every cue.
 | `blender/assets.py`, `blender/biomes.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
 
 The look is a tilt-shift diorama: low-poly, flat-shaded, a long lens
-looking down at the mountain, with the blur band on the rider. The whole
-course is a block of land with layered earth sides on a wooden plinth,
-which you see in the overview and at the start.
+looking down at the mountain, with the blur band on the rider. Each stage
+is a block of detailed land round the road, set in coarser land that runs
+on to a hazy horizon, which you see in the overview and at the start.
 
 ### Models
 

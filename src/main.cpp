@@ -224,6 +224,13 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
     if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
   }
   if (pass == Pass::Scene) {
+    // The land out to the horizon: only in view of the camera (no shadows
+    // out there), however far away.
+    for (auto& tile : st.terrain->skirt)
+      if (boxInView(tile.box, viewProj, 2.0f)) {
+        gDrawn[1] += tile.mesh.triangleCount;
+        DrawMesh(tile.mesh, mat, MatrixIdentity());
+      }
     r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
     r.setWater(false);
@@ -674,7 +681,11 @@ int main(int argc, char** argv) {
       lens.fade = trans >= 0 ? smoothstep(0.3f, 0.5f, 0.5f - std::fabs(trans - 0.5f)) : 0.0f;
     }
 
-    if (view) light = biome(view->course.biome).light;
+    if (view) {
+      light = biome(view->course.biome).light;
+      const Terrain& t = *view->terrain;
+      renderer.setHorizon({t.centreX, t.centreZ}, t.horizonStart, t.horizonEnd);
+    }
 
     // Sound: what's around, the bike if riding, and the keys in the menus.
     {

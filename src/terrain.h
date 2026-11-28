@@ -1,7 +1,8 @@
 // The land round the road: a height grid built from the road's own
 // heights, cut and filled where the road passes, with hills, lakes in the
-// hollows and peaks beside a summit, coloured per triangle, and finished
-// as a diorama block with layered earth sides on a wooden plinth.
+// hollows and peaks beside a summit, coloured per triangle. Round the
+// block, rings of ever coarser land carry it on out to the horizon, where
+// the biome's distant mountains (or the sea) fade into the haze.
 //
 // Building is CPU only and safe on a worker thread; upload() must run on
 // the thread that owns the GL context.
@@ -19,6 +20,8 @@ class Terrain {
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
   size_t vertexCount() const;
+  size_t skirtVertexCount() const;
+  const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
@@ -30,6 +33,11 @@ class Terrain {
   float snowLine, treeLine;
   bool frozen = false;      // the lakes are ice
   std::vector<Tile> tiles;  // after upload()
+  std::vector<Tile> skirt;  // the land beyond the block, after upload()
+  // How far the land goes on past the block's edges, and the haze that
+  // hides where it stops: by distance from the block's centre, the land
+  // starts to fade at horizonStart and is gone by horizonEnd.
+  float reach = 0, horizonStart = 0, horizonEnd = 0, centreX = 0, centreZ = 0;
   Mesh water{};             // after upload()
 
  private:
@@ -37,6 +45,7 @@ class Terrain {
   float cell_;
   std::vector<float> h_, d_;
   TiledSoup soup_{64};
+  TiledSoup skirt_{1024};
   Soup waterSoup_;
   float sample(const std::vector<float>& v, float x, float z) const;
 };

@@ -14,6 +14,7 @@ uniform vec3 groundColor;
 uniform vec3 fogColor;
 uniform float fogStart;
 uniform float fogEnd;
+uniform vec4 horizon;  // xy: centre (x, z); z, w: haze from, haze full
 uniform vec3 camPos;
 uniform float water;  // 1 while drawing the lakes
 uniform float time;
@@ -21,6 +22,21 @@ uniform float time;
 out vec4 finalColor;
 
 vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
+
+// The haze colour before the tone curve, so that full haze comes out as
+// exactly the sky's horizon colour.
+vec3 hazeColour() {
+  vec3 f = min(toLinear(fogColor), vec3(1.5));
+  return 0.75 * f / (1.6 - f);
+}
+
+// How much haze: a little with distance from the camera, and all of it
+// towards the edge of the land.
+float haze() {
+  float near = smoothstep(fogStart, fogEnd, length(camPos - fragWorld)) * 0.85;
+  float far = smoothstep(horizon.z, horizon.w, length(fragWorld.xz - horizon.xy));
+  return max(near, far);
+}
 
 float shadow(vec3 n) {
   vec3 p = fragLight.xyz / fragLight.w * 0.5 + 0.5;
@@ -54,6 +70,7 @@ void main() {
     vec3 h = normalize(v + sunDir);
     float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
     vec3 col = mix(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(n);
+    col = mix(col, hazeColour(), haze());
     col = col / (col + vec3(0.75)) * 1.6;
     finalColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
     return;
@@ -67,10 +84,7 @@ void main() {
   float rim = pow(1.0 - max(dot(n, normalize(toCam)), 0.0), 3.0);
   col += albedo * skyColor * rim * 0.35;
 
-  // Gentle haze with distance from the camera.
-  float dist = length(toCam);
-  float fog = smoothstep(fogStart, fogEnd, dist);
-  col = mix(col, toLinear(fogColor), fog * 0.85);
+  col = mix(col, hazeColour(), haze());
 
   // Filmic-ish curve, then back to sRGB.
   col = col / (col + vec3(0.75)) * 1.6;
