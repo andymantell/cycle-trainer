@@ -48,7 +48,7 @@ diorama each time, for as long as you keep pedalling:
 |---|---|
 | Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% (by default) with a brief easing now and then, a summit with fans and an arch, a long descent |
 | Rolling hills | Up 2 to 6.5% (by default), over, down, along; repeated |
-| Intervals | A warm-up, then each effort as a ramp (7 to 8.5% by default) sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
+| Intervals | A warm-up, then each effort as a ramp from 1% below the effort grade to 1.5% above it (6 to 8.5% by default) sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
 | Random | Grades across a chosen range, with a rest (flat or downhill) after every few |
 | Col des Marmottes | The original course as made |
 
