@@ -50,6 +50,10 @@ add_executable(trainer
   src/strava.cpp
   src/strava_login.cpp
   src/menu.cpp
+  src/ride_log.cpp
+  src/results.cpp
+  src/fit.cpp
+  src/strava_queue.cpp
   src/paths.cpp
   src/updater.cpp
   third_party/qrcodegen/qrcodegen.cpp)
@@ -89,6 +93,10 @@ target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Thr
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
 
+add_executable(upload_queue_test test/upload_queue_test.cpp)
+target_include_directories(upload_queue_test PRIVATE src)
+add_test(NAME upload_queue COMMAND upload_queue_test)
+
 add_executable(updater_test test/updater_test.cpp src/updater.cpp)
 target_include_directories(updater_test PRIVATE src)
 target_link_libraries(updater_test PRIVATE nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
@@ -97,3 +105,16 @@ add_test(NAME updater COMMAND updater_test)
 
 # The launcher's rollback, with stand-in game builds.
 add_test(NAME launcher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/launcher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/run.sh ${CMAKE_CURRENT_BINARY_DIR}/launcher_test.tmp)
+
+add_executable(ride_log_test test/ride_log_test.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)
+target_include_directories(ride_log_test PRIVATE src)
+target_link_libraries(ride_log_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_compile_definitions(ride_log_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME ride_log COMMAND ride_log_test)
+
+add_executable(strava_upload_test test/strava_upload_test.cpp src/fit.cpp src/strava.cpp src/strava_queue.cpp
+               src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)
+target_include_directories(strava_upload_test PRIVATE src)
+target_link_libraries(strava_upload_test PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
+target_compile_definitions(strava_upload_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME strava_upload COMMAND strava_upload_test)

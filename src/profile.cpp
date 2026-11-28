@@ -1,6 +1,8 @@
 #include "profile.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <random>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -21,6 +23,7 @@ json rideJson(const WorkoutSpec& w) {
   return {{"minutes", w.minutes},     {"reps", w.reps},
           {"work_min", w.workMin},    {"rest_min", w.restMin},
           {"effort_pct", w.effortPct}, {"effort_grade", w.effortGrade},
+          {"under_pct", w.underPct},  {"set_reps", w.setReps},
           {"min_grade", w.minGrade},  {"max_grade", w.maxGrade},
           {"hill_grade", w.hillGrade}, {"warm_min", w.warmMin},
           {"cool_min", w.coolMin},    {"difficulty", w.difficulty},
@@ -34,6 +37,8 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.restMin = j.value("rest_min", w.restMin);
   w.effortPct = j.value("effort_pct", w.effortPct);
   w.effortGrade = j.value("effort_grade", w.effortGrade);
+  w.underPct = j.value("under_pct", w.underPct);
+  w.setReps = j.value("set_reps", w.setReps);
   w.minGrade = j.value("min_grade", w.minGrade);
   w.maxGrade = j.value("max_grade", w.maxGrade);
   w.hillGrade = j.value("hill_grade", w.hillGrade);
@@ -64,6 +69,7 @@ void Profiles::load() {
       last = j.value("last", 0);
       for (auto& p : j.value("profiles", json::array())) {
         Profile pr;
+        pr.id = p.value("id", "");
         pr.name = p.value("name", pr.name);
         pr.riderKg = p.value("rider_kg", pr.riderKg);
         pr.bikeKg = p.value("bike_kg", pr.bikeKg);
@@ -102,7 +108,15 @@ void Profiles::load() {
   if (last < 0 || last >= int(list.size())) last = 0;
 }
 
-void Profiles::save() const {
+void Profiles::save() {
+  // Each profile gets a lasting id the first time it's saved.
+  for (auto& p : list)
+    while (p.id.empty() || std::count_if(list.begin(), list.end(), [&](const Profile& q) { return q.id == p.id; }) > 1) {
+      static std::mt19937 rng(std::random_device{}());
+      char b[17];
+      std::snprintf(b, sizeof b, "%08x%08x", unsigned(rng()), unsigned(rng()));
+      p.id = b;
+    }
   std::filesystem::create_directories(dir());
   json j;
   j["last"] = last;
@@ -110,7 +124,8 @@ void Profiles::save() const {
   for (auto& p : list) {
     json rides = json::array();
     for (auto& w : p.rides) rides.push_back(rideJson(w));
-    j["profiles"].push_back({{"name", p.name},
+    j["profiles"].push_back({{"id", p.id},
+                             {"name", p.name},
                              {"last_card", p.lastCard},
                              {"rides", rides},
                              {"rider_kg", p.riderKg},

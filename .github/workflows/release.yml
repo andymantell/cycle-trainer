@@ -1,21 +1,14 @@
-# Makes a release the game will update itself to.
+# Adds the game to a release when you publish one.
 #
-# Either: Actions > Release > Run workflow, and type a version (1.2.0); or
-# push a tag (git tag v1.2.0 && git push origin v1.2.0); or create a release
-# with a new v1.2.0 tag on GitHub's Releases page. Each builds that commit,
-# runs the tests, and attaches cycle-trainer-linux-x86_64.tar.gz and its
-# .sha256 to the release. Versions are vMAJOR.MINOR.PATCH; the game only
-# moves to a higher one.
+# On GitHub: Releases > Draft a new release, make a new tag like v1.2.0 on
+# main, and Publish. This builds that tag, runs the tests, and attaches
+# cycle-trainer-linux-x86_64.tar.gz and its .sha256 to the release; the
+# game on the laptop updates to it once they're there (a release without
+# them yet is ignored). Tags are vMAJOR.MINOR.PATCH, and the game only
+# moves to a higher one. Pre-releases are built too, but the game skips them.
 name: Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Version, like 1.2.0"
-        required: true
-  push:
-    tags: ["v*"]
   release:
     types: [published]
 
@@ -23,25 +16,24 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Work out the tag
-        id: tag
+      - name: Check the tag
         env:
-          INPUT: ${{ github.event.inputs.version }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tag="v${INPUT#v}"; else tag="$GITHUB_REF_NAME"; fi
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::$tag isn't a version like v1.2.0"; exit 1
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$TAG isn't a version like v1.2.0, so the game would never update to it"; exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
 
       - name: Install build dependencies
         run: |
@@ -51,7 +43,7 @@ jobs:
 
       - name: Build and test
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRAINER_VERSION=${{ steps.tag.outputs.tag }}
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRAINER_VERSION=${{ github.event.release.tag_name }}
           cmake --build build
           ctest --test-dir build --output-on-failure
 
@@ -59,19 +51,13 @@ jobs:
         run: |
           packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
           mkdir -p /tmp/packed && tar -xzf cycle-trainer-linux-x86_64.tar.gz -C /tmp/packed
-          test "$(/tmp/packed/trainer --version)" = "${{ steps.tag.outputs.tag }}"
+          test "$(/tmp/packed/trainer --version)" = "${{ github.event.release.tag_name }}"
 
-      - name: Publish
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          files="cycle-trainer-linux-x86_64.tar.gz cycle-trainer-linux-x86_64.tar.gz.sha256"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # Made on the Releases page: add the build to it.
-            gh release upload "$TAG" $files --clobber
-          else
-            # A draft first, so the game never sees a release without its files.
-            gh release create "$TAG" $files --draft --target "$GITHUB_SHA" --title "$TAG" --generate-notes
-            gh release edit "$TAG" --draft=false --latest
-          fi
+          gh release upload "$TAG" cycle-trainer-linux-x86_64.tar.gz.sha256 --clobber
+          # The tarball last: the game only takes a release once both are there.
+          gh release upload "$TAG" cycle-trainer-linux-x86_64.tar.gz --clobber

@@ -9,6 +9,12 @@ const char* modeName(Mode m) {
     case Mode::Rolling: return "Rolling hills";
     case Mode::Intervals: return "Intervals";
     case Mode::Random: return "Random";
+    case Mode::SweetSpot: return "Sweet spot";
+    case Mode::Pyramid: return "Pyramid";
+    case Mode::OverUnders: return "Over-unders";
+    case Mode::ThirtyThirty: return "30/30s";
+    case Mode::Tempo: return "Tempo";
+    case Mode::Sprints: return "Sprints";
   }
   return "";
 }
@@ -23,6 +29,15 @@ float steadySpeed(float watts, float gradePct, float mass, float crr, float cda)
     (need(mid) > watts ? hi : lo) = mid;
   }
   return lo;
+}
+
+float gradeFor(float watts, float speed, float mass, float crr, float cda) {
+  float lo = -15, hi = 25;  // steadySpeed falls as the grade rises
+  for (int i = 0; i < 40; i++) {
+    float mid = (lo + hi) / 2;
+    (steadySpeed(watts, mid, mass, crr, cda) > speed ? lo : hi) = mid;
+  }
+  return (lo + hi) / 2;
 }
 
 float WorkoutStream::speed(float watts, float grade) const {
@@ -45,6 +60,24 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
     if (watts <= 0) watts = ftp * (effort ? 1.0f : 0.75f);
     planned += len / std::max(0.5f, speed(watts, g)) / 60.0f;
   };
+  // A timed piece ridden at `pct` of FTP on grade `g`, with that target shown.
+  auto block = [&](float minutes, float pct, float g, const std::string& label, bool effort) {
+    if (minutes <= 0) return;
+    float w = ftp * std::max(pct, 30.0f) / 100.0f;
+    add(lengthFor(minutes, w, g), g, label, effort, w);
+    plan_.back().target = pct;
+  };
+  auto warmUp = [&]() {
+    block(spec.warmMin * 0.5f, 60, 1, "Warm-up", false);
+    block(spec.warmMin * 0.5f, 70, 3, "Warm-up", false);
+  };
+  auto coolDown = [&]() { block(float(spec.coolMin), 50, -1, "Cool-down", false); };
+  // Over the top, down the far side, then flat to the next one.
+  auto recover = [&](float minutes, const char* label = "Recover") {
+    block(minutes * 0.5f, 40, -3, label, false);
+    block(minutes * 0.5f, 55, 0.5f, label, false);
+  };
+  auto of = [](const char* what, int i, int n) { return std::string(what) + " " + std::to_string(i) + " of " + std::to_string(n); };
 
   switch (spec.mode) {
     case Mode::Climb: {
@@ -74,6 +107,7 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
         float effortW = ftp * spec.effortPct / 100.0f;
         add(lengthFor(float(spec.workMin), effortW, g), g,
             "Effort " + std::to_string(r) + " of " + std::to_string(spec.reps), true, effortW);
+        plan_.back().target = spec.effortPct;
         if (r < spec.reps) {
           // Over the top, down the far side, then flat to the next one.
           add(lengthFor(spec.restMin * 0.5f, ftp * 0.4f, -3), -3.0f, "Recover", false, ftp * 0.4f);
@@ -81,6 +115,75 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
         }
       }
       if (spec.coolMin > 0) add(lengthFor(float(spec.coolMin), ftp * 0.5f, -1), -1.0f, "Cool-down", false, ftp * 0.5f);
+      break;
+    }
+    case Mode::SweetSpot:
+    case Mode::Tempo: {
+      // Long steady blocks on a steady climb (sweet spot) or a false flat (tempo).
+      warmUp();
+      const char* what = spec.mode == Mode::Tempo ? "Tempo" : "Sweet spot";
+      for (int r = 1; r <= spec.reps; r++) {
+        block(float(spec.workMin), spec.effortPct, spec.effortGrade, spec.reps > 1 ? of(what, r, spec.reps) : what, true);
+        if (r < spec.reps) recover(float(spec.restMin));
+      }
+      coolDown();
+      break;
+    }
+    case Mode::Pyramid: {
+      // Blocks shortening from the top length to a minute, each rest a
+      // minute shorter than the block before it: 5, 4, 3, 2, 1 with 4, 3, 2, 1.
+      warmUp();
+      for (int m = spec.workMin; m >= 1; m--) {
+        block(float(m), spec.effortPct, spec.effortGrade, std::to_string(m) + " min block", true);
+        if (m > 1) recover(float(m - 1));
+      }
+      coolDown();
+      break;
+    }
+    case Mode::OverUnders: {
+      // Each set alternates 2 minutes under FTP and 2 minutes over it. The
+      // road runs on at the unders' pace; the overs are steeper to match.
+      warmUp();
+      const Bike b = Bike(spec.bike);
+      const float underW = ftp * spec.underPct / 100.0f, overW = ftp * spec.effortPct / 100.0f;
+      const float v = speed(underW, spec.effortGrade);
+      const float gOver = gradeFor(overW, v, spec.mass, bikeCrr(b), bikeCda(b));
+      for (int r = 1; r <= spec.reps; r++) {
+        for (float t = 0; t < spec.workMin - 0.01f; t += 2) {
+          bool over = int(t / 2) % 2 == 1;
+          float len = std::min(2.0f, spec.workMin - t);
+          block(len, over ? spec.effortPct : spec.underPct, over ? gOver : spec.effortGrade,
+                (over ? "Over" : "Under") + std::string("  \xC2\xB7  set ") + std::to_string(r), true);
+        }
+        if (r < spec.reps) recover(float(spec.restMin));
+      }
+      coolDown();
+      break;
+    }
+    case Mode::ThirtyThirty: {
+      // Sets of 30 seconds hard up a kicker, 30 seconds easy down the far
+      // side; a longer recovery between sets.
+      warmUp();
+      for (int set = 1; set <= spec.reps; set++) {
+        for (int r = 1; r <= spec.setReps; r++) {
+          block(0.5f, spec.effortPct, spec.effortGrade, of("Hard", r, spec.setReps) + ", set " + std::to_string(set), true);
+          block(0.5f, 50, -2, "Easy", false);
+        }
+        if (set < spec.reps) recover(float(spec.restMin));
+      }
+      coolDown();
+      break;
+    }
+    case Mode::Sprints: {
+      // Flat out for about 10 seconds on flat road, between gantries, then
+      // easy riding until the next.
+      warmUp();
+      for (int r = 1; r <= spec.reps; r++) {
+        block(10.0f / 60, 250, 0.5f, of("Sprint!", r, spec.reps), true);
+        plan_.back().target = -1;
+        if (r < spec.reps) block(float(spec.restMin), 55, 0.5f, "Easy", false);
+      }
+      coolDown();
       break;
     }
     case Mode::Rolling:

@@ -290,11 +290,14 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
 }  // namespace
 
 void Scenery::upload() {
-  tiles = soup.upload();
-  for (int k = 0; k < 2; k++) clouds[k] = part("cloud_" + std::to_string(k)).upload();
-  long verts = 0;
-  for (auto& t : tiles) verts += t.mesh.vertexCount;
-  TraceLog(LOG_INFO, "scenery: %d tiles, %ld vertices", int(tiles.size()), verts);
+  UploadQueue q;
+  queueUpload(q);
+  q.run(0);
+}
+
+void Scenery::queueUpload(UploadQueue& q) {
+  soup.queueUpload(tiles, q);
+  for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
 }
 
 void Scenery::unload() {

@@ -75,6 +75,82 @@ int main() {
     CHECK(std::fabs(a.plannedMinutes() - (6 * 4 + 5 * 3)) < 0.5f);
   }
 
+  // The structured sessions: the right pieces, the right targets, and a
+  // planned time that adds up.
+  {
+    auto planOf = [](Mode m, unsigned seed = 4) {
+      WorkoutSpec w = defaultSpec(m);
+      w.seed = seed;
+      return w;
+    };
+    auto efforts = [](const std::vector<Segment>& p) {
+      std::vector<Segment> e;
+      for (auto& s : p)
+        if (s.effort) e.push_back(s);
+      return e;
+    };
+    // Sweet spot and tempo: steady blocks at the set power and grade.
+    for (Mode m : {Mode::SweetSpot, Mode::Tempo}) {
+      WorkoutSpec w = planOf(m);
+      w.reps = 3;
+      auto e = efforts(plan(w));
+      CHECK(!e.empty());
+      for (auto& s : e) CHECK(s.target == w.effortPct && s.grade == w.effortGrade);
+      WorkoutStream ws(w);
+      float want = float(w.warmMin + 3 * w.workMin + 2 * w.restMin + w.coolMin);
+      CHECK(std::fabs(ws.plannedMinutes() - want) < 0.5f);
+    }
+    // Pyramid: 5, 4, 3, 2, 1 minute blocks with 4, 3, 2, 1 minute rests.
+    {
+      WorkoutSpec w = planOf(Mode::Pyramid);
+      auto p = plan(w);
+      for (int m = 1; m <= 5; m++) CHECK(total(p, std::to_string(m) + " min block") > 0);
+      CHECK(total(p, "6 min block") == 0);
+      WorkoutStream ws(w);
+      CHECK(std::fabs(ws.plannedMinutes() - float(w.warmMin + 15 + 10 + w.coolMin)) < 0.5f);
+    }
+    // Over-unders: overs steeper than unders, at the same road speed.
+    {
+      WorkoutSpec w = planOf(Mode::OverUnders);
+      auto p = plan(w);
+      float gUnder = 0, gOver = 0;
+      int unders = 0, overs = 0;
+      for (auto& s : p) {
+        if (s.label.rfind("Under", 0) == 0) gUnder = s.grade, unders++;
+        if (s.label.rfind("Over", 0) == 0) gOver = s.grade, overs++;
+      }
+      CHECK(unders >= 9 && overs >= 9);  // 3 sets of 12 min: 3 unders and 3 overs each, maybe cut
+      CHECK(gOver > gUnder + 0.5f);
+      float vU = steadySpeed(w.ftp * w.underPct / 100, gUnder, w.mass), vO = steadySpeed(w.ftp * w.effortPct / 100, gOver, w.mass);
+      CHECK(std::fabs(vU - vO) < 0.05f);
+    }
+    // 30/30s: sets x efforts of 30 seconds.
+    {
+      WorkoutSpec w = planOf(Mode::ThirtyThirty);
+      w.reps = 2;
+      w.setReps = 6;
+      int hard = 0;
+      std::string prev;
+      for (auto& s : plan(w)) {
+        if (s.label.rfind("Hard", 0) == 0 && s.label != prev) hard++;
+        prev = s.label;
+      }
+      CHECK(hard == 12);
+    }
+    // Sprints: the number asked for, flat out.
+    {
+      WorkoutSpec w = planOf(Mode::Sprints);
+      w.reps = 6;
+      auto e = efforts(plan(w));
+      CHECK(count(e, "Sprint!") >= 6);
+      for (auto& s : e) CHECK(s.target < 0);
+    }
+    // Every card maps to a mode with a name, and the Col des Marmottes to rolling road.
+    CHECK(cardMode(kClassicCard) == Mode::Rolling);
+    CHECK(cardMode(5) == Mode::SweetSpot && cardMode(10) == Mode::Sprints);
+    for (int c = 0; c < kRideCards; c++) CHECK(std::string(modeName(cardMode(c))).size() > 0);
+  }
+
   // A big climb's ramps stay in the chosen range (easings go lower).
   {
     WorkoutSpec w = defaultSpec(Mode::Climb);

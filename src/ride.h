@@ -38,5 +38,6 @@ struct Ride {
 // above it on the steep bits and backing off on descents, with some wobble.
 struct FakeTrainer {
   float target = 240;
+  float ftp = 0;  // when set, it rides a structured workout's targets
   float watts(const Course& c, const Ride& r) const;
 };

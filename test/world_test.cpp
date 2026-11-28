@@ -15,6 +15,7 @@
 #include "profile.h"
 #include "road.h"
 #include "terrain.h"
+#include "upload_queue.h"
 #include "workout.h"
 
 static int failures = 0;
@@ -196,6 +197,14 @@ int main() {
         if (worst > 0.6f) std::printf("biome %d bike %d: road %.2f m off the ground\n", k, int(bike), worst);
         CHECK(worst < 0.6f);
         CHECK(t.frozen == (BiomeId(k) == BiomeId::Winter));
+        // The land goes to the GPU a tile at a time, each tile well inside
+        // one frame's budget, so a stage swap never sends it all at once.
+        UploadQueue q;
+        t.queueUpload(q);
+        CHECK(q.queuedCost() == long(t.vertexCount()));
+        CHECK(q.pending() == t.tiles.size() + 1);  // the tiles and the water
+        CHECK(q.pending() > 10);
+        CHECK(q.largestJob() <= kUploadBudget);
         if (BiomeId(k) == BiomeId::Coast) {
           // The block's corners are sea.
           CHECK(t.heightAt(t.minX + 5, t.minZ + 5) < t.waterY);

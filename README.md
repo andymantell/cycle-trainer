@@ -30,15 +30,34 @@ cmake --build build
 
 **Riding:** Up/Down change the fake trainer's power by 10 W, + and - change
 the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
-goes back to the menus.
+asks whether to end the ride (Enter ends it, Esc rides on; a ride under
+50 m just goes back to the menus).
+
+**After a ride:** the results screen shows the time, distance, climbing,
+average, normalised and maximum power and the road's profile, then asks
+how it felt. Too easy makes that ride's hills 10% harder next time (the
+difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
+more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
+each with a FIT file of the ride (power, cadence, speed, distance and
+altitude a second at a time, then a lap, session and activity summary);
+R on the profile screen lists them.
+
+**To Strava:** for a profile connected to Strava with uploads on, the FIT
+file waits in `rides/<profile id>/pending/` and goes up in the background
+(`POST /api/v3/uploads` as a VirtualRide marked trainer, then polled every
+2 s until Strava makes it an activity), moving beside the other rides once
+Strava has it. A duplicate counts as done. Offline or refused, it tries
+again after a minute, then every five, and on the next start; the results
+screen says how it went. `CYCLE_TRAINER_STRAVA_API` points the uploads at
+a stand-in API for testing. Not yet tried against Strava itself.
 
 Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
+#   --view follow|overview|menu|results   --screen 0-4 (which menu; 4 the ride history)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)
 ```
 
@@ -55,6 +74,22 @@ diorama each time, for as long as you keep pedalling:
 | Intervals | A warm-up, then each effort as a ramp from 1% below the effort grade to 1.5% above it (6 to 8.5% by default) sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
 | Random | Hilly stretches of grades across a chosen range, each about 4 minutes (by default), then a 2-minute easy stretch (down, then flat): intervals in all but name, and it keeps the pattern after the plan runs out |
 | Col des Marmottes | The original course as made |
+| Sweet spot | Steady blocks (3 x 10 min by default) at 90% of FTP on a 4% climb, 5 min easy between |
+| Pyramid | Sweet spot blocks of 5, 4, 3, 2 and 1 min with 4, 3, 2 and 1 min easy between |
+| Over-unders | Sets (3 x 12 min) alternating 2 min at 95% and 2 min at 105% of FTP; the overs are just steep enough that the road keeps the unders' pace |
+| 30/30s | Sets (3 x 10) of 30 s at 120% of FTP up a 7% kicker and 30 s easy down the far side, 5 min between sets |
+| Tempo | One long block (30 min) at 82% of FTP on a 2.5% false flat |
+| Sprints | 8 flat-out sprints of about 10 s between gantries, 3 min easy between |
+
+The last six are for adults (see Profiles) and come from the usual
+coaching recipes: power levels as
+[TrainingPeaks](https://www.trainingpeaks.com/learn/articles/power-training-levels/)
+gives them, interval types from
+[TrainerRoad](https://www.trainerroad.com/blog/interval-training-for-cyclists-interval-types-how-to-use-them/)
+and [TrainRight](https://trainright.com/key-cycling-workouts/), the pyramid
+from [BikeRadar](https://www.bikeradar.com/advice/fitness-and-training/sweet-spot-training-for-cyclists).
+Each comes with a warm-up and cool-down, and during the ride the HUD shows
+the power to hold ("Ride 220 W", or "Flat out!") and whether you're on it.
 
 Every number that shapes a workout is a setting on the ride screen, kept
 per profile in `profiles.json` so each rider finds their rides as they
@@ -66,6 +101,11 @@ left them:
 | Rolling hills | Length, steepest hill, warm-up |
 | Intervals | Efforts, each effort, recovery, effort power (% of FTP), effort grade, warm-up, cool-down; the screen shows the total time |
 | Random | Length, easiest and steepest grade, hilly and easy stretch minutes, warm-up |
+| Sweet spot, Tempo | Blocks, each block, recovery, power, grade, warm-up, cool-down |
+| Pyramid | Longest block, power, grade, warm-up, cool-down |
+| Over-unders | Sets, each set, recovery, under and over power, grade, warm-up, cool-down |
+| 30/30s | Sets, efforts a set, time between sets, power, kicker grade, warm-up, cool-down |
+| Sprints | Sprints, time between, warm-up, cool-down |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only
@@ -143,11 +183,13 @@ GitHub builds the game and runs the tests on every pull request and push
 to `main` (`.github/workflows/build.yml`); each run keeps the packed game
 and two screenshots taken from it as the run's artifact.
 
-**Making a release:** Actions › Release › Run workflow, and type a version
-like `1.2.0` (or push a tag `v1.2.0`, or make a release with a new `v1.2.0`
-tag on the Releases page). It builds that commit, runs the tests, and
+**Making a release:** on GitHub, Releases › Draft a new release, create a
+new tag like `v1.2.0` on `main`, and Publish. The Release workflow
+(`.github/workflows/release.yml`) then builds that tag, runs the tests, and
 attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256` to the
-release. Versions go `vMAJOR.MINOR.PATCH`, and only ever upwards.
+release, which takes a couple of minutes; the game ignores the release
+until they're there. Tags go `vMAJOR.MINOR.PATCH`, and only ever upwards;
+pre-releases are skipped by the game.
 
 **First install on the laptop** (into `~/cycle-trainer`):
 
@@ -290,8 +332,8 @@ level on the pedal whatever the shin is doing.
 ## Not done yet
 
 - Talking to the Zwift Hub over Bluetooth FTMS (power, cadence in; grade out).
-- FIT file recording and the Strava upload.
-- A results screen at the end of a ride.
+- A real upload to Strava (tested only against a stand-in; the FIT file
+  decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's
   software renderer in a cloud container, so frame rates from here mean
   nothing for the HD 4000: run `--bench` on the laptop.
