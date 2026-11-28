@@ -106,7 +106,38 @@ int main() {
     w.minGrade = -2;
     w.maxGrade = 4;
     for (auto& s : plan(w))
-      if (s.label != "Rest" && s.label != "Warm-up") CHECK(s.grade >= -2.0f - 1e-3f && s.grade <= 4.0f + 1e-3f);
+      if (s.label != "Easy" && s.label != "Warm-up") CHECK(s.grade >= -2.0f - 1e-3f && s.grade <= 4.0f + 1e-3f);
+  }
+
+  // Random gets an easy stretch (down, then flat) after each few minutes of
+  // hills, however the hills fall.
+  for (unsigned seed : {2u, 21u, 77u}) {
+    WorkoutSpec w = defaultSpec(Mode::Random);
+    w.seed = seed;
+    w.minutes = 60;
+    w.workMin = 5;
+    w.restMin = 3;
+    WorkoutStream ws(w);
+    std::vector<Segment> road;
+    for (int i = 0; i < 8; i++)
+      for (auto& s : ws.nextStage()) road.push_back(s);
+    float hilly = 0;
+    int easies = 0;
+    std::string prev;
+    for (auto& s : road) {
+      if (s.label == "Warm-up") continue;
+      if (s.label == "Easy") {
+        if (prev != "Easy") {
+          CHECK(hilly >= 5 - 0.01f && hilly <= 5 + 1.5f);
+          easies++;
+          hilly = 0;
+        }
+      } else {
+        hilly += s.length / steadySpeed(w.ftp * 0.85f, s.grade, w.mass) / 60.0f;
+      }
+      prev = s.label;
+    }
+    CHECK(easies >= 4);
   }
 
   // The same seed rides the same road ("Same as last").
@@ -138,6 +169,16 @@ int main() {
     CHECK(climb(1.5f) < climb(1.0f));
   }
 
+  // Age: not given or 14 and over is an adult; under 14 a young rider.
+  {
+    Profile p;
+    CHECK(!p.young());
+    p.age = 13;
+    CHECK(p.young());
+    p.age = 14;
+    CHECK(!p.young());
+  }
+
   // Ride settings are kept per profile.
   {
     std::string dir = std::string(TEST_TMP) + "/workout_test_config";
@@ -146,6 +187,7 @@ int main() {
     Profiles ps;
     ps.load();
     ps.list[0].name = "Kid";
+    ps.list[0].age = 12;
     ps.list[0].lastCard = 2;
     ps.list[0].rides[2].reps = 3;
     ps.list[0].rides[2].effortPct = 95;
@@ -156,6 +198,8 @@ int main() {
     Profiles back;
     back.load();
     CHECK(back.list[0].name == "Kid");
+    CHECK(back.list[0].age == 12);
+    CHECK(back.list[0].young());
     CHECK(back.list[0].lastCard == 2);
     CHECK(back.list[0].rides[2].reps == 3);
     CHECK(back.list[0].rides[2].effortPct == 95);

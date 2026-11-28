@@ -91,9 +91,10 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
 
 Segment WorkoutStream::next() {
   if (planIndex_ < plan_.size()) return plan_[planIndex_++];
-  // Past the plan: a free ride on rolling road (or more random road).
+  // Past the plan: a free ride on rolling road, or more random road with
+  // its easy stretches still named, so the rider knows a rest is a rest.
   Segment s = generate(spec_.mode != Mode::Random);
-  s.label = "Free ride";
+  if (s.label != "Easy") s.label = "Free ride";
   s.effort = false;
   return s;
 }
@@ -111,13 +112,26 @@ Segment WorkoutStream::generate(bool rolling) {
       default: return {pick(200, 700), pick(-0.5f, 1.5f), "Rolling", false};
     }
   }
-  // Random: grades across the range, with a rest after every few.
-  if (++sinceRest_ > 2 + int(u(rng_) * 3)) {
-    sinceRest_ = 0;
-    return {pick(300, 800), u(rng_) < 0.5f ? pick(-4.0f, -1.5f) : pick(0.0f, 1.0f), "Rest", false};
+  // Random: a hilly stretch of grades across the range, for about
+  // `workMin` minutes, then an easy stretch of `restMin`: over the top and
+  // down, then flat. Intervals in all but name.
+  const float ftp = spec_.ftp, pace = ftp * 0.85f;
+  if (queued_.valid) {
+    queued_.valid = false;
+    return queued_.seg;
+  }
+  if (pushed_ >= float(spec_.workMin)) {
+    pushed_ = 0;
+    if (spec_.restMin > 0) {
+      queued_ = {{lengthFor(spec_.restMin * 0.5f, ftp * 0.55f, 0.5f), 0.5f, "Easy", false}, true};
+      return {lengthFor(spec_.restMin * 0.5f, ftp * 0.4f, -3), -3.0f, "Easy", false};
+    }
   }
   float g = pick(spec_.minGrade, spec_.maxGrade);
-  return {pick(200, 900), g, g > 5 ? "Steep" : "Mixed", g > 5};
+  float left = float(spec_.workMin) - pushed_;  // minutes
+  float len = std::min(pick(200, 900), std::max(150.0f, lengthFor(left, pace, g)));
+  pushed_ += len / steadySpeed(pace, g, spec_.mass) / 60.0f;
+  return {len, g, g > 5 ? "Steep" : "Mixed", g > 5};
 }
 
 std::vector<Segment> WorkoutStream::nextStage(float target) {

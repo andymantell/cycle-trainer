@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "qrcodegen.hpp"
 #include "strava.h"
@@ -129,7 +130,7 @@ void Menu::profilesScreen() {
 void Menu::editScreen() {
   float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
-  enum { Name, Rider, Bike, Ftp, Kit, Strava, Done, Count };
+  enum { Name, Age, Rider, Bike, Ftp, Kit, Strava, Done, Count };
   auto numberText = [](float v) {
     char b[16];
     std::snprintf(b, sizeof b, "%g", double(v));
@@ -140,6 +141,7 @@ void Menu::editScreen() {
     float v = field_.empty() ? 0 : std::strtof(field_.c_str(), nullptr);
     switch (cursor_) {
       case Name: if (!field_.empty()) draft_.name = field_; break;
+      case Age: if (v >= 0 && v <= 110) draft_.age = int(v); break;  // blank = not given
       case Rider: if (v >= 30 && v <= 200) draft_.riderKg = v; break;
       case Bike: if (v >= 3 && v <= 30) draft_.bikeKg = v; break;
       case Ftp: if (v >= 50 && v <= 600) draft_.ftp = v; break;
@@ -149,6 +151,7 @@ void Menu::editScreen() {
   auto load = [&]() {
     switch (cursor_) {
       case Name: field_ = draft_.name; break;
+      case Age: field_ = draft_.age > 0 ? std::to_string(draft_.age) : ""; break;
       case Rider: field_ = numberText(draft_.riderKg); break;
       case Bike: field_ = numberText(draft_.bikeKg); break;
       case Ftp: field_ = numberText(draft_.ftp); break;
@@ -157,7 +160,7 @@ void Menu::editScreen() {
   };
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) commit(), cursor_ = std::min(Count - 1, cursor_ + 1), load();
   if (pressed(KEY_UP)) commit(), cursor_ = std::max(0, cursor_ - 1), load();
-  if (cursor_ <= Ftp) typeInto(field_, cursor_ == Name ? 24 : 5, cursor_ != Name);
+  if (cursor_ <= Ftp) typeInto(field_, cursor_ == Name ? 24 : cursor_ == Age ? 3 : 5, cursor_ != Name);
   if (cursor_ == Kit) {
     if (pressed(KEY_RIGHT)) draft_.jersey = (draft_.jersey + 1) % kJerseyCount;
     if (pressed(KEY_LEFT)) draft_.jersey = (draft_.jersey + kJerseyCount - 1) % kJerseyCount;
@@ -167,7 +170,7 @@ void Menu::editScreen() {
     draft_.strava.enabled = !draft_.strava.enabled;
   if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
 
-  const char* labels[] = {"Name", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Strava", ""};
+  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Strava", ""};
   float cw = 900 * k, rh = 76 * k, x = W / 2 - cw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   for (int i = 0; i < Count; i++) {
@@ -178,6 +181,10 @@ void Menu::editScreen() {
     std::string value;
     switch (i) {
       case Name: value = on ? field_ + "_" : draft_.name; break;
+      case Age:
+        value = on ? field_ + "_" : draft_.age > 0 ? std::to_string(draft_.age) : "Not given (adult)";
+        if (int a = on ? std::atoi(field_.c_str()) : draft_.age; a > 0 && a < 14) value += "   \xC2\xB7  young rider: free rides only";
+        break;
       case Rider: value = on ? field_ + "_" : numberText(draft_.riderKg); break;
       case Bike: value = on ? field_ + "_" : numberText(draft_.bikeKg); break;
       case Ftp: value = on ? field_ + "_" : numberText(draft_.ftp); break;
@@ -228,7 +235,7 @@ void Menu::stravaScreen() {
     login_.cancel();
     restoreWindow();
     screen_ = Screen::Edit;
-    cursor_ = 5;
+    cursor_ = 6;  // the Strava row
   };
   if (!app.stravaReady()) {
     float y = box.y + 50 * k;
@@ -345,14 +352,21 @@ MenuResult Menu::workoutScreen() {
   title("What's the ride?", profile().name + "  \xC2\xB7  FTP " + std::to_string(int(profile().ftp)) + " W");
   const char* names[] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes"};
   const char* blurbs[] = {"One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
-                          "Steep efforts, easy road between", "Grades all over the range, rests mixed in",
+                          "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
                           "The first course, as made"};
-  if (pressed(KEY_RIGHT) && cursor_ == 0) mode_ = (mode_ + 1) % 5;
-  if (pressed(KEY_LEFT) && cursor_ == 0) mode_ = (mode_ + 4) % 5;
-  float cw = 330 * k, ch = 210 * k, gap = 24 * k, x0 = W / 2 - (5 * cw + 4 * gap) / 2, y0 = 240 * k;
+  // Young riders get the free-form rides, not the structured ones.
+  const bool young = profile().young();
+  std::vector<int> cards = young ? std::vector<int>{1, 3, 4} : std::vector<int>{0, 1, 2, 3, 4};
+  int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
+  if (at == int(cards.size())) at = 0, mode_ = cards[0];
+  const int nc = int(cards.size());
+  if (pressed(KEY_RIGHT) && cursor_ == 0) mode_ = cards[size_t((at + 1) % nc)];
+  if (pressed(KEY_LEFT) && cursor_ == 0) mode_ = cards[size_t((at + nc - 1) % nc)];
+  float cw = 330 * k, ch = 210 * k, gap = 24 * k, x0 = W / 2 - (nc * cw + (nc - 1) * gap) / 2, y0 = 240 * k;
   Vector2 mouse = GetMousePosition();
-  for (int i = 0; i < 5; i++) {
-    Rectangle r{x0 + i * (cw + gap), y0, cw, ch};
+  for (int ci = 0; ci < nc; ci++) {
+    const int i = cards[size_t(ci)];
+    Rectangle r{x0 + ci * (cw + gap), y0, cw, ch};
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, r)) mode_ = i, cursor_ = 0;
     bool on = i == mode_;
     hud_.panel(r, on ? kCardOn : kCard);
@@ -401,7 +415,12 @@ MenuResult Menu::workoutScreen() {
   auto num = [](const char* l, int* v, float lo, float hi, float st, const char* u) { return Opt{l, nullptr, v, lo, hi, st, u}; };
   auto real = [](const char* l, float* v, float lo, float hi, float st, const char* u) { return Opt{l, v, nullptr, lo, hi, st, u}; };
   std::vector<Opt> opts;
-  switch (mode_) {
+  if (young) {
+    // Fewer, simpler settings, and shorter rides.
+    if (mode_ < 4) opts.push_back(num("Length", &w.minutes, 10, 90, 5, "min"));
+    if (mode_ == 1) opts.push_back(real("Steepest hill", &w.hillGrade, 2, 12, 0.5f, "%"));
+    if (mode_ == 3) opts.push_back(real("Steepest hill", &w.maxGrade, 2, 14, 1, "%"));
+  } else switch (mode_) {
     case 0:
       opts.push_back(num("Length", &w.minutes, 15, 180, 5, "min"));
       opts.push_back(real("Easiest ramp", &w.minGrade, 2, 12, 0.5f, "%"));
@@ -425,6 +444,8 @@ MenuResult Menu::workoutScreen() {
       opts.push_back(num("Length", &w.minutes, 15, 180, 5, "min"));
       opts.push_back(real("Easiest grade", &w.minGrade, -8, 0, 1, "%"));
       opts.push_back(real("Steepest grade", &w.maxGrade, 2, 14, 1, "%"));
+      opts.push_back(num("Hilly stretches", &w.workMin, 1, 20, 1, "min"));
+      opts.push_back(num("Easy stretches", &w.restMin, 0, 10, 1, "min"));
       opts.push_back(num("Warm-up", &w.warmMin, 0, 20, 1, "min"));
       break;
     default: break;
@@ -468,6 +489,7 @@ MenuResult Menu::workoutScreen() {
     hud_.text(std::string("<  ") + val + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
   }
   w.sameRoute = sameRoute == 1;
+  if (young) w.minutes = std::min(w.minutes, 90);
   // Keep a range a range.
   if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
   if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;

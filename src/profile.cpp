@@ -65,6 +65,7 @@ void Profiles::load() {
         pr.riderKg = p.value("rider_kg", pr.riderKg);
         pr.bikeKg = p.value("bike_kg", pr.bikeKg);
         pr.ftp = p.value("ftp", pr.ftp);
+        pr.age = p.value("age", 0);
         pr.jersey = p.value("jersey", 0) % kJerseyCount;
         pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
         auto rides = p.value("rides", json::array());
@@ -112,6 +113,7 @@ void Profiles::save() const {
                              {"rider_kg", p.riderKg},
                              {"bike_kg", p.bikeKg},
                              {"ftp", p.ftp},
+                             {"age", p.age},
                              {"jersey", p.jersey},
                              {"strava",
                               {{"enabled", p.strava.enabled},

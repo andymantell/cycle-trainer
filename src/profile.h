@@ -26,6 +26,7 @@ struct Profile {
   std::string name = "Rider";
   float riderKg = 75, bikeKg = 8;
   float ftp = 220;
+  int age = 0;  // years; 0 = not given, treated as an adult
   int jersey = 0;  // index into kJerseys
   StravaLink strava;
   // The ride screen's settings as this rider last left them, one per card,
@@ -34,6 +35,9 @@ struct Profile {
                                    defaultSpec(Mode::Random), defaultSpec(Mode::Rolling)};
   int lastCard = 0;
   float mass() const { return riderKg + bikeKg; }
+  // Under 14: free-form rides only. British Cycling's advice is no set
+  // training sessions until about then.
+  bool young() const { return age > 0 && age < 14; }
 };
 
 struct AppConfig {
