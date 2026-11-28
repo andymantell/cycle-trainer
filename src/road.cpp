@@ -86,7 +86,7 @@ Road buildRoad(const Course& c, float lead, float tail) {
   // The whole stage bends round in a broad arc, left or right, so its
   // block stays compact instead of running off in a line.
   // (A trail's is gentler: its tighter wandering would close the arc into a loop.)
-  const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng)) * (trail ? 0.6f : 1.0f);
+  const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng)) * (trail ? 0.8f : 1.0f);
   for (int i = 0; i < n; i++) {
     float s = courseAt(i);
     float rawAxis = axis0 + bend * std::clamp(s / c.length, -0.05f, 1.05f) + 0.3f * noise2(s / 1600.0f, 0.5f, ns);

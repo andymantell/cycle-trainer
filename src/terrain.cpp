@@ -142,7 +142,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
       float ahead = k < 2 ? 30.0f : 170.0f + 40 * k;
       float off = k < 2 ? 170.0f + 30 * hash01(k, 1, seed) : 110.0f;
       Vector3 p = Vector3Add(top.pos, Vector3Add(Vector3Scale(r, side * off), Vector3Scale(f, ahead)));
-      peaks.push_back({p.x, p.z, top.pos.y + 110 + 80 * hash01(k, 2, seed), 150 + 40 * hash01(k, 3, seed)});
+      // Gentler country (woods, farmland, moor, coast) gets hills by its summits, not spires.
+      float tall = std::clamp(B.mountains, 0.35f, 1.0f);
+      peaks.push_back({p.x, p.z, top.pos.y + (110 + 80 * hash01(k, 2, seed)) * tall, 150 + 40 * hash01(k, 3, seed)});
     }
   }
 
@@ -224,6 +226,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
 
   const Color grassA = B.grassA, grassB = B.grassB, grassDark = B.grassDark, meadow = B.meadow, rockA = B.rockA,
               rockB = B.rockB, snow = B.snow, gravel = B.verge, dirt = hex(0x8c6c4a), sand = B.sand, turf = B.turf;
+  // Woods, farmland, moor and coast keep their green on all but the
+  // steepest ground, where the alpine biomes turn to rock.
+  const bool gentle = B.mountains < 0.7f && !B.snowy;
   // Tuscan fields, heather and leaf litter.
   const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
   const Color heather = hex(0x7e5f78), peat = hex(0x7a6248), leaves = hex(0xc0703a);
@@ -252,8 +257,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
         } else if (B.terraces && n.y < 0.75f) {
           // Cliff faces banded in the sandstone's layers.
           col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
-        } else if ((n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
-                   (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces)) {
+        } else if (gentle ? n.y < 0.42f + 0.08f * patch
+                          : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
+                                (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces)) {
           col = mix(rockA, rockB, fine);
         } else if (m.y > snowLine + patch * 25) {
           col = B.snowy ? mix(snow, grassB, 0.35f + 0.4f * patch + 0.3f * fine) : snow;
