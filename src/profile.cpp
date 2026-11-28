@@ -1,5 +1,6 @@
 #include "profile.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,34 @@ const Jersey kJerseys[] = {
 const int kJerseyCount = int(sizeof(kJerseys) / sizeof(kJerseys[0]));
 
 using nlohmann::json;
+
+namespace {
+json rideJson(const WorkoutSpec& w) {
+  return {{"minutes", w.minutes},     {"reps", w.reps},
+          {"work_min", w.workMin},    {"rest_min", w.restMin},
+          {"effort_pct", w.effortPct}, {"effort_grade", w.effortGrade},
+          {"min_grade", w.minGrade},  {"max_grade", w.maxGrade},
+          {"hill_grade", w.hillGrade}, {"warm_min", w.warmMin},
+          {"cool_min", w.coolMin},    {"difficulty", w.difficulty},
+          {"same_route", w.sameRoute}, {"seed", w.seed}};
+}
+void readRide(const json& j, WorkoutSpec& w) {
+  w.minutes = j.value("minutes", w.minutes);
+  w.reps = j.value("reps", w.reps);
+  w.workMin = j.value("work_min", w.workMin);
+  w.restMin = j.value("rest_min", w.restMin);
+  w.effortPct = j.value("effort_pct", w.effortPct);
+  w.effortGrade = j.value("effort_grade", w.effortGrade);
+  w.minGrade = j.value("min_grade", w.minGrade);
+  w.maxGrade = j.value("max_grade", w.maxGrade);
+  w.hillGrade = j.value("hill_grade", w.hillGrade);
+  w.warmMin = j.value("warm_min", w.warmMin);
+  w.coolMin = j.value("cool_min", w.coolMin);
+  w.difficulty = j.value("difficulty", w.difficulty);
+  w.sameRoute = j.value("same_route", w.sameRoute);
+  w.seed = j.value("seed", w.seed);
+}
+}  // namespace
 
 std::string Profiles::dir() const {
   const char* xdg = std::getenv("XDG_CONFIG_HOME");
@@ -37,6 +66,9 @@ void Profiles::load() {
         pr.bikeKg = p.value("bike_kg", pr.bikeKg);
         pr.ftp = p.value("ftp", pr.ftp);
         pr.jersey = p.value("jersey", 0) % kJerseyCount;
+        pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
+        auto rides = p.value("rides", json::array());
+        for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
         if (p.contains("strava")) {
           auto& s = p["strava"];
           pr.strava.enabled = s.value("enabled", false);
@@ -72,7 +104,11 @@ void Profiles::save() const {
   j["last"] = last;
   j["profiles"] = json::array();
   for (auto& p : list) {
+    json rides = json::array();
+    for (auto& w : p.rides) rides.push_back(rideJson(w));
     j["profiles"].push_back({{"name", p.name},
+                             {"last_card", p.lastCard},
+                             {"rides", rides},
                              {"rider_kg", p.riderKg},
                              {"bike_kg", p.bikeKg},
                              {"ftp", p.ftp},

@@ -15,12 +15,30 @@ const char* modeName(Mode m);
 
 struct WorkoutSpec {
   Mode mode = Mode::Climb;
-  int minutes = 45;  // planned length; it carries on after
+  int minutes = 45;  // planned length; it carries on after (not intervals)
   int reps = 5, workMin = 4, restMin = 3;  // intervals
-  float minGrade = -4, maxGrade = 9;       // random
+  float effortPct = 105;                   // intervals: effort power, % of FTP
+  float effortGrade = 7;                   // intervals: ramps from this to 1.5% steeper
+  float minGrade = -4, maxGrade = 9;       // random: the range; climb: its ramps
+  float hillGrade = 6.5f;                  // rolling: steepest hill
+  int warmMin = 4, coolMin = 6;            // warm-up (not climb); cool-down (intervals)
+  int difficulty = 100;                    // % of each uphill the trainer makes you feel
+  bool sameRoute = false;                  // ride `seed` again rather than a new one
   float ftp = 230, mass = 82;              // rider and bike, kg
   unsigned seed = 1;
 };
+
+// The starting settings for each kind of ride, as the game has always made them.
+inline WorkoutSpec defaultSpec(Mode m) {
+  WorkoutSpec s;
+  s.mode = m;
+  switch (m) {
+    case Mode::Climb: s.minGrade = 5, s.maxGrade = 10.5f; break;
+    case Mode::Intervals: s.warmMin = 8; break;
+    default: break;
+  }
+  return s;
+}
 
 class WorkoutStream {
  public:
@@ -30,12 +48,14 @@ class WorkoutStream {
   std::vector<Segment> nextStage(float target = 4000);
   bool planDone() const { return planIndex_ >= plan_.size(); }
   const WorkoutSpec& spec() const { return spec_; }
+  float plannedMinutes() const { return planned_; }  // at the paces the plan assumes
 
  private:
   WorkoutSpec spec_;
   std::mt19937 rng_;
   std::vector<Segment> plan_;
   size_t planIndex_ = 0;
+  float planned_ = 0;
   Segment carry_;  // the rest of a segment cut at a stage end
   bool hasCarry_ = false;
   int phase_ = 0, sinceRest_ = 0;

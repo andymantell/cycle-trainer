@@ -1,0 +1,172 @@
+// Workout plans, the ride-screen settings that shape them, the difficulty
+// control, and per-profile settings surviving a save and load. No window
+// or GPU needed.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "course.h"
+#include "profile.h"
+#include "ride.h"
+#include "workout.h"
+
+static int failures = 0;
+#define CHECK(c)                                                           \
+  do {                                                                     \
+    if (!(c)) std::printf("FAIL line %d: %s\n", __LINE__, #c), failures++; \
+  } while (0)
+
+// The planned part of a workout, segment by segment.
+static std::vector<Segment> plan(const WorkoutSpec& spec) {
+  WorkoutStream ws(spec);
+  std::vector<Segment> out;
+  for (int i = 0; i < 100 && !ws.planDone(); i++)
+    for (auto& s : ws.nextStage()) out.push_back(s);
+  return out;
+}
+static int count(const std::vector<Segment>& p, const std::string& prefix) {
+  int n = 0;
+  for (auto& s : p) n += s.label.rfind(prefix, 0) == 0;
+  return n;
+}
+static float total(const std::vector<Segment>& p, const std::string& prefix) {
+  float m = 0;
+  for (auto& s : p)
+    if (s.label.rfind(prefix, 0) == 0) m += s.length;
+  return m;
+}
+
+int main() {
+  // Intervals: as many efforts as asked, on ramps around the effort grade,
+  // with warm-up and cool-down there or not.
+  {
+    WorkoutSpec w = defaultSpec(Mode::Intervals);
+    w.seed = 3;
+    w.reps = 6;
+    w.effortGrade = 4;
+    auto p = plan(w);
+    CHECK(count(p, "Effort") >= 6);  // a long effort can be cut across stages
+    for (auto& s : p)
+      if (s.effort) CHECK(s.grade >= 3.0f - 1e-3f && s.grade <= 5.5f + 1e-3f);
+    CHECK(count(p, "Warm-up") > 0);
+    CHECK(count(p, "Cool-down") > 0);
+    CHECK(total(p, "Effort 6 of 6") > 0);
+    CHECK(total(p, "Effort 7") == 0);
+
+    w.warmMin = 0;
+    w.coolMin = 0;
+    auto bare = plan(w);
+    CHECK(count(bare, "Warm-up") == 0);
+    CHECK(count(bare, "Cool-down") == 0);
+
+    // Harder efforts are ridden faster, so the same minutes cover more road.
+    WorkoutSpec easy = w, hard = w;
+    easy.effortPct = 90;
+    hard.effortPct = 130;
+    CHECK(total(plan(hard), "Effort") > total(plan(easy), "Effort") * 1.1f);
+
+    // The planned length follows the settings.
+    WorkoutStream a(w), b([&] { WorkoutSpec x = w; x.reps = 10; return x; }());
+    CHECK(b.plannedMinutes() > a.plannedMinutes() + 20);
+    // ...and matches them: 6 x 4 min efforts, 5 x 3 min recoveries, no warm-up or cool-down.
+    CHECK(std::fabs(a.plannedMinutes() - (6 * 4 + 5 * 3)) < 0.5f);
+  }
+
+  // A big climb's ramps stay in the chosen range (easings go lower).
+  {
+    WorkoutSpec w = defaultSpec(Mode::Climb);
+    w.seed = 11;
+    w.minGrade = 3;
+    w.maxGrade = 5;
+    auto p = plan(w);
+    int ramps = 0;
+    for (auto& s : p)
+      if (s.effort) {
+        CHECK(s.grade <= 5.0f + 1e-3f);
+        ramps++;
+      }
+    CHECK(ramps > 0);
+  }
+
+  // Rolling hills go no steeper than the steepest hill set.
+  {
+    WorkoutSpec w = defaultSpec(Mode::Rolling);
+    w.seed = 5;
+    w.hillGrade = 3;
+    for (auto& s : plan(w)) CHECK(s.grade <= 3.0f + 1e-3f);
+  }
+
+  // Random road stays inside its range.
+  {
+    WorkoutSpec w = defaultSpec(Mode::Random);
+    w.seed = 9;
+    w.minGrade = -2;
+    w.maxGrade = 4;
+    for (auto& s : plan(w))
+      if (s.label != "Rest" && s.label != "Warm-up") CHECK(s.grade >= -2.0f - 1e-3f && s.grade <= 4.0f + 1e-3f);
+  }
+
+  // The same seed rides the same road ("Same as last").
+  {
+    WorkoutSpec w = defaultSpec(Mode::Random);
+    w.seed = 1234;
+    auto a = plan(w), b = plan(w);
+    CHECK(a.size() == b.size());
+    for (size_t i = 0; i < a.size() && i < b.size(); i++) CHECK(a[i].length == b[i].length && a[i].grade == b[i].grade);
+  }
+
+  // Difficulty: uphills scaled, downhills as they are, and an easier
+  // setting climbs faster at the same power.
+  {
+    CHECK(std::fabs(feltGrade(8, 0.5f) - 4) < 1e-4f);
+    CHECK(feltGrade(-5, 0.5f) == -5);
+    CHECK(feltGrade(6, 0) == 0);
+    Course hill = makeCourse("hill", {{3000, 8, "", true}}, 0, 1);
+    auto climb = [&](float difficulty) {
+      RideParams rp;
+      rp.difficulty = difficulty;
+      Ride r;
+      r.s = 200;
+      r.v = 3;
+      for (int i = 0; i < 60 * 60; i++) r.step(hill, 200, 1.0f / 60, rp);
+      return r.distance;
+    };
+    CHECK(climb(0.5f) > climb(1.0f) * 1.3f);
+    CHECK(climb(1.5f) < climb(1.0f));
+  }
+
+  // Ride settings are kept per profile.
+  {
+    std::string dir = std::string(TEST_TMP) + "/workout_test_config";
+    std::filesystem::remove_all(dir);
+    setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+    Profiles ps;
+    ps.load();
+    ps.list[0].name = "Kid";
+    ps.list[0].lastCard = 2;
+    ps.list[0].rides[2].reps = 3;
+    ps.list[0].rides[2].effortPct = 95;
+    ps.list[0].rides[2].difficulty = 60;
+    ps.list[0].rides[0].sameRoute = true;
+    ps.list[0].rides[0].seed = 777;
+    ps.save();
+    Profiles back;
+    back.load();
+    CHECK(back.list[0].name == "Kid");
+    CHECK(back.list[0].lastCard == 2);
+    CHECK(back.list[0].rides[2].reps == 3);
+    CHECK(back.list[0].rides[2].effortPct == 95);
+    CHECK(back.list[0].rides[2].difficulty == 60);
+    CHECK(back.list[0].rides[0].sameRoute);
+    CHECK(back.list[0].rides[0].seed == 777u);
+    CHECK(back.list[0].rides[1].hillGrade == defaultSpec(Mode::Rolling).hillGrade);
+    std::filesystem::remove_all(dir);
+  }
+
+  if (failures) std::printf("%d check(s) failed\n", failures);
+  else std::printf("workout_test: all passed\n");
+  return failures ? 1 : 0;
+}

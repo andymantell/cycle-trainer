@@ -5,7 +5,7 @@
 
 void Ride::step(const Course& c, float watts, float dt, const RideParams& p) {
   power = watts;
-  float g = c.gradeAt(s) / 100.0f;
+  float g = feltGrade(c.gradeAt(s), p.difficulty) / 100.0f;
   float theta = std::atan(g);
   const float G = 9.81f;
   float vEff = std::max(v, 1.0f);  // power over speed is unbounded at a standstill
@@ -20,7 +20,7 @@ void Ride::step(const Course& c, float watts, float dt, const RideParams& p) {
   work += watts * dt;
   // Cadence: what a climber spins, lower on the steep bits; freewheeling
   // when there's no power.
-  float target = watts > 5 ? std::clamp(92.0f - c.gradeAt(s) * 1.6f, 62.0f, 98.0f) : 0.0f;
+  float target = watts > 5 ? std::clamp(92.0f - feltGrade(c.gradeAt(s), p.difficulty) * 1.6f, 62.0f, 98.0f) : 0.0f;
   if (v < 0.3f) target = 0;
   cadence += (target - cadence) * std::min(1.0f, dt * 2.0f);
   crank += cadence / 60.0f * 6.2831853f * dt;

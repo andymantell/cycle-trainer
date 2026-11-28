@@ -33,10 +33,12 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
   std::uniform_real_distribution<float> u(0, 1);
   auto pick = [&](float a, float b) { return a + (b - a) * u(rng_); };
   const float ftp = spec.ftp;
-  float planned = 0;  // minutes
-  auto add = [&](float len, float g, const std::string& label, bool effort = false) {
+  float& planned = planned_;  // minutes
+  // `watts`: the power the plan expects there, for its running time.
+  auto add = [&](float len, float g, const std::string& label, bool effort = false, float watts = 0) {
     plan_.push_back({len, g, label, effort});
-    planned += len / std::max(0.5f, steadySpeed(ftp * (effort ? 1.0f : 0.75f), g, spec_.mass)) / 60.0f;
+    if (watts <= 0) watts = ftp * (effort ? 1.0f : 0.75f);
+    planned += len / std::max(0.5f, steadySpeed(watts, g, spec_.mass)) / 60.0f;
   };
 
   switch (spec.mode) {
@@ -46,9 +48,10 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
       add(pick(900, 1600), pick(0.5f, 2.0f), "Approach");
       add(pick(300, 600), pick(3.0f, 4.5f), "Approach");
       float climbMin = spec.minutes * 0.65f, t = 0;
+      const float lo = std::min(spec.minGrade, spec.maxGrade), hi = std::max(spec.minGrade, spec.maxGrade);
       while (t < climbMin) {
-        float g = pick(5.0f, 10.5f);
-        if (u(rng_) < 0.18f) g = pick(3.0f, 4.5f);  // a brief easing
+        float g = pick(lo, hi);
+        if (u(rng_) < 0.18f) g = pick(lo * 0.6f, lo * 0.9f);  // a brief easing
         float len = pick(250, 700);
         add(len, g, "The climb", true);
         t += len / steadySpeed(ftp * 0.88f, g, spec_.mass) / 60.0f;
@@ -57,24 +60,27 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
       break;
     }
     case Mode::Intervals: {
-      add(lengthFor(4, ftp * 0.6f, 1), 1.0f, "Warm-up");
-      add(lengthFor(4, ftp * 0.7f, 3), 3.0f, "Warm-up");
+      if (spec.warmMin > 0) {
+        add(lengthFor(spec.warmMin * 0.5f, ftp * 0.6f, 1), 1.0f, "Warm-up", false, ftp * 0.6f);
+        add(lengthFor(spec.warmMin * 0.5f, ftp * 0.7f, 3), 3.0f, "Warm-up", false, ftp * 0.7f);
+      }
       for (int r = 1; r <= spec.reps; r++) {
-        float g = pick(6.0f, 8.5f);
-        add(lengthFor(float(spec.workMin), ftp * 1.05f, g), g,
-            "Effort " + std::to_string(r) + " of " + std::to_string(spec.reps), true);
+        float g = std::max(0.5f, pick(spec.effortGrade - 1.0f, spec.effortGrade + 1.5f));
+        float effortW = ftp * spec.effortPct / 100.0f;
+        add(lengthFor(float(spec.workMin), effortW, g), g,
+            "Effort " + std::to_string(r) + " of " + std::to_string(spec.reps), true, effortW);
         if (r < spec.reps) {
           // Over the top, down the far side, then flat to the next one.
-          add(lengthFor(spec.restMin * 0.5f, ftp * 0.4f, -3), -3.0f, "Recover");
-          add(lengthFor(spec.restMin * 0.5f, ftp * 0.55f, 0.5f), 0.5f, "Recover");
+          add(lengthFor(spec.restMin * 0.5f, ftp * 0.4f, -3), -3.0f, "Recover", false, ftp * 0.4f);
+          add(lengthFor(spec.restMin * 0.5f, ftp * 0.55f, 0.5f), 0.5f, "Recover", false, ftp * 0.55f);
         }
       }
-      add(lengthFor(6, ftp * 0.5f, -1), -1.0f, "Cool-down");
+      if (spec.coolMin > 0) add(lengthFor(float(spec.coolMin), ftp * 0.5f, -1), -1.0f, "Cool-down", false, ftp * 0.5f);
       break;
     }
     case Mode::Rolling:
     case Mode::Random:
-      add(lengthFor(4, ftp * 0.6f, 1), 1.0f, "Warm-up");
+      if (spec.warmMin > 0) add(lengthFor(float(spec.warmMin), ftp * 0.6f, 1), 1.0f, "Warm-up");
       while (planned < spec.minutes) {
         Segment g = generate(spec.mode == Mode::Rolling);
         add(g.length, g.grade, g.label, g.effort);
@@ -99,9 +105,9 @@ Segment WorkoutStream::generate(bool rolling) {
     // Up, over, down, along: a hill in four parts, in turn.
     phase_ = (phase_ + 1) % 4;
     switch (phase_) {
-      case 0: return {pick(300, 1100), pick(2.0f, 6.5f), "Rolling", false};
+      case 0: return {pick(300, 1100), pick(std::min(2.0f, spec_.hillGrade), spec_.hillGrade), "Rolling", false};
       case 1: return {pick(100, 300), pick(0.0f, 1.5f), "Rolling", false};
-      case 2: return {pick(300, 900), -pick(1.0f, 5.0f), "Rolling", false};
+      case 2: return {pick(300, 900), -pick(1.0f, std::max(1.0f, spec_.hillGrade * 0.77f)), "Rolling", false};
       default: return {pick(200, 700), pick(-0.5f, 1.5f), "Rolling", false};
     }
   }
