@@ -6,6 +6,7 @@
 #include <functional>
 #include <thread>
 
+#include "biome.h"
 #include "noise.h"
 #include "raymath.h"
 
@@ -61,6 +62,8 @@ struct Peak {
 Terrain::Terrain(const Course& c, const Road& road) {
   const uint32_t seed = c.seed;
   const float halfW = road.width / 2;
+  const Biome& B = biome(c.biome);
+  frozen = B.frozen;
 
   // The block: the course's own road plus a margin. The run-in and run-out
   // carry the road off the edges.
@@ -152,16 +155,19 @@ Terrain::Terrain(const Course& c, const Road& road) {
       float h = base[k];
       float away = smoothstep(halfW + 4, 70, d_[k]);
       // Hills and hollows away from the road, bigger where the land is high.
-      float relief = 22 + 0.25f * (yr[k] - ry0);
+      float relief = (22 + 0.25f * (yr[k] - ry0)) * B.relief;
       h += fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * relief * away;
       // The road runs in a valley: mountains rise towards the block's edges.
       float ex = std::fabs(px - (minX + maxX) / 2) / ((maxX - minX) / 2);
       float ez = std::fabs(pz - (minZ + maxZ) / 2) / ((maxZ - minZ) / 2);
       float edge = smoothstep(0.45f, 1.0f, std::max(ex, ez)) * smoothstep(60, 220, d_[k]);
-      h += edge * edge * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4));
+      h += edge * edge * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains;
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       // Some hollows sink below the water line and make lakes.
-      float hollow = smoothstep(0.15f, 0.55f, fbm(px * 0.004f, pz * 0.004f, seed + 13, 2));
+      float hollow = B.lakes <= 0 ? 0.0f
+                                  : smoothstep(0.15f + 0.3f * (1 - B.lakes), 0.55f + 0.3f * (1 - B.lakes),
+                                               fbm(px * 0.004f, pz * 0.004f, seed + 13, 2));
+      hollow = std::min(hollow, 1.0f);
       h -= hollow * away * (h - waterY + 4) * 0.9f;
       float crest = ridged(px * 0.008f, pz * 0.008f, seed + 7);
       float mtn = h;
@@ -174,6 +180,19 @@ Terrain::Terrain(const Course& c, const Road& road) {
       }
       mtn += ridged(px * 0.03f, pz * 0.03f, seed + 9, 3) * std::min(mtn - h, 40.0f) * 0.35f;
       h += (mtn - h) * smoothstep(25, 90, d_[k]);
+      if (B.sea) {
+        // An island: the land slopes down to beaches and the sea at the edges.
+        float coast = smoothstep(0.45f, 0.92f, std::max(ex, ez) + 0.12f * fbm(px * 0.01f, pz * 0.01f, seed + 23, 2));
+        coast *= smoothstep(halfW + 30, halfW + 130, d_[k]);
+        h += (waterY - 12 - h) * coast;
+      }
+      if (B.terraces) {
+        // Red rock: the land steps down in ledges with sheer faces between.
+        const float step = 7.5f;
+        float f = (h - waterY) / step, fl = std::floor(f);
+        float stepped = waterY + (fl + smoothstep(0.72f, 1.0f, f - fl)) * step;
+        h += (stepped - h) * smoothstep(halfW + 8, halfW + 40, d_[k]);
+      }
       // Cut and fill: the ground meets the road edge and blends out.
       float t = smoothstep(halfW + 0.6f, halfW + 11, d_[k]);
       float flat = yr[k] - 0.12f;
@@ -185,8 +204,8 @@ Terrain::Terrain(const Course& c, const Road& road) {
   float lowY = FLT_MAX;
   for (float v : h_) peakY = std::max(peakY, v), lowY = std::min(lowY, v);
   baseY = std::min(lowY, waterY) - 26;
-  snowLine = climb ? ry1 + 45 : ry1 + 110;
-  treeLine = climb ? ry1 + 12 : ry1 + 70;
+  snowLine = (climb ? ry1 + 45 : ry1 + 110) + B.snowLine;
+  treeLine = (climb ? ry1 + 12 : ry1 + 70) + B.treeLine;
   const float rockLine = climb ? ry1 + 10 : ry1 + 60;
 
   // Low-poly mesh: grid vertices nudged sideways so triangles are
@@ -202,9 +221,11 @@ Terrain::Terrain(const Course& c, const Road& road) {
     return Vector3{minX + x * cell_ + jx, h_[k], minZ + z * cell_ + jz};
   };
 
-  const Color grassA = hex(0x8dbb5a), grassB = hex(0x6c9f4b), grassDark = hex(0x557f43), meadow = hex(0xa9c766),
-              rockA = hex(0x9a958c), rockB = hex(0x857f77), snow = hex(0xf2f5f7), gravel = hex(0xc9b48f),
-              dirt = hex(0x8c6c4a), sand = hex(0xd8c79a), turf = hex(0x8fa860);
+  const Color grassA = B.grassA, grassB = B.grassB, grassDark = B.grassDark, meadow = B.meadow, rockA = B.rockA,
+              rockB = B.rockB, snow = B.snow, gravel = B.verge, dirt = hex(0x8c6c4a), sand = B.sand, turf = B.turf;
+  // Tuscan fields, heather and leaf litter.
+  const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
+  const Color heather = hex(0x8a5a86), peat = hex(0x7a6248), leaves = hex(0xc0703a);
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
@@ -225,19 +246,35 @@ Terrain::Terrain(const Course& c, const Road& road) {
         Color col;
         if (dist < halfW + 1.6f) {
           col = mix(gravel, dirt, fine * 0.3f);
-        } else if (m.y < waterY + 0.8f) {
-          col = sand;  // shore and lake bed
+        } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
+          col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
+        } else if (B.terraces && n.y < 0.75f) {
+          // Cliff faces banded in the sandstone's layers.
+          col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
         } else if ((n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
-                   (m.y > rockLine && n.y < 0.8f && patch > -0.1f)) {
+                   (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces)) {
           col = mix(rockA, rockB, fine);
         } else if (m.y > snowLine + patch * 25) {
-          col = snow;
+          col = B.snowy ? mix(snow, grassB, 0.35f + 0.4f * patch + 0.3f * fine) : snow;
         } else {
           float low = smoothstep(ry0 + (ry1 - ry0) * 0.3f + 5, ry0 - 5, m.y);  // lusher low down
           col = mix(grassA, grassB, patch * 0.8f + 0.5f);
           col = mix(col, meadow, low * 0.6f);
           col = mix(col, grassDark, smoothstep(0.85f, 0.65f, n.y));
           if (m.y > rockLine - 15) col = mix(col, turf, 0.35f);
+          if (B.fields && n.y > 0.9f && dist > halfW + 5) {
+            // A patchwork of fields on a grid turned to the land.
+            float fu = m.x * 0.8f + m.z * 0.6f, fv = -m.x * 0.6f + m.z * 0.8f;
+            int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
+            float edgeU = std::fabs(fu / 46 - cu - 0.5f), edgeV = std::fabs(fv / 34 - cv - 0.5f);
+            if (hash01(cu, cv, seed + 41) > 0.25f && std::max(edgeU, edgeV) < 0.46f)
+              col = mix(fieldCols[int(hash01(cu, cv, seed + 43) * 6) % 6], col, 0.15f * fine);
+          }
+          if (B.heath) {
+            float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);
+            col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.3f, std::fabs(hp)) * 0.75f);
+          }
+          if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
         }
         col = shade(col, 0.95f + 0.1f * fine);
         soup_.at(m).tri(a, b, cc, col);
@@ -246,8 +283,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
 
   // Diorama sides: layered earth from the surface down to the base, with
   // the water's edge where a lake meets the side.
-  const Color topsoil = hex(0x5c4331), strata[4] = {hex(0xb08a63), hex(0x96714f), hex(0xc4a27a), hex(0x8a6a50)},
-              waterSide = hex(0x4a98c4);
+  const Color topsoil = B.topsoil, *strata = B.strata, waterSide = B.waterSide;
   auto side = [&](Vector3 a, Vector3 b) {
     Soup& s = soup_.at(Vector3Lerp(a, b, 0.5f));
     float top = std::min(a.y, b.y);
@@ -271,7 +307,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
   }
   // The water's surface, one sheet across the block: the land hides it
   // everywhere but the hollows.
-  waterSoup_.quad({minX, waterY, minZ}, {maxX, waterY, minZ}, {maxX, waterY, maxZ}, {minX, waterY, maxZ}, hex(0x5fb0d8));
+  waterSoup_.quad({minX, waterY, minZ}, {maxX, waterY, minZ}, {maxX, waterY, maxZ}, {minX, waterY, maxZ}, B.waterTop);
   {
     const Color wood = hex(0x6b4528), woodTop = hex(0x7d5433);
     const float m = 3, hgt = 6;

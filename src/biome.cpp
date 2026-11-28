@@ -1,0 +1,236 @@
+#include "biome.h"
+
+#include <algorithm>
+#include <cmath>
+#include <random>
+
+namespace {
+
+Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255}; }
+
+Biome alpine() {
+  Biome b{};
+  b.id = BiomeId::Alpine, b.name = "Alpine", b.key = "alpine";
+  b.grassA = hex(0x8dbb5a), b.grassB = hex(0x6c9f4b), b.grassDark = hex(0x557f43), b.meadow = hex(0xa9c766);
+  b.turf = hex(0x8fa860), b.rockA = hex(0x9a958c), b.rockB = hex(0x857f77), b.snow = hex(0xf2f5f7);
+  b.sand = hex(0xd8c79a), b.verge = hex(0xc9b48f);
+  b.strata[0] = hex(0xb08a63), b.strata[1] = hex(0x96714f), b.strata[2] = hex(0xc4a27a), b.strata[3] = hex(0x8a6a50);
+  b.topsoil = hex(0x5c4331), b.waterTop = hex(0x5fb0d8), b.waterSide = hex(0x4a98c4);
+  b.trees = {"pine", 3}, b.highTrees = {"pine", 3};
+  b.rocks = {"rock", 3}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 0};
+  b.light = Light{};
+  return b;
+}
+
+Biome autumn() {
+  Biome b = alpine();
+  b.id = BiomeId::Autumn, b.name = "Autumn woods", b.key = "autumn";
+  b.grassA = hex(0x9aa457), b.grassB = hex(0x7d8c45), b.grassDark = hex(0x6b6a3a), b.meadow = hex(0xc29a4a);
+  b.turf = hex(0xb07a3e), b.verge = hex(0xa8865a);
+  b.relief = 0.8f, b.mountains = 0.45f, b.lakes = 0.8f;
+  b.snowLine = 400, b.treeLine = 250;
+  b.trees = {"autumn", 4}, b.highTrees = {"birch", 2}, b.forest = 1.35f;
+  b.cover = {"toadstool", 0}, b.house = {"cottage", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
+  b.light.sunDir = {-0.6f, 0.5f, -0.6f};
+  b.light.sunColor = {1.6f, 1.2f, 0.85f};
+  b.light.skyColor = {0.45f, 0.48f, 0.58f};
+  b.light.groundColor = {0.34f, 0.24f, 0.15f};
+  b.light.skyTop = {132, 160, 200, 255}, b.light.skyHorizon = {240, 222, 196, 255};
+  return b;
+}
+
+Biome canyon() {
+  Biome b = alpine();
+  b.id = BiomeId::Canyon, b.name = "Red rock canyon", b.key = "canyon";
+  b.grassA = hex(0xc98a58), b.grassB = hex(0xb9764a), b.grassDark = hex(0xa5603c), b.meadow = hex(0xd9a66e);
+  b.turf = hex(0xc28552), b.rockA = hex(0xb4583a), b.rockB = hex(0x9c4a30), b.sand = hex(0xe2c08c);
+  b.verge = hex(0xd8aa78), b.snow = hex(0xf0e2cc);
+  b.strata[0] = hex(0xc8683e), b.strata[1] = hex(0xe0a06a), b.strata[2] = hex(0xb0502f), b.strata[3] = hex(0xd88a56);
+  b.topsoil = hex(0x9a5534), b.waterTop = hex(0x4fb3b0), b.waterSide = hex(0x3f9e9c);
+  b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0.25f, b.terraces = true;
+  b.snowLine = 2000, b.treeLine = 400;
+  b.trees = {"cactus", 2}, b.highTrees = {"cactus", 2}, b.forest = 0.22f;
+  b.rocks = {"redrock", 3}, b.cover = {"scrub", 2}, b.house = {"adobe", 0}, b.animal = {};
+  b.clouds = 5;
+  b.light.sunDir = {-0.5f, 0.7f, -0.5f};
+  b.light.sunColor = {1.75f, 1.42f, 1.05f};
+  b.light.skyColor = {0.42f, 0.55f, 0.74f};
+  b.light.groundColor = {0.42f, 0.26f, 0.16f};
+  b.light.skyTop = {84, 150, 220, 255}, b.light.skyHorizon = {246, 220, 186, 255};
+  return b;
+}
+
+Biome winter() {
+  Biome b = alpine();
+  b.id = BiomeId::Winter, b.name = "Winter", b.key = "winter";
+  b.grassA = hex(0xeef3f7), b.grassB = hex(0xdfe8f0), b.grassDark = hex(0xc9d6e2), b.meadow = hex(0xf6f8fa);
+  b.turf = hex(0xe6edf3), b.rockA = hex(0x7d7f86), b.rockB = hex(0x6a6c73), b.snow = hex(0xffffff);
+  b.sand = hex(0xd5dde4), b.verge = hex(0xb8b2a8);
+  b.waterTop = hex(0xbfe0ee), b.waterSide = hex(0x9ccbe0);
+  b.snowy = true, b.frozen = true, b.snowLine = -2000;
+  b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 1.1f;
+  b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
+  b.light.sunDir = {-0.62f, 0.42f, -0.6f};
+  b.light.sunColor = {1.3f, 1.22f, 1.18f};
+  b.light.skyColor = {0.5f, 0.6f, 0.75f};
+  b.light.groundColor = {0.42f, 0.44f, 0.48f};
+  b.light.skyTop = {150, 182, 218, 255}, b.light.skyHorizon = {232, 238, 246, 255};
+  return b;
+}
+
+Biome coast() {
+  Biome b = alpine();
+  b.id = BiomeId::Coast, b.name = "Coast", b.key = "coast";
+  b.grassA = hex(0x9cc062), b.grassB = hex(0x84ad55), b.grassDark = hex(0x6b9648), b.meadow = hex(0xb9cf72);
+  b.turf = hex(0xa8b866), b.sand = hex(0xead8a6), b.verge = hex(0xdcc89a);
+  b.rockA = hex(0xa69f92), b.rockB = hex(0x8f887c);
+  b.waterTop = hex(0x3fa6cf), b.waterSide = hex(0x2f8fbf);
+  b.relief = 0.75f, b.mountains = 0, b.lakes = 0.4f, b.sea = true;
+  b.snowLine = 1000, b.treeLine = 300;
+  b.trees = {"palm", 2}, b.highTrees = {"pine", 3}, b.forest = 0.55f;
+  b.cover = {"marram", 0}, b.house = {"beachhut", 4}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.clouds = 12;
+  b.light.sunColor = {1.6f, 1.45f, 1.2f};
+  b.light.skyColor = {0.4f, 0.56f, 0.76f};
+  b.light.groundColor = {0.32f, 0.3f, 0.24f};
+  b.light.skyTop = {80, 160, 230, 255}, b.light.skyHorizon = {214, 236, 246, 255};
+  return b;
+}
+
+Biome tuscany() {
+  Biome b = alpine();
+  b.id = BiomeId::Tuscany, b.name = "Tuscan hills", b.key = "tuscany";
+  b.grassA = hex(0xa9b862), b.grassB = hex(0x93a656), b.grassDark = hex(0x7d8e4a), b.meadow = hex(0xc8c072);
+  b.turf = hex(0xb9b06a), b.verge = hex(0xd9c49a), b.rockA = hex(0xc2b29a), b.rockB = hex(0xa89880);
+  b.strata[0] = hex(0xc9a47a), b.strata[1] = hex(0xb58c62), b.strata[2] = hex(0xd8b88c), b.strata[3] = hex(0xa98060);
+  b.relief = 0.9f, b.mountains = 0.35f, b.lakes = 0.35f, b.fields = true;
+  b.snowLine = 1500, b.treeLine = 500;
+  b.trees = {"olive", 2}, b.highTrees = {"cypress", 2}, b.forest = 0.45f;
+  b.cover = {"haybale", 2}, b.house = {"farmhouse", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.clouds = 8;
+  b.light.sunDir = {-0.6f, 0.5f, -0.6f};
+  b.light.sunColor = {1.75f, 1.38f, 0.95f};
+  b.light.skyColor = {0.44f, 0.52f, 0.66f};
+  b.light.groundColor = {0.38f, 0.3f, 0.2f};
+  b.light.skyTop = {110, 162, 214, 255}, b.light.skyHorizon = {246, 228, 196, 255};
+  return b;
+}
+
+Biome moor() {
+  Biome b = alpine();
+  b.id = BiomeId::Moor, b.name = "Highland moor", b.key = "moor";
+  b.grassA = hex(0x8f9a5c), b.grassB = hex(0x7a8650), b.grassDark = hex(0x646e44), b.meadow = hex(0x9fa868);
+  b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0), b.waterSide = hex(0x3f7c9c);
+  b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
+  b.snowLine = 600, b.treeLine = -40;
+  b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
+  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.clouds = 22;
+  b.light.sunDir = {-0.5f, 0.55f, -0.62f};
+  b.light.sunColor = {1.35f, 1.25f, 1.1f};
+  b.light.skyColor = {0.48f, 0.54f, 0.64f};
+  b.light.groundColor = {0.3f, 0.28f, 0.24f};
+  b.light.skyTop = {120, 146, 178, 255}, b.light.skyHorizon = {214, 222, 226, 255};
+  return b;
+}
+
+const Biome* table() {
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor()};
+  return t;
+}
+
+}  // namespace
+
+std::string PropSet::pick(float r) const {
+  if (variants <= 0) return name;
+  int k = std::clamp(int(r * float(variants)), 0, variants - 1);
+  return name + "_" + std::to_string(k);
+}
+
+const Biome& biome(BiomeId id) { return table()[std::clamp(int(id), 0, kBiomeCount - 1)]; }
+const char* biomeKey(BiomeId id) { return biome(id).key; }
+
+bool biomeFromKey(const std::string& key, BiomeId* out) {
+  for (int i = 0; i < kBiomeCount; i++)
+    if (key == table()[i].key) {
+      *out = BiomeId(i);
+      return true;
+    }
+  return false;
+}
+
+BiomeId stageBiome(int scenery, unsigned rideSeed, int index) {
+  if (scenery >= 1 && scenery <= kBiomeCount) return BiomeId(scenery - 1);
+  // Mixed: walk a shuffled order of every biome, reshuffling each lap so
+  // the same one never comes twice running.
+  int lap = index / kBiomeCount, at = index % kBiomeCount;
+  auto order = [&](int l) {
+    std::vector<int> o(kBiomeCount);
+    for (int i = 0; i < kBiomeCount; i++) o[size_t(i)] = i;
+    std::mt19937 rng(rideSeed * 2654435761u + unsigned(l) * 40503u + 11u);
+    std::shuffle(o.begin(), o.end(), rng);
+    return o;
+  };
+  std::vector<int> o = order(lap);
+  if (lap > 0) {
+    // Don't start a lap with the biome the last one ended on.
+    int prevLast = order(lap - 1).back();
+    if (o.front() == prevLast) std::swap(o.front(), o.back());
+  }
+  return BiomeId(o[size_t(at)]);
+}
+
+std::string climbName(BiomeId id, unsigned seed) {
+  // Plain ASCII: the HUD font has no accents.
+  static const char* kNames[kBiomeCount][8] = {
+      {},
+      {"Beech Hanger", "Oakwood Hill", "Foxholes Bank", "Kingswood Climb", "Bramble Edge", "Owl Wood Hill",
+       "Hazel Hollow", "Chestnut Ride"},
+      {"Red Rock Pass", "Coyote Mesa", "Slickrock Rim", "Hoodoo Ridge", "Lizard Butte", "Painted Wall",
+       "Juniper Notch", "Sandstone Saddle"},
+      {"Frostpeak Pass", "Snowdrift Col", "Icefall Ridge", "Polar Saddle", "Whiteout Hill", "Glacier Gap",
+       "Pinecone Pass", "Blizzard Brow"},
+      {"Gull Head", "Lighthouse Hill", "Cap Bleu", "Smugglers Climb", "Seal Point", "Cliff Top Road",
+       "Saltwind Rise", "Kestrel Head"},
+      {"Passo del Cipresso", "Monte Uliveto", "Colle del Vino", "Poggio del Sole", "Passo del Grano",
+       "Monte Girasole", "Colle Rosso", "Poggio Antico"},
+      {"Heather Pike", "Black Fell", "Curlew Moss", "Stag Brow", "Grey Mare Rigg", "Bog Hall Bank",
+       "Windy Knott", "Peat Moss Edge"},
+  };
+  if (id == BiomeId::Alpine) return "";
+  return kNames[int(id)][seed % 8];
+}
+
+std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed) {
+  std::mt19937 rng(seed * 7u + 3u);
+  std::uniform_real_distribution<float> u(0, 1);
+  std::vector<Segment> out;
+  for (const Segment& s : segs) {
+    float left = s.length;
+    bool up = u(rng) < 0.5f;
+    while (left > 0) {
+      // A pair: the same length steeper then easier (or the other way).
+      float piece = 40 + 120 * u(rng);
+      if (left < 2 * piece + 60) piece = left / 2;
+      if (piece < 25) {  // too short to split: keep it as it is
+        Segment t = s;
+        t.length = left;
+        out.push_back(t);
+        break;
+      }
+      float j = 1.0f + 2.5f * u(rng);
+      // Keep both halves inside what a trainer can sensibly do.
+      j = std::min({j, 15.0f - s.grade, s.grade + 12.0f});
+      j = std::max(0.0f, j);
+      for (int k = 0; k < 2; k++) {
+        Segment t = s;
+        t.length = piece;
+        t.grade = s.grade + ((k == 0) == up ? j : -j);
+        out.push_back(t);
+      }
+      left -= 2 * piece;
+      up = !up;
+    }
+  }
+  return out;
+}
