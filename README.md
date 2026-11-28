@@ -138,11 +138,13 @@ GitHub builds the game and runs the tests on every pull request and push
 to `main` (`.github/workflows/build.yml`); each run keeps the packed game
 and two screenshots taken from it as the run's artifact.
 
-**Making a release:** Actions › Release › Run workflow, and type a version
-like `1.2.0` (or push a tag `v1.2.0`, or make a release with a new `v1.2.0`
-tag on the Releases page). It builds that commit, runs the tests, and
+**Making a release:** on GitHub, Releases › Draft a new release, create a
+new tag like `v1.2.0` on `main`, and Publish. The Release workflow
+(`.github/workflows/release.yml`) then builds that tag, runs the tests, and
 attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256` to the
-release. Versions go `vMAJOR.MINOR.PATCH`, and only ever upwards.
+release, which takes a couple of minutes; the game ignores the release
+until they're there. Tags go `vMAJOR.MINOR.PATCH`, and only ever upwards;
+pre-releases are skipped by the game.
 
 **First install on the laptop** (into `~/cycle-trainer`):
 
