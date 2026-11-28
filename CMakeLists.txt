@@ -44,6 +44,7 @@ add_executable(trainer
   src/ride.cpp
   src/workout.cpp
   src/stage.cpp
+  src/biome.cpp
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
@@ -74,6 +75,12 @@ target_include_directories(workout_test PRIVATE src)
 target_link_libraries(workout_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
+
+add_executable(world_test test/world_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(world_test PRIVATE src)
+target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME world COMMAND world_test)
 
 add_executable(updater_test test/updater_test.cpp src/updater.cpp)
 target_include_directories(updater_test PRIVATE src)
