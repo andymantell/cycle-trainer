@@ -29,6 +29,7 @@ inline Mode cardMode(int card) {
 }
 
 struct Profile {
+  std::string id;  // stable, for the profile's ride folder; made on first save
   std::string name = "Rider";
   float riderKg = 75, bikeKg = 8;
   float ftp = 220;
@@ -61,8 +62,10 @@ struct Profiles {
   AppConfig app;
 
   void load();
-  void save() const;
+  void save();
   std::string dir() const;
+  // Where a profile's rides are kept (see ride_log.h).
+  std::string ridesDir(const Profile& p) const { return dir() + "/rides/" + p.id; }
 };
 
 struct Jersey {

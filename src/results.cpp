@@ -1,0 +1,127 @@
+#include "results.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+
+std::string clockText(float seconds) {
+  int t = int(seconds);
+  char b[32];
+  if (t >= 3600) std::snprintf(b, sizeof b, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+  else std::snprintf(b, sizeof b, "%d:%02d", t / 60, t % 60);
+  return b;
+}
+
+void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, int difficulty,
+                         bool saved) {
+  s_ = s;
+  samples_ = std::move(samples);
+  rider_ = std::move(rider);
+  difficulty_ = difficulty;
+  saved_ = saved;
+  choice_ = 1;
+  feel_ = Feel::Unsaid;
+}
+
+bool ResultsScreen::frame() {
+  const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
+  hud_.text("Ride done", W / 2, 60 * k, 84 * k, WHITE, 1);
+  char when[64] = "";
+  std::time_t t = std::time_t(s_.start);
+  if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b, %H:%M", lt);
+  hud_.text(rider_ + "  \xC2\xB7  " + s_.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
+
+  // The numbers, as tiles.
+  char b[6][32];
+  std::snprintf(b[0], 32, "%s", clockText(s_.seconds).c_str());
+  std::snprintf(b[1], 32, "%.1f km", s_.distance / 1000);
+  std::snprintf(b[2], 32, "%d m", int(std::lround(s_.climbed)));
+  std::snprintf(b[3], 32, "%d W", int(std::lround(s_.avgPower)));
+  std::snprintf(b[4], 32, "%d W", int(std::lround(s_.normPower)));
+  std::snprintf(b[5], 32, "%d W", int(std::lround(s_.maxPower)));
+  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER"};
+  float tw = 260 * k, th = 130 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 230 * k;
+  for (int i = 0; i < 6; i++) {
+    Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
+    hud_.panel(r);
+    hud_.text(b[i], r.x + tw / 2, r.y + 18 * k, 56 * k, kInk, 1);
+    hud_.text(labels[i], r.x + tw / 2, r.y + 90 * k, 20 * k, kSoft, 1);
+  }
+
+  // The road's profile, distance along and height up, coloured by grade.
+  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, 250 * k};
+  hud_.panel({pr.x - 20 * k, pr.y - 16 * k, pr.width + 40 * k, pr.height + 32 * k});
+  if (samples_.size() >= 2 && samples_.back().distance > 10) {
+    float lo = samples_[0].elevation, hi = lo;
+    for (auto& s : samples_) lo = std::min(lo, s.elevation), hi = std::max(hi, s.elevation);
+    hi = std::max(hi, lo + 30);
+    const float dist = samples_.back().distance, base = pr.y + pr.height - 30 * k, span = pr.height - 60 * k;
+    const int cols = 200;
+    size_t j = 0;
+    auto elevAt = [&](float d) {
+      while (j + 1 < samples_.size() && samples_[j + 1].distance < d) j++;
+      const RideSample &a = samples_[j], &c = samples_[std::min(j + 1, samples_.size() - 1)];
+      float f = c.distance > a.distance ? std::clamp((d - a.distance) / (c.distance - a.distance), 0.0f, 1.0f) : 0;
+      return a.elevation + (c.elevation - a.elevation) * f;
+    };
+    float prevE = elevAt(0);
+    for (int i = 0; i < cols; i++) {
+      float d1 = dist * float(i + 1) / cols, e1 = elevAt(d1);
+      float grade = (e1 - prevE) / (dist / cols) * 100;
+      float xa = pr.x + pr.width * float(i) / cols, xb = pr.x + pr.width * float(i + 1) / cols;
+      float ya = base - (prevE - lo) / (hi - lo) * span, yb = base - (e1 - lo) / (hi - lo) * span;
+      Color c = Hud::gradeColour(grade);
+      DrawTriangle({xa, ya}, {xa, base}, {xb, base}, c);
+      DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, c);
+      prevE = e1;
+    }
+    std::snprintf(b[0], 32, "%d m", int(std::lround(hi)));
+    hud_.text(b[0], pr.x + 8 * k, pr.y + 4 * k, 22 * k, kSoft);
+    std::snprintf(b[0], 32, "%.1f km", dist / 1000);
+    hud_.text(b[0], pr.x + pr.width - 8 * k, base + 4 * k, 22 * k, kSoft, -1);
+  } else {
+    hud_.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kSoft, 1);
+  }
+
+  // How did it feel? The answer sets next time's difficulty for this ride.
+  hud_.text("How did that feel?", W / 2, 700 * k, 44 * k, WHITE, 1);
+  const char* answers[] = {"Too easy", "About right", "Too hard"};
+  float bw = 300 * k, bh = 84 * k, bx0 = W / 2 - (3 * bw + 2 * 30 * k) / 2, by = 770 * k;
+  Vector2 mouse = GetMousePosition();
+  if (feel_ == Feel::Unsaid) {
+    if (IsKeyPressed(KEY_LEFT)) choice_ = std::max(0, choice_ - 1);
+    if (IsKeyPressed(KEY_RIGHT)) choice_ = std::min(2, choice_ + 1);
+  }
+  bool picked = false;
+  for (int i = 0; i < 3; i++) {
+    Rectangle r{bx0 + float(i) * (bw + 30 * k), by, bw, bh};
+    bool hover = CheckCollisionPointRec(mouse, r);
+    if (feel_ == Feel::Unsaid && hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) choice_ = i, picked = true;
+    bool on = i == choice_;
+    bool chosen = feel_ != Feel::Unsaid && int(feel_) - 1 == i;
+    hud_.panel(r, chosen ? Color{31, 143, 214, 255} : on ? Color{255, 255, 255, 250} : Color{255, 252, 245, 200});
+    if (on && feel_ == Feel::Unsaid) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
+    hud_.text(answers[i], r.x + bw / 2, r.y + 22 * k, 38 * k, chosen ? WHITE : kInk, 1);
+  }
+  bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
+  if (feel_ == Feel::Unsaid && (picked || enter)) {
+    feel_ = Feel(choice_ + 1);
+    enter = false;  // this press answered; the next one leaves
+  }
+  std::string note;
+  if (feel_ != Feel::Unsaid) {
+    int next = nextDifficulty(difficulty_, feel_);
+    if (next == difficulty_) note = "Next time: the same";
+    else note = std::string("Next time this ride's hills will feel ") + (next < difficulty_ ? "easier" : "harder") +
+                " (difficulty " + std::to_string(next) + "%)";
+  }
+  if (!saved_) note += note.empty() ? "Too short to save" : "  \xC2\xB7  too short to save";
+  if (!note.empty()) hud_.text(note, W / 2, by + bh + 26 * k, 30 * k, WHITE, 1);
+
+  const char* hint = feel_ == Feel::Unsaid ? "Left/Right: choose   Enter: answer   Esc: skip" : "Enter: back to the rides";
+  float hw = hud_.measure(hint, 24 * k) + 60 * k;
+  hud_.panel({W / 2 - hw / 2, H - 80 * k, hw, 50 * k});
+  hud_.text(hint, W / 2, H - 68 * k, 24 * k, kSoft, 1);
+  return (feel_ != Feel::Unsaid && (enter || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))) || IsKeyPressed(KEY_ESCAPE);
+}

@@ -4,7 +4,7 @@
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
 //           sweetspot|pyramid|overunders|3030|tempo|sprints]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
-//           [--view follow|overview|menu] [--zoom Z] [--size WxH]
+//           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
@@ -32,6 +32,8 @@
 #include "raylib.h"
 #include "raymath.h"
 #include "renderer.h"
+#include "results.h"
+#include "ride_log.h"
 #include "ride.h"
 #include "rider.h"
 #include "rlgl.h"
@@ -241,12 +243,15 @@ int main(int argc, char** argv) {
   Lens lens;
   Menu menu(profiles, hud);
   menu.show(args.screen);
-  enum class State { Menu, Loading, Riding } state = State::Menu;
+  enum class State { Menu, Loading, Riding, Results } state = State::Menu;
+  RideLog log;
+  ResultsScreen results(hud);
+  bool confirmEnd = false;  // Esc mid-ride asks first
 
   // A diorama to sit behind the menus, built while they're up.
   std::unique_ptr<Stage> backdrop;
   std::future<std::unique_ptr<Stage>> backdropF;
-  if (!bench && (!shotMode || args.view == "menu")) {
+  if (!bench && (!shotMode || args.view == "menu" || args.view == "results")) {
     WorkoutSpec show = defaultSpec(Mode::Climb);
     show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
     Journey j(show, false);
@@ -284,6 +289,8 @@ int main(int argc, char** argv) {
     params.crr = bikeCrr(Bike(m.spec.bike));
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
+    confirmEnd = false;
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode));
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -318,6 +325,19 @@ int main(int argc, char** argv) {
     profiles.last = 0;
     startRide(m);
   }
+
+  // The ride's over: keep it, then show what it came to.
+  auto endRide = [&]() {
+    Profile& p = profiles.list[size_t(profiles.last)];
+    if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
+    RideSummary sum = log.summary(ride);
+    bool keep = worthKeeping(sum);
+    if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
+    int diff = int(std::lround(params.difficulty * 100));
+    results.open(sum, log.samples(), p.name, diff, keep);
+    confirmEnd = false;
+    state = State::Results;
+  };
 
   // Swap to the stage that's been building, keeping the rider's overrun.
   auto adoptNext = [&]() {
@@ -354,8 +374,10 @@ int main(int argc, char** argv) {
         // Ride the first N seconds without drawing, building stages as needed.
         for (float t = 0; t < args.secs; t += 1.0f / 60) {
           ride.step(stage->course, fake.watts(stage->course, ride), 1.0f / 60, params);
+          log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
           if (ride.s > stage->course.length) adoptNext();
         }
+        if (args.view == "results") endRide();
       }
     }
 
@@ -379,9 +401,18 @@ int main(int argc, char** argv) {
       }
       if (IsKeyPressed(KEY_SPACE)) paused = !paused;
       if (IsKeyPressed(KEY_F1)) showFps = !showFps;
-      if (IsKeyPressed(KEY_ESCAPE)) state = State::Menu;
+      if (confirmEnd) {
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_Y)) endRide();
+        else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_N)) confirmEnd = false;
+      } else if (IsKeyPressed(KEY_ESCAPE)) {
+        if (ride.distance < 50) state = State::Menu;  // barely started: nothing to keep
+        else confirmEnd = true;
+      }
+    }
+    if (state == State::Riding) {
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
-      if (!paused && !shotMode) ride.step(stage->course, fake.watts(stage->course, ride), dt, params);
+      if (!paused && !confirmEnd && !shotMode) ride.step(stage->course, fake.watts(stage->course, ride), dt, params);
+      log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
       // Off the end of the stage: fly out, swap, fly in.
       if (ride.s > stage->course.length && trans < 0 &&
@@ -477,9 +508,31 @@ int main(int argc, char** argv) {
       hud.panel({GetScreenWidth() / 2 - 300 * k, GetScreenHeight() / 2 - 50 * k, 600 * k, 100 * k});
       hud.text(msg, GetScreenWidth() / 2.0f - hud.measure("Building your mountain", 40 * k) / 2,
                GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
+    } else if (state == State::Results) {
+      if (results.frame()) {
+        // Keep the answer with the ride, and set next time's difficulty.
+        Profile& p = profiles.list[size_t(profiles.last)];
+        Feel f = results.feel();
+        RideSummary sum = log.summary(ride);
+        sum.feel = f;
+        if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
+        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards) {
+          int& d = p.rides[size_t(rideCard)].difficulty;
+          d = nextDifficulty(int(std::lround(params.difficulty * 100)), f);
+        }
+        profiles.save();
+        state = State::Menu;
+        menu.show(3);  // back to the ride screen
+      }
     } else if (blend > 0.5f) {
       hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty,
                profiles.list[size_t(profiles.last)].ftp);
+      if (confirmEnd) {
+        float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
+        hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
+        hud.text("End the ride?", W / 2, H / 2 - 70 * k, 56 * k, kInk, 1);
+        hud.text("Enter: end and see how it went     Esc: keep riding", W / 2, H / 2 + 20 * k, 28 * k, kSoft, 1);
+      }
     }
     EndDrawing();
     frames++;

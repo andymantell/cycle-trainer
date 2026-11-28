@@ -1,0 +1,123 @@
+// The ride log (a sample a second, normalised power), saved rides per
+// profile, the difficulty nudge from "how did that feel?", and profile ids.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <set>
+#include <string>
+
+#include "profile.h"
+#include "ride_log.h"
+
+static int failures = 0;
+#define CHECK(c)                                                           \
+  do {                                                                     \
+    if (!(c)) std::printf("FAIL line %d: %s\n", __LINE__, #c), failures++; \
+  } while (0)
+
+int main() {
+  // A sample per whole second, however the frames fall.
+  {
+    RideLog log;
+    log.start(1000, "Random");
+    Ride r;
+    for (int i = 0; i < 600; i++) {  // 10 s at 60 fps
+      r.time += 1.0f / 60;
+      r.distance += 0.1f;
+      r.power = 200;
+      log.update(r, 500);
+    }
+    CHECK(log.samples().size() >= 10 && log.samples().size() <= 11);
+    r.time += 2.5f;  // a long frame
+    log.update(r, 500);
+    CHECK(log.samples().size() >= 12 && log.samples().size() <= 13);
+    CHECK(log.samples().back().elevation == 500);
+  }
+
+  // Normalised power: steady power is itself; surges count for more than
+  // their average.
+  {
+    RideLog steady, surgy;
+    steady.start(0, "x");
+    surgy.start(0, "x");
+    Ride a, b;
+    for (int s = 0; s < 1200; s++) {
+      a.time = b.time = float(s);
+      a.power = 200;
+      b.power = (s / 60) % 2 ? 300 : 100;  // a minute hard, a minute easy: averages 200
+      steady.update(a, 0);
+      surgy.update(b, 0);
+    }
+    CHECK(std::fabs(steady.normalisedPower() - 200) < 0.5f);
+    CHECK(surgy.normalisedPower() > 215);
+  }
+
+  // Too easy: harder next time; too hard: easier; within 0 to 150%.
+  CHECK(nextDifficulty(100, Feel::TooEasy) == 110);
+  CHECK(nextDifficulty(100, Feel::TooHard) == 90);
+  CHECK(nextDifficulty(100, Feel::AboutRight) == 100);
+  CHECK(nextDifficulty(150, Feel::TooEasy) == 150);
+  CHECK(nextDifficulty(0, Feel::TooHard) == 0);
+
+  // Too short a ride isn't kept.
+  {
+    RideSummary s;
+    s.seconds = 30;
+    s.distance = 200;
+    CHECK(!worthKeeping(s));
+    s.seconds = 600;
+    s.distance = 4000;
+    CHECK(worthKeeping(s));
+  }
+
+  std::string dir = std::string(TEST_TMP) + "/ride_log_test_config";
+  std::filesystem::remove_all(dir);
+
+  // Saved rides: added in order, the newest rewritten with its feel.
+  {
+    std::string rides = dir + "/rides/abc";
+    RideSummary a;
+    a.start = 100, a.workout = "Random", a.seconds = 1500, a.distance = 10700, a.normPower = 185;
+    RideSummary b = a;
+    b.start = 200, b.workout = "Sweet spot";
+    CHECK(saveRide(rides, a));
+    CHECK(saveRide(rides, b));
+    b.feel = Feel::TooHard;
+    CHECK(saveRide(rides, b, true));
+    auto back = loadRides(rides);
+    CHECK(back.size() == 2);
+    CHECK(back[0].workout == "Random" && back[0].feel == Feel::Unsaid);
+    CHECK(back[1].workout == "Sweet spot" && back[1].feel == Feel::TooHard);
+    CHECK(std::fabs(back[0].normPower - 185) < 0.01f);
+    CHECK(loadRides(dir + "/rides/none").empty());
+  }
+
+  // Profiles get lasting, distinct ids, so renaming keeps the rides.
+  {
+    setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+    Profiles ps;
+    ps.load();
+    ps.list.push_back(Profile{});
+    ps.list[1].id = ps.list[0].id;  // a clash to sort out
+    ps.save();
+    std::set<std::string> ids;
+    for (auto& p : ps.list) {
+      CHECK(!p.id.empty());
+      ids.insert(p.id);
+    }
+    CHECK(ids.size() == 2);
+    std::string first = ps.list[0].id;
+    ps.list[0].name = "Renamed";
+    ps.save();
+    Profiles back;
+    back.load();
+    CHECK(back.list[0].id == first);
+    CHECK(back.ridesDir(back.list[0]) == ps.ridesDir(ps.list[0]));
+  }
+  std::filesystem::remove_all(dir);
+
+  if (failures) std::printf("%d check(s) failed\n", failures);
+  else std::printf("ride_log_test: all passed\n");
+  return failures ? 1 : 0;
+}

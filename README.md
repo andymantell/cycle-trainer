@@ -29,7 +29,15 @@ cmake --build build
 
 **Riding:** Up/Down change the fake trainer's power by 10 W, + and - change
 the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
-goes back to the menus.
+asks whether to end the ride (Enter ends it, Esc rides on; a ride under
+50 m just goes back to the menus).
+
+**After a ride:** the results screen shows the time, distance, climbing,
+average, normalised and maximum power and the road's profile, then asks
+how it felt. Too easy makes that ride's hills 10% harder next time (the
+difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
+more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`;
+R on the profile screen lists them.
 
 Stills without a display (this is how the pictures in `docs/shots` are made):
 
@@ -37,7 +45,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu   --screen 0-3 (which menu)   --zoom Z   --size WxH
+#   --view follow|overview|menu|results   --screen 0-4 (which menu; 4 the ride history)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)
 ```
 
@@ -279,7 +287,6 @@ together and turns them every frame, so the legs follow the real cadence.
 
 - Talking to the Zwift Hub over Bluetooth FTMS (power, cadence in; grade out).
 - FIT file recording and the Strava upload.
-- A results screen at the end of a ride.
 - Any test on the Dell itself. Everything so far has run under Mesa's
   software renderer in a cloud container, so frame rates from here mean
   nothing for the HD 4000: run `--bench` on the laptop.
