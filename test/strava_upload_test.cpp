@@ -137,7 +137,7 @@ int main() {
     CHECK(count[21] == 2);  // timer start and stop
   }
 
-  std::string tmp = std::string(TEST_TMP) + "/strava_upload_test";
+  std::string tmp = std::string(TEST_TMP) + "/strava_upload_test.tmp";  // not the test's own name: that is the executable
   std::filesystem::remove_all(tmp);
   std::filesystem::create_directories(tmp);
   std::string fit = tmp + "/ride.fit";
