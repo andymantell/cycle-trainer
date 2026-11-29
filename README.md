@@ -102,9 +102,9 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
+#   --view follow|overview|menu|results   --screen 0-6 (which menu; 4 the ride history, 5 sound, 6 calibrate)   --zoom Z   --size WxH
 #   --camera diorama|chase|cockpit
 #   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance   --ghost (race a made-up ghost)
 ```
@@ -161,7 +161,31 @@ left them:
 | Recovery | Length, power (40 to 55% of FTP), warm-up, cool-down |
 | Intervals and the sessions from Sweet spot to Tempo | Intensity: each effort's target, % of the recipe (70-130%) |
 | FTP ramp test | First step (W), W more each minute, warm-up, cool-down; ERG by default |
+| My workouts | Which workout file (see below) |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
+
+### Your own workouts
+
+The **My workouts** card rides workout files: put them in
+`~/.config/cycle-trainer/workouts/` and they appear the next time you come
+to the ride screen. Three come with the game (in `workouts/`). It reads:
+
+- **.zwo**, Zwift's format (what whatsonzwift.com and ZWOFactory give):
+  warm-up, cool-down, ramp, steady, repeated intervals, free ride and
+  max effort parts, powers as shares of FTP. Text messages and cadence
+  targets are ignored.
+- **.mrc**: minutes against % of FTP.
+- **.erg**: minutes against watts. The watts are ridden as written,
+  whatever the rider's FTP. TrainerRoad, Golden Cheetah and intervals.icu
+  export these.
+
+Each part rides at its target on a grade that matches it (a gentle descent
+for recoveries up to about 9% for the hardest efforts), so hills mode
+feels like the session; ERG holds the targets exactly. Ramps go up in steps
+of a minute or less, free-ride parts are rolling road with no target, and
+max efforts are flat-out sprints. The card's sketch is the chosen file's
+power through the ride. A file that won't read is left out of the list.
+`src/workout_file.*` reads them; `test/workout_file_test.cpp` checks them.
 
 A profile can give the rider's age. Under 14 the ride screen offers only
 the free-form rides (Rolling hills, Random and the Col des Marmottes) with
@@ -346,6 +370,25 @@ treat it as untried. In particular the resistance level's encoding differs
 between trainers (the spec's one byte tops out at 25.5); the test shows
 whether the Hub accepts it.
 
+### Calibrating (spin-down)
+
+Press **C** on the profiles screen to calibrate the trainer, ideally after
+ten minutes' riding. The game first asks the trainer to run its own
+spin-down (FTMS Spin Down Control): the trainer gives the speed to reach,
+says when to stop pedalling, and says whether it worked. If the trainer
+doesn't offer that, which may be the case for the Zwift Hub, the game
+walks you through the same coast itself: ride steadily for a minute,
+get above 32 km/h and hold it for 3 seconds, then stop pedalling and coast
+to a stop. A Zwift Hub on firmware 4.0.1 or later calibrates itself on any
+coast of 5 seconds or more from 15 km/h, once it has been ridden for a
+minute and isn't in ERG
+([Zwift Insider](https://zwiftinsider.com/hub-firmware-4/)), so the guided
+coast gives it exactly that; the game can't see whether it did.
+
+Everything the trainer says during it goes to
+`~/.config/cycle-trainer/calibrate.txt`. `src/calibrate.*` is the
+step-by-step logic; `test/calibrate_test.cpp` runs both ways, including end
+to end against the stand-in Hub. Not yet tried on a real Hub.
 **Wahoo KICKR.** A KICKR, KICKR CORE or KICKR SNAP on current firmware
 has FTMS (Wahoo added it in 2021) and rides exactly like the Hub. Older
 ones don't: they speak Wahoo's own protocol, an extension to the Cycling
@@ -470,6 +513,7 @@ crowd and every cue.
 |---|---|
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
+| `src/workout_file.*`, `workouts/` | Workout files (.zwo, .erg, .mrc) for the My workouts card, and the ones that come with the game |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
@@ -478,6 +522,7 @@ crowd and every cue.
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/calibrate.*` | The spin-down calibration, step by step |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/ride_log.*`, `src/results.*` | The ride a second at a time, saved rides, the results screen |
@@ -607,7 +652,7 @@ level on the pedal whatever the shin is doing.
 ## Not done yet
 
 - Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell), and the
-  Wahoo fallback on an older KICKR.
+  Wahoo fallback on an older KICKR. Also the calibration (C on the profiles screen; send `calibrate.txt`).
 - A real upload to Strava (tested only against a stand-in; the FIT file
   decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's
