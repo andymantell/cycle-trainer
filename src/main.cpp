@@ -302,7 +302,14 @@ int main(int argc, char** argv) {
   Hud hud;
   hud.load();
   Renderer renderer;
-  renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
+  // A graphics driver that can't run the game: stop with an error, so the
+  // launcher goes back to the version before if this one is new (run.sh).
+  if (!IsWindowReady()) return std::fprintf(stderr, "trainer: couldn't open a window\n"), 3;
+  if (!renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1)) {
+    std::fprintf(stderr, "trainer: this graphics driver can't draw the game (%s didn't load)\n", renderer.problem().c_str());
+    CloseWindow();
+    return 3;
+  }
   Profiles profiles;
   profiles.load();
   if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);

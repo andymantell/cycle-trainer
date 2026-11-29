@@ -45,5 +45,18 @@ printf '#!/bin/sh\necho "$@" > "%s/args"\n' "$DIR" > "$DIR/versions/v1.1.0/train
 sh "$DIR/run.sh" --windowed --low
 check '[ "$(cat "$DIR/args")" = "--windowed --low" ]'
 
+# A check run (--ble-scan and the like) of a fresh version: its exit code
+# doesn't roll the version back, and the version is still fresh afterwards.
+printf '#!/bin/sh\nexit 2\n' > "$DIR/versions/v1.1.0/trainer"
+echo v1.1.0 > "$DIR/.fresh"
+rm -f "$DIR/bad-version"
+for opt in --ble-scan --ble-test --version; do
+  sh "$DIR/run.sh" $opt
+  check '[ $? -eq 2 ]'
+  check '[ "$(readlink "$DIR/current")" = versions/v1.1.0 ]'
+  check '[ "$(cat "$DIR/.fresh")" = v1.1.0 ]'
+  check '[ ! -e "$DIR/bad-version" ]'
+done
+
 [ "$fails" -eq 0 ] && echo "launcher: all passed"
 exit "$fails"
