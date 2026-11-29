@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -144,6 +145,62 @@ int main() {
       auto e = efforts(plan(w));
       CHECK(count(e, "Sprint!") >= 6);
       for (auto& s : e) CHECK(s.target < 0);
+    }
+    // Intensity scales every effort's target and leaves the easy parts,
+    // the sprints and the planned time alone.
+    for (Mode m : {Mode::Intervals, Mode::SweetSpot, Mode::Pyramid, Mode::OverUnders, Mode::ThirtyThirty, Mode::Tempo}) {
+      WorkoutSpec base = planOf(m), hard = base;
+      hard.intensity = 110;
+      // The stages cut segments at different places, so compare the targets
+      // each plan uses rather than segment by segment.
+      auto targets = [](const std::vector<Segment>& p, bool effort) {
+        std::set<int> t;
+        for (auto& s : p)
+          if (s.effort == effort && s.target > 0) t.insert(int(std::lround(s.target * 10)));
+        return t;
+      };
+      auto a = plan(base), b = plan(hard);
+      std::set<int> want;
+      for (int t : targets(a, true)) want.insert(int(std::lround(t * 1.1f)));
+      CHECK(!want.empty());
+      CHECK(targets(b, true) == want);
+      CHECK(targets(b, false) == targets(a, false));
+      // Faster at more power, so the same minutes cover more road.
+      auto effortRoad = [](const std::vector<Segment>& p) {
+        float m = 0;
+        for (auto& s : p) m += s.effort ? s.length : 0;
+        return m;
+      };
+      CHECK(effortRoad(b) > effortRoad(a) * 1.01f);
+      CHECK(std::fabs(WorkoutStream(base).plannedMinutes() - WorkoutStream(hard).plannedMinutes()) < 0.5f);
+    }
+    {
+      WorkoutSpec w = planOf(Mode::Sprints);
+      w.intensity = 80;
+      for (auto& s : efforts(plan(w))) CHECK(s.target < 0);
+    }
+    // Over-unders at a higher intensity still keep the overs at the unders' pace.
+    {
+      WorkoutSpec w = planOf(Mode::OverUnders);
+      w.intensity = 90;
+      float gUnder = 0, gOver = 0;
+      for (auto& s : plan(w)) {
+        if (s.label.rfind("Under", 0) == 0) gUnder = s.grade;
+        if (s.label.rfind("Over", 0) == 0) gOver = s.grade;
+      }
+      float vU = steadySpeed(w.ftp * w.underPct * 0.9f / 100, gUnder, w.mass);
+      float vO = steadySpeed(w.ftp * w.effortPct * 0.9f / 100, gOver, w.mass);
+      CHECK(std::fabs(vU - vO) < 0.05f);
+    }
+    // Only the rides with efforts offer it.
+    CHECK(hasIntensity(Mode::Intervals) && hasIntensity(Mode::OverUnders) && hasIntensity(Mode::Tempo));
+    CHECK(!hasIntensity(Mode::Sprints) && !hasIntensity(Mode::Endurance) && !hasIntensity(Mode::Recovery));
+    CHECK(!hasIntensity(Mode::Climb) && !hasIntensity(Mode::Random) && !hasIntensity(Mode::RampTest));
+    // Out-of-range intensities are held to the range.
+    {
+      WorkoutSpec w = planOf(Mode::Tempo);
+      w.intensity = 500;
+      for (auto& s : efforts(plan(w))) CHECK(std::fabs(s.target - w.effortPct * kMaxIntensity / 100.0f) < 0.01f);
     }
     // Endurance and recovery: easy, steady, and never harder than asked,
     // warm-up and cool-down included. No efforts, so no red gantries or
@@ -303,6 +360,7 @@ int main() {
     ps.list[0].rides[2].reps = 3;
     ps.list[0].rides[2].effortPct = 95;
     ps.list[0].rides[2].difficulty = 60;
+    ps.list[0].rides[5].intensity = 95;
     ps.list[0].rides[0].sameRoute = true;
     ps.list[0].rides[0].seed = 777;
     ps.list[0].rides[11].workMin = 90;  // the newest cards keep their settings too
@@ -317,6 +375,8 @@ int main() {
     CHECK(back.list[0].rides[2].reps == 3);
     CHECK(back.list[0].rides[2].effortPct == 95);
     CHECK(back.list[0].rides[2].difficulty == 60);
+    CHECK(back.list[0].rides[5].intensity == 95);
+    CHECK(back.list[0].rides[6].intensity == 100);
     CHECK(back.list[0].rides[0].sameRoute);
     CHECK(back.list[0].rides[0].seed == 777u);
     CHECK(back.list[0].rides[11].workMin == 90 && back.list[0].rides[11].mode == Mode::Endurance);

@@ -56,6 +56,7 @@
 #include "results.h"
 #include "training.h"
 #include "strava_queue.h"
+#include "ride_keep.h"
 #include "ride_log.h"
 #include "ride.h"
 #include "rider.h"
@@ -367,6 +368,12 @@ int main(int argc, char** argv) {
   profiles.load();
   if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);
   sfx::Mix mix = loadSoundSettings(profiles.dir());
+  // A ride the last run never ended (it crashed, the power went, or the
+  // window was closed mid-ride): file it now, from its journal.
+  if (!shotMode && !bench) {
+    int n = recoverRides(profiles);
+    if (n > 0) hud.toast(n == 1 ? "Ride recovered" : "Rides recovered", "The game stopped mid-ride last time: what was ridden is saved", 10);
+  }
   if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
   update::Updater updater;
@@ -455,6 +462,8 @@ int main(int argc, char** argv) {
   TrainerMode tmode = TrainerMode::Hills;
   int resistancePct = 30;
   int ergPct = 100;  // ERG: every target as a share of the plan
+  bool structured = false;  // a session with target powers: the feel answer steps its intensity
+  int intensity = 100;      // that session's intensity (WorkoutSpec::intensity)
   bool young = false;
   int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
   // Mid-workout guidance (guidance.h).
@@ -490,6 +499,8 @@ int main(int argc, char** argv) {
     if (!args.camera.empty() && !camFromKey(args.camera, &camMode)) std::printf("--camera: no such camera %s\n", args.camera.c_str());
     resistancePct = std::clamp(m.spec.resistance, 0, 100);
     ergPct = 100;
+    structured = !m.classic && hasIntensity(m.spec.mode);
+    intensity = std::clamp(m.spec.intensity, kMinIntensity, kMaxIntensity);
     // The difficulty scales the hills the trainer makes; in the other modes
     // the road rides as made.
     params.difficulty = tmode == TrainerMode::Hills ? float(m.spec.difficulty) / 100.0f : 1.0f;
@@ -501,6 +512,12 @@ int main(int argc, char** argv) {
     ftpChange = {};
     confirmEnd = false;
     log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode), p.ftp);
+    // Written to disk as it's ridden, in case the game never gets to end it
+    // (see recoverRides).
+    if (!shotMode && !bench) {
+      if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
+      log.journal(journalPath(profiles, p));
+    }
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -565,6 +582,17 @@ int main(int argc, char** argv) {
     startRide(m);
   }
 
+  // What the "how did that feel?" answer steps, and where it stands: a
+  // session's intensity (with any ERG +/- this ride folded in), or the
+  // hills' difficulty. A fixed-resistance free ride keeps its own +/-.
+  auto feelAdjust = [&]() {
+    if (rideSpec.mode == Mode::RampTest) return Adjust::Nothing;  // it goes to the rider's limit either way
+    return structured ? Adjust::Intensity : tmode == TrainerMode::Hills ? Adjust::Difficulty : Adjust::Nothing;
+  };
+  auto feelNow = [&]() {
+    return structured ? int(std::lround(intensity * ergPct / 100.0)) : int(std::lround(params.difficulty * 100));
+  };
+
   // The ride's over: keep it, then show what it came to.
   auto endRide = [&]() {
     Profile& p = profiles.list[size_t(profiles.last)];
@@ -614,7 +642,7 @@ int main(int argc, char** argv) {
         recordGhost(dir, now, ghost);
       }
     }
-    results.open(sum, log.samples(), p.name, diff, keep);
+    results.open(sum, log.samples(), p.name, feelAdjust(), feelNow(), keep);
     {
       // How the week's going, and (adults) what this ride added.
       auto all = loadRides(profiles.ridesDir(p));
@@ -624,6 +652,7 @@ int main(int argc, char** argv) {
       results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
       if (!p.young()) results.load = rideLoad(sum, p.ftp);
     }
+    log.finish();  // filed (or too short to keep): the journal has done its job
     results.bests = said;
     results.newBests = newBests;
     sound::cue(sfx::Cue::RideEnd);
@@ -825,7 +854,7 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_Y)) endRide();
         else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_N)) confirmEnd = false;
       } else if (IsKeyPressed(KEY_ESCAPE)) {
-        if (ride.distance < 50) state = State::Menu;  // barely started: nothing to keep
+        if (ride.distance < 50) state = State::Menu, log.finish();  // barely started: nothing to keep
         else confirmEnd = true;
       }
     }
@@ -833,7 +862,7 @@ int main(int argc, char** argv) {
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
       if (!paused && !confirmEnd && !shotMode) {
         ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
-        if (source == PowerSource::Fake) fakeSeconds += dt;
+        if (source == PowerSource::Fake) fakeSeconds += dt, log.markFake();
         power3s.add(ride.power, dt);
       }
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
@@ -1062,10 +1091,10 @@ int main(int argc, char** argv) {
         sum.feel = f;
         sum.ftpEstimate = float(ftpChange.found);
         if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
-        // (Only hills use the difficulty; the other modes have their own +/-.)
-        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards && tmode == TrainerMode::Hills) {
-          int& d = p.rides[size_t(rideCard)].difficulty;
-          d = nextDifficulty(int(std::lround(params.difficulty * 100)), f);
+        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards) {
+          WorkoutSpec& w = p.rides[size_t(rideCard)];
+          if (feelAdjust() == Adjust::Intensity) w.intensity = nextIntensity(feelNow(), f);
+          else if (feelAdjust() == Adjust::Difficulty) w.difficulty = nextDifficulty(feelNow(), f);
         }
         profiles.save();
         state = State::Menu;
@@ -1087,6 +1116,8 @@ int main(int argc, char** argv) {
         if (std::fabs(params.difficulty - 1) > 0.01f)
           note += "  \xC2\xB7  difficulty " + std::to_string(int(std::lround(params.difficulty * 100))) + "%";
       }
+      if (structured && intensity != 100)
+        note += (note.empty() ? "" : "  \xC2\xB7  ") + std::string("intensity ") + std::to_string(intensity) + "%";
       const bool rampTest = rideSpec.mode == Mode::RampTest;
       if (rampTest) note = "Ramp test: Esc when you can't hold it" + (note.empty() ? "" : "  \xC2\xB7  " + note);
       HudGuide guide;
