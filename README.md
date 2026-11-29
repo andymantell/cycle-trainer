@@ -141,7 +141,8 @@ right. Two things set it:
   test. It only ever raises the FTP, since an easy ride says nothing about
   how hard you could go.
 
-The results screen says when the FTP changes. Each saved ride keeps its
+The results screen says when the FTP changes. Rides with any time on the
+fake trainer leave it alone. Each saved ride keeps its
 best 20 minutes and the FTP it showed, and the profile screen's FTP row
 shows the best from the last six weeks' rides ("your rides say 205 W");
 E there types it in, which is how to bring an FTP set too high back down
