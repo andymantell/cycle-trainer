@@ -548,7 +548,7 @@ def spectator(i):
     save("fan_%d" % i)
 
 
-def gantry(name, colour, trim, word):
+def gantry(name, colour, trim):
     """An inflatable arch over the road: red where an effort starts, blue
     where it ends. The road runs along X through it."""
     half, leg, rise = 4.7, 1.9, 3.3
@@ -569,8 +569,6 @@ def gantry(name, colour, trim, word):
     # A banner hung under the top, its ends tucked up against the arch.
     mid = leg + rise - 1.08
     K.box(band, (0.06, 4.6, 0.95), (0, 0, mid))
-    for side in (-1, 1):
-        K.text(colour, word, 0.62, (side * 0.032, 0, mid), rot=(math.pi / 2, 0, side * math.pi / 2), depth=0.002)
     save(name)
 
 
@@ -914,8 +912,8 @@ def main():
     for i in range(6):
         spectator(i)
     camper()
-    gantry("gantry_red", P["red"], P["white"], "GO!")
-    gantry("gantry_blue", "#2f7fd0", P["white"], "EASY")
+    gantry("gantry_red", P["red"], P["white"])
+    gantry("gantry_blue", "#2f7fd0", P["white"])
     barrier()
     summit_arch("COL DES MARMOTTES", "1 842 m")
     chalet()

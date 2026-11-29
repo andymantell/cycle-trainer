@@ -220,9 +220,11 @@ The game rides with the first trainer it finds that offers Bluetooth's
 Fitness Machine Service (FTMS), which the Zwift Hub does. It looks in the
 background from start-up, says "Zwift Hub connected" when it has it, and
 from then on power and cadence come from the trainer and the grade you
-feel (scaled by the difficulty) goes to it about once a second. Until then,
-or if it drops out, the fake trainer rides instead, and the game looks
-again every couple of seconds. `--fake` doesn't look at all. When the game
+feel (scaled by the difficulty) goes to it about once a second. Until then
+the fake trainer rides instead. If the trainer drops out after that, the
+rider gets no power (and coasts) until it's back, and the game looks again
+every couple of seconds. A ride with any time on the fake trainer is kept
+on this computer but not sent to Strava. `--fake` doesn't look at all. When the game
 quits it lets go of the trainer, so Zwift on a phone can have it.
 
 Two checks run without the game's window, and each saves what it prints to
