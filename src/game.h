@@ -148,7 +148,9 @@ class Game {
   Profiles profiles;
   sfx::Mix mix;
   // Render quality: the machine's (the Graphics screen), or --quality for this run.
-  Quality quality = Quality::Medium;
+  // And the land's shading (flat unless set), or --shading for this run.
+  GraphicsSettings graphics;
+  Quality& quality = graphics.quality;
   Quality appliedQuality = Quality::Medium;
   GraphicsPreset gfx;
   // Look for a newer release while the menus are up (see updater.h).

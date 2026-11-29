@@ -8,6 +8,7 @@
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed              a window instead of fullscreen
 //   trainer ... --quality low|medium|high  render quality for this run (the Graphics screen's is kept; --low is low)
+//   trainer ... --shading flat|smooth  the hills' shading for this run (the Graphics screen's is kept)
 //   trainer ... --fps               start with the frame-time panel (F1) showing
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer ... --obstacles off|gentle|full   things to ride over on a mountain bike trail (default full)

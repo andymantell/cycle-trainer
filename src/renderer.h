@@ -46,6 +46,7 @@ class Renderer {
   void frame(const Camera3D& cam, Vector3 shadowCentre, float shadowExtent, const Light& light, const Lens& lens,
              float time, const std::function<void(Material&, Pass)>& draw);
   void setWater(bool on);  // around the lake draws, in the scene pass
+  void setSmooth(bool on);  // around the draws of land with a normal per vertex (Terrain::smooth), in the scene pass
   void setGhost(float alpha);  // around the ghost rider's draws, in the scene pass: 0 off
   // The haze that hides where the land stops: everything is lost in it by
   // `end` metres (across the ground) from `centre`, starting at `start`.
@@ -63,6 +64,6 @@ class Renderer {
   RenderTexture2D shadow_{}, scene_{}, halfA_{}, halfB_{};
   int shadowSize_ = 2048;
   int locLightVP_ = -1, locSunDir_, locSunColor_, locSky_, locGround_, locFog_, locFogStart_, locFogEnd_, locCam_,
-      locShadowTexel_, locBias_, locWater_, locGhost_, locTime_, locDepthTime_, locHorizon_;
+      locShadowTexel_, locBias_, locWater_, locSmooth_, locGhost_, locTime_, locDepthTime_, locHorizon_;
   int locStep_, locTexel_, locFocus_, locBand_, locFade_, locBlurTex_;
 };

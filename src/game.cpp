@@ -65,7 +65,9 @@ int Game::open(Clock::time_point t0) {
   // Render quality: the machine's (the Graphics screen), or --quality for
   // this run; screenshots are Medium unless told, so they don't depend on
   // the machine they're taken on.
-  quality = shotMode ? Quality::Medium : loadGraphicsSettings(profiles.dir());
+  graphics = shotMode ? GraphicsSettings{} : loadGraphicsSettings(profiles.dir());
+  // Each stage keeps the shading it was built with.
+  if (!args.shading.empty()) graphics.smooth = args.shading == "smooth";
   if (!args.quality.empty() && !parseQuality(args.quality, quality))
     std::fprintf(stderr, "trainer: --quality %s: not low, medium or high; using %s\n", args.quality.c_str(), qualityName(quality));
   appliedQuality = quality;
@@ -107,7 +109,7 @@ int Game::open(Clock::time_point t0) {
   }
 
   menu.setSound(&mix, profiles.dir());
-  menu.setGraphics(&quality, profiles.dir());
+  menu.setGraphics(&graphics, profiles.dir());
   menu.setTrainer(hub.get());
   menu.show(args.screen);
   if (!bench && (!shotMode || args.view == "menu" || args.view == "results")) {
@@ -115,7 +117,7 @@ int Game::open(Clock::time_point t0) {
     show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
     Journey j(show, false);
     j.nextCourse();  // the approach; the climb after it makes the better picture
-    backdropF = buildStageAsync(j.nextCourse(), 0, gfx.treeDensity);
+    backdropF = buildStageAsync(j.nextCourse(), 0, gfx.treeDensity, graphics.smooth);
   }
   fake.heart = shotMode;  // pictures show a heart rate; real rides only a real one
   cam.up = {0, 1, 0};
@@ -200,7 +202,7 @@ void Game::startRide(const MenuResult& m) {
   ride.v = 4;
   fakeSeconds = 0;
   if (nextF.valid()) nextF.wait();
-  nextF = buildStageAsync(journey->nextCourse(), 0, gfx.treeDensity);
+  nextF = buildStageAsync(journey->nextCourse(), 0, gfx.treeDensity, graphics.smooth);
   tLoad = Clock::now();
   state = State::Loading;
   intro = 0;
@@ -357,7 +359,7 @@ void Game::adoptNext() {
   summitShown = false;
   if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
   cues.stage(stage->course);
-  nextF = buildStageAsync(journey->nextCourse(), stage->index + 1, gfx.treeDensity);
+  nextF = buildStageAsync(journey->nextCourse(), stage->index + 1, gfx.treeDensity, graphics.smooth);
 }
 
 // The first stage is built: ride it (and, for a --shot, ride into it).
