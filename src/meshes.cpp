@@ -106,6 +106,10 @@ Mesh Soup::upload() const {
   m.colors = (unsigned char*)MemAlloc(unsigned(col.size() * 4));
   std::memcpy(m.vertices, pos.data(), pos.size() * sizeof(Vector3));
   std::memcpy(m.colors, col.data(), col.size() * 4);
+  if (!nrm.empty() && nrm.size() == pos.size()) {
+    m.normals = (float*)MemAlloc(unsigned(nrm.size() * 3 * sizeof(float)));
+    std::memcpy(m.normals, nrm.data(), nrm.size() * sizeof(Vector3));
+  }
   UploadMesh(&m, false);
   return m;
 }

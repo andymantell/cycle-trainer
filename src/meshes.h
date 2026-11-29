@@ -14,6 +14,10 @@
 struct Soup {
   std::vector<Vector3> pos;  // three per triangle
   std::vector<Color> col;    // one per vertex
+  // A normal per vertex, or none (empty): then the shader takes each
+  // triangle's own facing, for the flat low-poly look. Only the land has
+  // them, and only with smooth shading on (see Terrain).
+  std::vector<Vector3> nrm;
 
   void tri(Vector3 a, Vector3 b, Vector3 c, Color k) {
     pos.insert(pos.end(), {a, b, c});
@@ -122,6 +126,11 @@ class TiledSoup {
   // Each tile's full-detail soup (the only layer, without lod).
   std::vector<const Soup*> soups() const {
     std::vector<const Soup*> out;
+    for (auto& kv : tiles_) out.push_back(&kv.second.near);
+    return out;
+  }
+  std::vector<Soup*> soups() {
+    std::vector<Soup*> out;
     for (auto& kv : tiles_) out.push_back(&kv.second.near);
     return out;
   }

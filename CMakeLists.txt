@@ -34,6 +34,9 @@ FetchContent_MakeAvailable(json)
 
 add_executable(trainer
   src/main.cpp
+  src/args.cpp
+  src/game.cpp src/game_frame.cpp src/game_camera.cpp src/game_screens.cpp
+  src/stage_draw.cpp
   src/course.cpp
   src/road.cpp
   src/terrain.cpp src/landform.cpp
@@ -137,6 +140,13 @@ target_include_directories(world_test PRIVATE src)
 target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
+
+# Smooth terrain shading: same triangles, a normal and colour per vertex.
+add_executable(shading_test test/shading_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(shading_test PRIVATE src)
+target_link_libraries(shading_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(shading_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME shading COMMAND shading_test)
 
 # What the road passes through: balconies, gorges, ridges, woods, villages, bridges.
 add_executable(landform_test test/landform_test.cpp src/landform.cpp src/biome.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
@@ -249,6 +259,11 @@ target_include_directories(graphics_test PRIVATE src)
 target_link_libraries(graphics_test PRIVATE nlohmann_json::nlohmann_json)
 target_compile_definitions(graphics_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME graphics COMMAND graphics_test)
+
+# The command line.
+add_executable(args_test test/args_test.cpp src/args.cpp)
+target_include_directories(args_test PRIVATE src)
+add_test(NAME args COMMAND args_test)
 
 # How many vertices each kind of stage makes (no window needed).
 add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp

@@ -90,6 +90,9 @@ laptop will say.
 
 | File | What it does |
 |---|---|
+| `src/main.cpp`, `src/args.*` | Startup checks (`--version`, the Bluetooth tools), the command line, and the frame loop |
+| `src/game.h`, `src/game*.cpp` | The game itself: `game.cpp` starts up, starts and ends a ride, swaps stages and times climbs; `game_frame.cpp` runs a frame (trainer, riding keys, riding, sound, frame timing); `game_camera.cpp` places the camera and draws the world; `game_screens.cpp` draws the menus, loading, results and riding HUD over it |
+| `src/stage_draw.*` | Drawing a stage for one renderer pass (tiles at their level of detail, horizon, water, clouds, rider, ghost), and the ghost chip |
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
 | `src/workout_file.*`, `workouts/` | Workout files (.zwo, .erg, .mrc) for the My workouts card, and the ones that come with the game |

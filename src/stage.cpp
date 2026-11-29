@@ -74,21 +74,21 @@ void Stage::unload() {
   uploadWorstMs = 0;
 }
 
-std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float density) {
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float density, bool smooth) {
   auto t0 = std::chrono::steady_clock::now();
   auto st = std::make_unique<Stage>();
   st->index = index;
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
-  st->terrain = std::make_unique<Terrain>(st->course, st->road);
+  st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth);
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
 
-std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density) {
-  return std::async(std::launch::async, [c = std::move(course), index, density]() mutable {
-    return buildStage(std::move(c), index, true, density);
+std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density, bool smooth) {
+  return std::async(std::launch::async, [c = std::move(course), index, density, smooth]() mutable {
+    return buildStage(std::move(c), index, true, density, smooth);
   });
 }
 
