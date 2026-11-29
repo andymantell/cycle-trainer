@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -60,13 +61,21 @@ void Menu::show(int screen) {
   cursor_ = 0;
   if (screen_ == Screen::History) {
     history_ = profile().id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(profile()));
+    bests_ = profile().id.empty() ? Bests{} : loadBests(profiles_.ridesDir(profile()));
+    if (bests_.longest.value <= 0) seedBests(bests_, history_);
     std::reverse(history_.begin(), history_.end());
+    bestsTab_ = false;
   }
 }
 
 void Menu::historyScreen() {
   float k = K(), W = float(GetScreenWidth());
   const Profile& p = profile();
+  if (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_B)) bestsTab_ = !bestsTab_, cursor_ = 0;
+  if (bestsTab_) {
+    bestsView();
+    return;
+  }
   float total = 0, km = 0;
   for (auto& r : history_) total += r.seconds, km += r.distance / 1000;
   char sub[128];
@@ -99,7 +108,64 @@ void Menu::historyScreen() {
     std::string cells[] = {when, r.workout, v[0], v[1], v[2], v[3], v[4], v[5]};
     for (int c = 0; c < 8; c++) hud_.text(cells[c], x0 + cols[c] * k + 16 * k, y + 6 * k, 28 * k, kInk);
   }
-  hint(n > shown ? "Up/Down: scroll   Esc: back" : "Esc: back");
+  hint(n > shown ? "Up/Down: scroll   Right: personal bests   Esc: back" : "Right: personal bests   Esc: back");
+  if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+  }
+}
+
+void Menu::bestsView() {
+  float k = K(), W = float(GetScreenWidth());
+  const Profile& p = profile();
+  const Bests& b = bests_;
+  title(p.name + "'s personal bests", "From rides on the trainer  \xC2\xB7  ride a route again to race your ghost");
+  auto day = [](long when) {
+    char d[32] = "";
+    std::time_t t = std::time_t(when);
+    if (when > 0)
+      if (std::tm* lt = std::localtime(&t)) std::strftime(d, sizeof d, "%e %b %Y", lt);
+    return std::string(d);
+  };
+  // The numbers, as tiles: power over four lengths of time, the longest
+  // ride and the most climbing.
+  const float tw = 250 * k, th = 150 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 230 * k;
+  for (int i = 0; i < 6; i++) {
+    const Best& v = i < kBestCount ? b.power[i] : i == 4 ? b.longest : b.climbed;
+    char val[32] = "-";
+    if (v.value > 0) {
+      if (i < kBestCount) std::snprintf(val, sizeof val, "%d W", int(std::lround(v.value)));
+      else if (i == 4) std::snprintf(val, sizeof val, "%.1f km", double(v.value / 1000));
+      else std::snprintf(val, sizeof val, "%d m", int(std::lround(v.value)));
+    }
+    std::string label = i < kBestCount ? std::string(bestLabel(i)) + " POWER" : i == 4 ? "LONGEST RIDE" : "MOST CLIMBING";
+    for (char& ch : label) ch = char(std::toupper(static_cast<unsigned char>(ch)));
+    Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
+    hud_.panel(r, kCard);
+    hud_.text(val, r.x + tw / 2, r.y + 16 * k, 54 * k, kInk, 1);
+    hud_.text(label, r.x + tw / 2, r.y + 82 * k, 20 * k, kSoft, 1);
+    hud_.text(day(v.when), r.x + tw / 2, r.y + 110 * k, 20 * k, kSoft, 1);
+  }
+  // The fastest time up each climb, the latest ridden first.
+  const int shown = 9, n = int(b.climbs.size());
+  int maxTop = std::max(0, n - shown);
+  if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
+  const float cw = 1560 * k, cx = W / 2 - cw / 2, cy = 420 * k, rh = 52 * k;
+  hud_.panel({cx - 20 * k, cy - 16 * k, cw + 40 * k, (std::max(1, std::min(n, shown)) + 1) * rh + 30 * k}, kCard);
+  const char* heads[] = {"Climb", "Best time", "Height gained", "Difficulty", "When"};
+  const float cols[] = {0, 620, 860, 1100, 1300};
+  for (int c = 0; c < 5; c++) hud_.text(heads[c], cx + cols[c] * k + 16 * k, cy, 24 * k, kSoft);
+  if (n == 0) hud_.text("No climbs yet: reach a summit and its time goes here", cx + 16 * k, cy + rh + 6 * k, 28 * k, kSoft);
+  for (int i = 0; i < std::min(shown, n - cursor_); i++) {
+    const ClimbTime& c = b.climbs[size_t(n - 1 - cursor_ - i)];
+    float y = cy + float(i + 1) * rh;
+    std::string cells[] = {c.name, clockText(c.seconds), std::to_string(int(std::lround(c.metres))) + " m",
+                           std::to_string(c.difficulty) + "%", day(c.when)};
+    for (int col = 0; col < 5; col++) hud_.text(cells[col], cx + cols[col] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+  }
+  hint(n > shown ? "Up/Down: scroll   Left: rides   Esc: back" : "Left: rides   Esc: back");
   if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {
     screen_ = Screen::Profiles;
     cursor_ = profiles_.last;

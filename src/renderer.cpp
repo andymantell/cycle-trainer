@@ -59,6 +59,7 @@ void Renderer::init(int width, int height, int quality) {
   locShadowTexel_ = GetShaderLocation(worldShader_, "shadowTexel");
   locBias_ = GetShaderLocation(worldShader_, "biasUnit");
   locWater_ = GetShaderLocation(worldShader_, "water");
+  locGhost_ = GetShaderLocation(worldShader_, "ghost");
   locTime_ = GetShaderLocation(worldShader_, "time");
   locHorizon_ = GetShaderLocation(worldShader_, "horizon");
   setHorizon({0, 0}, 1e9f, 2e9f);
@@ -113,6 +114,7 @@ void Renderer::unload() {
 }
 
 void Renderer::setWater(bool on) { set1(worldShader_, locWater_, on ? 1.0f : 0.0f); }
+void Renderer::setGhost(float alpha) { set1(worldShader_, locGhost_, alpha); }
 
 void Renderer::setHorizon(Vector2 centre, float start, float end) {
   float v[4] = {centre.x, centre.y, start, end};
@@ -162,6 +164,7 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   set1(worldShader_, locShadowTexel_, 1.0f / float(shadowSize_));
   set1(worldShader_, locBias_, 1.0f / float(shadowFar));
   setWater(false);
+  setGhost(0);
 
   BeginTextureMode(scene_);
   // The sky: deepest overhead, pale at the true horizon (where the haze

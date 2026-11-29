@@ -16,7 +16,8 @@ class Rider {
   Matrix pose(const Road& road, const Course& course, const Ride& ride) const;
   void draw(Material& mat, Matrix bike, const Ride& ride) const;
 
-  float laneOffset = 1.3f;  // metres right of the centre line
+  float laneOffset = 1.3f;   // metres right of the centre line
+  float trailOffset = 0.0f;  // the same on a mountain bike's singletrack
 
   // Bike geometry in model space (X forward, Y up), matching the Blender scripts.
   struct Geometry {

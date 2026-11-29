@@ -15,6 +15,8 @@ class ResultsScreen {
   bool frame();
   Feel feel() const { return feel_; }
   std::string strava;  // a line about the Strava upload, set each frame
+  std::vector<std::string> bests;  // personal bests this ride set, then how it went against the ghost
+  int newBests = 0;                // how many of those lines are personal bests
 
  private:
   Hud& hud_;

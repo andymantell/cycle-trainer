@@ -54,6 +54,8 @@ add_executable(trainer
   src/strava_login.cpp
   src/menu.cpp
   src/ride_log.cpp
+  src/bests.cpp
+  src/ghost.cpp
   src/results.cpp
   src/fit.cpp
   src/strava_queue.cpp
@@ -125,6 +127,12 @@ target_include_directories(ride_log_test PRIVATE src)
 target_link_libraries(ride_log_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(ride_log_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME ride_log COMMAND ride_log_test)
+
+add_executable(bests_test test/bests_test.cpp src/bests.cpp src/ghost.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/workout.cpp src/profile.cpp)
+target_include_directories(bests_test PRIVATE src)
+target_link_libraries(bests_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_compile_definitions(bests_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME bests COMMAND bests_test)
 
 add_executable(strava_upload_test test/strava_upload_test.cpp src/fit.cpp src/strava.cpp src/strava_queue.cpp
                src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)

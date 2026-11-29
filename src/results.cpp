@@ -50,7 +50,8 @@ bool ResultsScreen::frame() {
   }
 
   // The road's profile, distance along and height up, coloured by grade.
-  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, 250 * k};
+  // (Shorter when there are personal bests to fit in under it.)
+  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, (bests.empty() ? 250 : 176) * k};
   hud_.panel({pr.x - 20 * k, pr.y - 16 * k, pr.width + 40 * k, pr.height + 32 * k});
   if (samples_.size() >= 2 && samples_.back().distance > 10) {
     float lo = samples_[0].elevation, hi = lo;
@@ -82,6 +83,24 @@ bool ResultsScreen::frame() {
     hud_.text(b[0], pr.x + pr.width - 8 * k, base + 4 * k, 22 * k, kSoft, -1);
   } else {
     hud_.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kSoft, 1);
+  }
+
+  // Personal bests and the ghost, a line or two in gold under the profile.
+  if (!bests.empty()) {
+    std::vector<std::string> lines(1);
+    const float size = 28 * k, maxW = 1560 * k;
+    for (auto& b : bests) {
+      std::string& l = lines.back();
+      std::string with = l.empty() ? b : l + "   \xC2\xB7   " + b;
+      if (!l.empty() && hud_.measure(with, size) > maxW) lines.push_back(b);
+      else l = with;
+    }
+    if (lines.size() > 2) lines.resize(2);
+    Rectangle br{pr.x - 20 * k, 608 * k, pr.width + 40 * k, (lines.size() == 1 ? 54 : 86) * k};
+    hud_.panel(br, Color{255, 236, 170, 240});
+    for (size_t i = 0; i < lines.size(); i++)
+      hud_.text((i == 0 && newBests > 0 ? (newBests == 1 ? "New best!   " : "New bests!   ") : "") + lines[i], W / 2,
+                br.y + (10 + 34 * float(i)) * k, size, kInk, 1);
   }
 
   // How did it feel? The answer sets next time's difficulty for this ride.

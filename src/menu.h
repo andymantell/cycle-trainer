@@ -5,6 +5,7 @@
 #include <future>
 #include <string>
 
+#include "bests.h"
 #include "hud.h"
 #include "profile.h"
 #include "ride_log.h"
@@ -56,6 +57,9 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
+  Bests bests_;                       // and its personal bests
+  bool bestsTab_ = false;             // the rides screen showing the bests instead
+  void bestsView();
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();
