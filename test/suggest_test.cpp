@@ -42,12 +42,14 @@ int main() {
   // No rides: an easy start.
   {
     Suggestion s = suggestRide({}, kNow, kFtp, false);
-    CHECK(s.kind == Suggestion::Easy && s.card == 1 && s.minutes == 45);
+    CHECK(s.kind == Suggestion::Easy && s.card == 11 && s.minutes == 0);  // endurance
   }
-  // Hard yesterday: easy today, turned down.
+  // Hard yesterday: a recovery ride today.
   {
     Suggestion s = suggestRide({ride(1, "Sweet spot", 180)}, kNow, kFtp, false);
-    CHECK(s.kind == Suggestion::Easy && s.card == 1 && s.difficulty == 60);
+    CHECK(s.kind == Suggestion::Easy && s.card == 12);  // recovery
+    s = suggestRide({ride(1, "Sweet spot", 180)}, kNow, kFtp, true);
+    CHECK(s.kind == Suggestion::Easy && s.card == 1 && s.difficulty == 60);  // young: rolling hills, turned down
   }
   // Easy yesterday: hard today, starting with a card never ridden.
   {
@@ -82,7 +84,7 @@ int main() {
   // Ridden today already: rest.
   CHECK(suggestRide({ride(0, "Rolling hills", 120)}, kNow, kFtp, false).kind == Suggestion::Rest);
   // A week off: ease back in, even after a hard ride.
-  CHECK(suggestRide({ride(8, "Sweet spot", 190)}, kNow, kFtp, false).kind == Suggestion::Easy);
+  CHECK(suggestRide({ride(8, "Sweet spot", 190)}, kNow, kFtp, false).card == 11);
   // Too short to count: as if not ridden.
   CHECK(suggestRide({ride(0, "Random", 150, 0.5f)}, kNow, kFtp, false).kind == Suggestion::Easy);
 
@@ -98,7 +100,7 @@ int main() {
       std::vector<RideSummary> rides;
       for (int i = 0; i < d; i++) rides.push_back(ride(i % 5 + 1, i % 2 ? "Random" : "Col des Marmottes", 90 + 10 * i));
       int c = suggestRide(rides, kNow, kFtp, true).card;
-      CHECK(c == -1 || c == 1 || c == 3 || c == 4);
+      CHECK(c == -1 || c == 1 || c == 3 || c == 4);  // never Endurance or Recovery either
     }
   }
 

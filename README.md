@@ -122,8 +122,9 @@ Leaving the age blank counts as an adult.
 
 **Today's ride:** the top of the ride screen suggests what to ride today
 from the profile's saved rides, and T (or a click on it) picks that card.
-An easy day (45 minutes of Rolling hills at 60% difficulty, 30 minutes
-under 14) follows a hard ride yesterday, the first ride, or a week off. A
+An easy day follows a hard ride yesterday (a Recovery ride), the first
+ride or a week off (an Endurance ride); under 14 it's 30 minutes of
+Rolling hills at 60% difficulty. A
 rest day follows three days riding in a row, or a ride already today.
 Otherwise it's a hard day: the harder card ridden longest ago, from Sweet
 spot, Over-unders, Intervals, 30/30s, Big climb and Pyramid, or for under

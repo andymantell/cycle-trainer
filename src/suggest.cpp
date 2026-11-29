@@ -28,7 +28,8 @@ std::string cardName(int card) {
 // The harder cards, in the order a first go round takes them.
 const std::vector<int> kHardAdult = {5, 7, 2, 8, 0, 6};  // sweet spot, over-unders, intervals, 30/30s, climb, pyramid
 const std::vector<int> kHardYoung = {3, 4};               // random, the Col des Marmottes
-const int kEasyCard = 1;                                  // rolling hills, turned down
+const int kEasyYoung = 1;                                 // rolling hills, turned down
+const int kEndurance = 11, kRecovery = 12;                // the adults' easy rides
 
 }  // namespace
 
@@ -55,13 +56,19 @@ Suggestion suggestRide(const std::vector<RideSummary>& all, long now, float ftp,
   };
 
   Suggestion s;
-  auto easy = [&](std::string why) {
+  // Adults ride the easy cards as they've set them: Recovery after a hard
+  // day, Endurance to start or come back. Young riders get Rolling hills,
+  // shorter and turned down.
+  auto easy = [&](std::string why, bool recover = false) {
     s.kind = Suggestion::Easy;
-    s.card = kEasyCard;
-    s.minutes = young ? 30 : 45;
-    s.difficulty = 60;
-    s.what = "an easy " + std::to_string(s.minutes) + " min of " + cardName(s.card) + ", turned down";
     s.why = std::move(why);
+    if (young) {
+      s.card = kEasyYoung, s.minutes = 30, s.difficulty = 60;
+      s.what = "an easy 30 min of " + cardName(s.card) + ", turned down";
+    } else {
+      s.card = recover ? kRecovery : kEndurance;
+      s.what = std::string("an easy one: ") + cardName(s.card);
+    }
     return s;
   };
   auto rest = [&](std::string why) {
@@ -79,7 +86,7 @@ Suggestion suggestRide(const std::vector<RideSummary>& all, long now, float ftp,
   if (run >= 3) return rest(std::to_string(run) + " days riding in a row");
   const long gap = today - dayOf(rides.back().start);
   if (gap >= 7) return easy("first ride for a week");
-  if (rodeOn(today - 1, true)) return easy("hard yesterday");
+  if (rodeOn(today - 1, true)) return easy("hard yesterday", true);
 
   // A hard day: the harder card ridden longest ago (never ridden first).
   const auto& pool = young ? kHardYoung : kHardAdult;
