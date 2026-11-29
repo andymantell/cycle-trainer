@@ -15,6 +15,8 @@ const char* modeName(Mode m) {
     case Mode::ThirtyThirty: return "30/30s";
     case Mode::Tempo: return "Tempo";
     case Mode::Sprints: return "Sprints";
+    case Mode::Endurance: return "Endurance";
+    case Mode::Recovery: return "Recovery";
   }
   return "";
 }
@@ -71,11 +73,14 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
     add(lengthFor(minutes, w, g), g, label, effort, w);
     plan_.back().target = pct;
   };
+  // The easy rides warm up and cool down no harder than the ride itself.
+  const bool easyRide = spec.mode == Mode::Endurance || spec.mode == Mode::Recovery;
+  const float easyCap = easyRide ? spec.effortPct : 1000.0f;
   auto warmUp = [&]() {
-    block(spec.warmMin * 0.5f, 60, 1, "Warm-up", false);
-    block(spec.warmMin * 0.5f, 70, 3, "Warm-up", false);
+    block(spec.warmMin * 0.5f, std::min(60.0f, easyCap - 10), 1, "Warm-up", false);
+    block(spec.warmMin * 0.5f, std::min(70.0f, easyCap), 3, "Warm-up", false);
   };
-  auto coolDown = [&]() { block(float(spec.coolMin), 50, -1, "Cool-down", false); };
+  auto coolDown = [&]() { block(float(spec.coolMin), std::min(50.0f, easyCap - 5), -1, "Cool-down", false); };
   // Over the top, down the far side, then flat to the next one.
   auto recover = [&](float minutes, const char* label = "Recover") {
     block(minutes * 0.5f, 40, -3, label, false);
@@ -122,6 +127,26 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
         if (r < spec.reps) recover(float(spec.restMin));
       }
       coolDown();
+      break;
+    }
+    case Mode::Endurance:
+    case Mode::Recovery: {
+      // One long steady ride at a set power, on gentle road that rises and
+      // falls a little round the set grade, in pieces of 3 to 8 minutes.
+      // Not an effort: no red gantries, no countdowns, just the power to hold.
+      const bool endurance = spec.mode == Mode::Endurance;
+      const char* what = endurance ? "Endurance" : "Easy spin";
+      const float swing = endurance ? 1.5f : 0.75f;
+      if (spec.warmMin > 0) warmUp();
+      float left = float(spec.workMin);
+      while (left > 0.01f) {
+        float m = std::min(left, pick(3, 8));
+        if (left - m < 2) m = left;  // no scrap at the end
+        float g = std::clamp(spec.effortGrade + pick(-swing, swing), -1.5f, 8.0f);
+        block(m, spec.effortPct, g, what, false);
+        left -= m;
+      }
+      if (spec.coolMin > 0) coolDown();
       break;
     }
     case Mode::Pyramid: {

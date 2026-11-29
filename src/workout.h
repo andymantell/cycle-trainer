@@ -10,7 +10,7 @@
 
 #include "course.h"
 
-enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints };
+enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints, Endurance, Recovery };
 const char* modeName(Mode m);
 
 struct WorkoutSpec {
@@ -40,6 +40,11 @@ constexpr int kMinIntensity = 70, kMaxIntensity = 130;
 
 // Whether a kind of ride gives target powers, which ERG can hold.
 inline bool hasTargets(Mode m) { return m == Mode::Intervals || m >= Mode::SweetSpot; }
+// Whether a ride has efforts for WorkoutSpec::intensity to scale: the
+// sessions with targets, less the sprints (flat out) and the easy rides.
+inline bool hasIntensity(Mode m) {
+  return hasTargets(m) && m != Mode::Sprints && m != Mode::Endurance && m != Mode::Recovery;
+}
 
 // The starting settings for each kind of ride, as the game has always made them.
 inline WorkoutSpec defaultSpec(Mode m) {
@@ -60,6 +65,11 @@ inline WorkoutSpec defaultSpec(Mode m) {
     default: break;
   }
   if (m >= Mode::SweetSpot) s.warmMin = 10, s.coolMin = 5;
+  // The easy rides: endurance (Coggan level 2, 56 to 75% of FTP) and active
+  // recovery (level 1, under 55%). One long steady block on gentle road;
+  // a recovery ride is easy from the first pedal stroke, so no warm-up.
+  if (m == Mode::Endurance) s.reps = 1, s.workMin = 60, s.effortPct = 65, s.effortGrade = 1, s.warmMin = 5, s.coolMin = 5;
+  if (m == Mode::Recovery) s.reps = 1, s.workMin = 30, s.effortPct = 50, s.effortGrade = 0, s.warmMin = 0, s.coolMin = 0;
   return s;
 }
 
