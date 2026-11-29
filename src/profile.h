@@ -39,6 +39,9 @@ struct Profile {
   int jersey = 0;  // index into kJerseys
   // Virtual gears on hills rides: Up/Down shift (see control.h).
   bool gears = false;
+  // The riding camera this rider last chose (C while riding, see camera.h):
+  // 0 the diorama, 1 chase, 2 first person.
+  int camera = 0;
   // Rides a week to aim for, 0 for none (see training.h).
   int weeklyGoal = 3;
   StravaLink strava;
@@ -68,8 +71,16 @@ struct Profiles {
   int last = 0;  // the one picked last time
   AppConfig app;
 
+  // A damaged profiles.json is set aside as profiles.json.damaged and the
+  // last good copy (profiles.json.bak) is used, rather than starting again
+  // from one default rider and saving over what was there.
   void load();
-  void save();
+  // False (with `problem` set) if the file couldn't be written; the file
+  // that was there is then left as it was. The one before each save is kept
+  // as profiles.json.bak.
+  bool save();
+  // What went wrong with the last load or save, to show the rider; "" if nothing.
+  std::string problem;
   std::string dir() const;
   // Where a profile's rides are kept (see ride_log.h).
   std::string ridesDir(const Profile& p) const { return dir() + "/rides/" + p.id; }
