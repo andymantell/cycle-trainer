@@ -11,6 +11,7 @@
 #include "strava_login.h"
 #include "suggest.h"
 #include "synth.h"
+#include "training.h"
 #include "workout.h"
 
 struct MenuResult {
@@ -60,6 +61,14 @@ class Menu {
   Suggestion today_;  // what to ride today, from the profile's rides
   void planToday();
   void openWorkout();  // to the ride screen, on the card last picked
+  // The profile's rides screen: the weekly view, or the list of rides.
+  bool weeks_ = true;
+  long now_ = 0;
+  std::vector<WeekSummary> weekList_;      // last 12 weeks, oldest first
+  std::vector<TrainingState> trend_;       // last 84 days, oldest first
+  int streak_ = 0;
+  void weeksView();
+  void ridesTable();
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

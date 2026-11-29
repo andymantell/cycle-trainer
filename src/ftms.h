@@ -10,6 +10,12 @@
 //   0x2ACC  Feature, read: what it can measure and be set to
 //   0x2AD6  Supported Resistance Level Range, read
 //
+// Older Wahoo trainers (the KICKR before its 2021 firmware, the original
+// KICKR SNAP and the like) don't have FTMS. They speak Wahoo's own
+// extension to the Cycling Power service instead (namespace wahoo below),
+// and FtmsTrainer speaks that to them. A KICKR on current firmware has FTMS
+// and is ridden over FTMS like the Hub.
+//
 // FtmsTrainer finds the trainer, connects, takes control and keeps the
 // latest grade or resistance sent, one command at a time as the protocol
 // asks, reconnecting if the trainer drops out.
@@ -98,16 +104,64 @@ const char* resultName(uint8_t result);
 
 }  // namespace ftms
 
-// Whether a device seen in a scan looks like an FTMS trainer.
+// Cycling Power Measurement (0x2A63), which the older Wahoo trainers send
+// their power in, and crank revolutions when they have a cadence sensor.
+struct PowerData {
+  int power = 0;
+  std::optional<uint16_t> crankRevs, crankTime;  // cumulative; time in 1/1024 s
+};
+bool parsePowerMeasurement(const Bytes& b, PowerData* out);
+// Cadence from two crank readings, rpm; empty if no new revolution between them.
+std::optional<float> crankCadence(uint16_t revs0, uint16_t time0, uint16_t revs1, uint16_t time1);
+
+// Wahoo's trainer control, written to one characteristic in the Cycling
+// Power service. Not published by Wahoo: these are the encodings open
+// trainer apps use (GoldenCheetah, qdomyos-zwift, wattroom's notes).
+// Little-endian; each command is unlocked once per connection first.
+namespace wahoo {
+constexpr const char* kPowerService = "1818";
+constexpr const char* kPowerMeasurement = "2a63";
+constexpr const char* kControl = "a026e005-0a7d-4ab3-97fa-f1500f9feb8b";
+enum Op : uint8_t {
+  Unlock = 0x20,
+  Resistance = 0x40,
+  Erg = 0x42,
+  Sim = 0x43,
+  Grade = 0x46,
+  WindSpeed = 0x47,
+};
+Bytes unlock();
+Bytes erg(int watts);
+// Rider and bike kg, rolling resistance coefficient, wind resistance kg/m.
+Bytes sim(float massKg, float crr, float cw);
+// -100..100 %, as (grade / 100 + 1) * 32768.
+Bytes grade(float pct);
+// 0 (none) to 1 (most), as (1 - level) * 16383.
+Bytes resistance(float level);
+// Replies come back on the same characteristic: 0x01, the op code, then
+// more that isn't documented.
+struct Reply {
+  uint8_t op = 0;
+  Bytes rest;
+};
+bool parseReply(const Bytes& b, Reply* out);
+}  // namespace wahoo
+
+// Whether a device seen in a scan is an FTMS trainer.
 bool looksLikeTrainer(const BleDevice& d);
+// Whether it might be an older Wahoo trainer: it offers Cycling Power,
+// which power meters do too, so only connecting tells.
+bool mightBeWahoo(const BleDevice& d);
 
 class FtmsTrainer : public Trainer {
  public:
   enum class State { Off, NoBluetooth, Scanning, Connecting, Setup, Ready };
+  enum class Protocol { None, Ftms, Wahoo };
   struct Options {
     std::string address;      // connect to this one; empty: the first trainer seen
     float crr = 0.005f;       // sent with each grade
     float cw = 0.18f;         // kg/m
+    float mass = 80;          // rider and bike, kg (Wahoo's simulation wants it)
     double minGap = 1.0;      // s between grade updates
     double replyTimeout = 3;  // s to wait for a control point reply
     double staleAfter = 3;    // s without data before power reads as zero
@@ -132,6 +186,7 @@ class FtmsTrainer : public Trainer {
   bool live() const { return state() == State::Ready && fresh(); }
   State state() const { return state_.load(); }
   std::string address() const;
+  Protocol protocol() const { return proto_.load(); }
   ftms::Features features() const;
   ftms::ResistanceRange resistanceRange() const;
   // A short line for logs and the HUD: "Zwift Hub: 182 W 88 rpm".
@@ -149,6 +204,10 @@ class FtmsTrainer : public Trainer {
   void found(const BleDevice& d);
   void connected(bool ok, const std::string& err);
   void setup(int step);
+  void setupWahoo(int step);
+  void onPower(const Bytes& b);
+  void wahooReply(const Bytes& b);
+  void done();
   void dropped();
   void tick();
   void pump();
@@ -160,6 +219,11 @@ class FtmsTrainer : public Trainer {
   std::unique_ptr<BleCentral> ble_;
   Options opt_;
   std::atomic<State> state_{State::Off};
+  std::atomic<Protocol> proto_{Protocol::None};
+  std::vector<std::string> notTrainers_;  // power meters already tried
+  bool ackByWrite_ = false;               // a Wahoo that never replies: a write is done when written
+  std::optional<uint16_t> crankRevs_, crankTime_;
+  double crankAt_ = -1e9;
   bool scanning_ = false, inFlight_ = false, haveControl_ = false;
   double sentAt_ = 0, lastGradeAt_ = -1e9, retryAt_ = 0;
   std::deque<Command> queue_;

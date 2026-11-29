@@ -75,6 +75,21 @@ int main() {
     Suggestion s = suggestRide(rides, kNow, kFtp, false);
     CHECK(s.kind == Suggestion::Hard && s.card == 0);  // big climb, 13 days ago
   }
+  // Hard days stacked up (with a day off between, so no three-in-a-row
+  // rest), fatigue well over fitness: easy, even though yesterday was off.
+  {
+    std::vector<RideSummary> rides = {ride(6, "Sweet spot", 190, 150), ride(5, "Over-unders", 195, 150),
+                                      ride(3, "Intervals", 195, 150), ride(2, "30/30s", 195, 150)};
+    Suggestion s = suggestRide(rides, kNow, kFtp, false);
+    CHECK(s.kind == Suggestion::Easy && s.card == 12);
+  }
+  // The ride's own FTP counts: 180 W was hard when FTP was 190.
+  {
+    RideSummary r = ride(1, "Random", 180);
+    CHECK(!hardRide(r, 260));
+    r.ftp = 190;
+    CHECK(hardRide(r, 260));
+  }
   // Three days running: rest.
   {
     std::vector<RideSummary> rides = {ride(3, "Rolling hills", 120), ride(2, "Rolling hills", 120), ride(1, "Rolling hills", 120)};

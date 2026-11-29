@@ -1,9 +1,11 @@
 #include "suggest.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 
 #include "profile.h"
+#include "training.h"
 
 namespace {
 
@@ -35,9 +37,10 @@ const int kEndurance = 11, kRecovery = 12;                // the adults' easy ri
 
 bool hardRide(const RideSummary& r, float ftp) {
   if (r.feel == Feel::TooHard) return true;
-  if (ftp <= 0 || r.normPower <= 0) return false;
-  const float intensity = r.normPower / ftp;
-  const float load = r.seconds / 3600 * intensity * intensity * 100;  // TSS-style
+  const float load = rideLoad(r, ftp);  // hours x intensity^2 x 100
+  if (load <= 0) return false;
+  const float hours = r.seconds / 3600;
+  const float intensity = std::sqrt(load / 100 / hours);  // with the FTP the ride kept
   return intensity >= 0.85f || load >= 75;
 }
 
@@ -87,6 +90,8 @@ Suggestion suggestRide(const std::vector<RideSummary>& all, long now, float ftp,
   const long gap = today - dayOf(rides.back().start);
   if (gap >= 7) return easy("first ride for a week");
   if (rodeOn(today - 1, true)) return easy("hard yesterday", true);
+  // A lot of load lately, more than fitness carries: an easy day too.
+  if (trainingAt(rides, ftp, now).form() < -30) return easy("tired legs from the last few days", true);
 
   // A hard day: the harder card ridden longest ago (never ridden first).
   const auto& pool = young ? kHardYoung : kHardAdult;

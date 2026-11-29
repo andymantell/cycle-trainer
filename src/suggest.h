@@ -1,6 +1,7 @@
 // What to ride today, from the rides a profile has done: a hard day after
-// an easy one or a rest, an easy day after a hard one, and a rest after
-// three days running. Hard days take turns round the harder cards, the one
+// an easy one or a rest, an easy day after a hard one or when the load
+// has run well ahead of fitness (training.h), and a rest after three days
+// running. Hard days take turns round the harder cards, the one
 // ridden longest ago first. Under 14, only the cards they can ride.
 #pragma once
 #include <string>

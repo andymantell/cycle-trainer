@@ -22,8 +22,9 @@ int nextDifficulty(int difficulty, Feel feel) {
   return std::clamp(d, 0, 150);
 }
 
-void RideLog::start(long unixTime, std::string workout) {
+void RideLog::start(long unixTime, std::string workout, float ftp) {
   samples_.clear();
+  ftp_ = ftp;
   start_ = unixTime;
   workout_ = std::move(workout);
 }
@@ -60,6 +61,7 @@ RideSummary RideLog::summary(const Ride& r) const {
   s.seconds = r.time;
   s.distance = r.distance;
   s.climbed = r.climbed;
+  s.ftp = ftp_;
   s.avgPower = r.avgPower();
   s.normPower = normalisedPower();
   for (auto& x : samples_) s.maxPower = std::max(s.maxPower, x.power);
@@ -70,7 +72,8 @@ namespace {
 json toJson(const RideSummary& s) {
   return {{"start", s.start},         {"workout", s.workout},     {"seconds", s.seconds},
           {"distance_m", s.distance}, {"climbed_m", s.climbed},   {"avg_power", s.avgPower},
-          {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"feel", int(s.feel)}};
+          {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"ftp", s.ftp},
+          {"feel", int(s.feel)}};
 }
 RideSummary fromJson(const json& j) {
   RideSummary s;
@@ -82,6 +85,7 @@ RideSummary fromJson(const json& j) {
   s.avgPower = j.value("avg_power", 0.0f);
   s.normPower = j.value("norm_power", 0.0f);
   s.maxPower = j.value("max_power", 0.0f);
+  s.ftp = j.value("ftp", 0.0f);
   s.feel = Feel(std::clamp(j.value("feel", 0), 0, 3));
   return s;
 }
