@@ -22,6 +22,16 @@ beside a summit. Past the block's edges the land carries on to the horizon
 in rings of ever bigger triangles (about 18k in all), into the biome's
 distant mountain ranges or the open sea, and a haze hides where it stops.
 
+Before the land is built, the stage plans what its road passes through
+(`src/landform.*`): stretches of 220 to 600 m of balcony road, gorge,
+ridge, woods or village with open road between, by the biome's odds, and
+streams across the road's line. Each setting raises or lowers the land
+beside its stretch (a gorge's lower wall stays under the diorama camera's
+line of sight), a stream cuts a gully through the land and the road's bed,
+and the scenery puts a bridge over it, lines a village's street with
+houses and thickens or thins the trees. Hairpin stacks and the last of a
+climb are left alone. The land's triangle count is unchanged.
+
 ## The trainer
 
 `src/control.*` decides what to ask the trainer each frame: a grade
@@ -86,6 +96,7 @@ laptop will say.
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
+| `src/landform.*` | What the road passes through on a stage: stretches of balcony, gorge, ridge, woods and village, streams and their bridges, and which side of the stage is open; chosen from the seed and the biome's odds |
 | `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |

@@ -486,7 +486,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (rd < 170) {
         const Stretch* st = nullptr;
         float rs = t.roadSAt(px, pz), near = 1 - smoothstep(100, 170, rd);
-        if (float w = F.weight(Setting::Woods, rs)) want = std::max(want, 0.85f * w * near);
+        if (float w = F.weight(Setting::Woods, rs)) want = std::max(want, 0.78f * w * near);
         else if (float w2 = F.weight(Setting::Ridge, rs) + F.weight(Setting::Village, rs)) want *= 1 - 0.8f * w2 * near;
         else if (float w3 = F.weight(Setting::Balcony, rs, &st)) {
           RoadPoint rp = road.at(rs);
