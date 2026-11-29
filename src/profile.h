@@ -23,8 +23,8 @@ struct StravaLink {
 // Marmottes as made, then the structured sessions, then the FTP ramp
 // test. The order is how
 // profiles.json keeps each card's settings, so new cards go on the end.
-constexpr int kRideCards = 12;
-constexpr int kRampCard = 11;
+constexpr int kRideCards = 14;
+constexpr int kRampCard = 13;
 constexpr int kClassicCard = 4;
 inline Mode cardMode(int card) {
   return card == kClassicCard ? Mode::Rolling : card < kClassicCard ? Mode(card) : Mode(card - 1);
