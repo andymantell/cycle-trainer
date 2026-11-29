@@ -175,7 +175,7 @@ wheel zooms the camera.
 | Results | Left/Right choose how it felt, Enter answer, Esc skip |
 | Strava | Enter open the sign-in, P sign in with your phone instead, Esc back |
 | Sound | Up/Down choose, Left/Right change, Esc done |
-| Graphics | Left/Right render quality, Esc done |
+| Graphics | Up/Down row, Left/Right render quality or hills (flat / smooth), Esc done |
 
 ## Rides and workouts
 
@@ -362,6 +362,13 @@ menu changes as you choose.
 The number of trees changes from the next stage built (the next ride).
 `--quality low|medium|high` overrides it for one run; `--low` is
 `--quality low`.
+
+**Hills** picks how the land is shaded: Flat (the default) keeps the
+low-poly facets; Smooth gives soft, rolling hills, with light and colour
+blending across the ground, while trees, houses and rocks stay low-poly.
+It is the same number of triangles, so it costs no frame rate, only a
+little more memory (about 8 MB a stage) and build time. It changes from the
+next stage built; `--shading flat|smooth` overrides it for one run.
 
 ## Training: FTP, load and suggestions
 
@@ -586,6 +593,7 @@ CMake downloads raylib and nlohmann/json itself. The game's options:
 --windowed        a window instead of full screen
 --fake            the fake trainer only; don't look for a real one
 --quality Q       low, medium or high render quality for this run (--low is low); otherwise the Graphics screen's
+--shading S       flat or smooth hills for this run; otherwise the Graphics screen's
 --no-sound        leave the sound card alone
 --no-update       don't check GitHub for a new release
 --bench [SECS]    ride a climb unattended (30 s by default), print frame times and triangles drawn
