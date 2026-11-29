@@ -144,7 +144,7 @@ int main() {
   }
 
   // Files on disk: by extension, broken ones listed with why, sorted by name.
-  const std::string tmp = std::string(TEST_TMP) + "/workout_file_test";
+  const std::string tmp = std::string(TEST_TMP) + "/workout_file_test.tmp";
   std::filesystem::remove_all(tmp);
   std::filesystem::create_directories(tmp);
   {
