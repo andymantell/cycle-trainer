@@ -58,7 +58,9 @@ static void protocol() {
   CHECK((ftms::startResume() == Bytes{0x07}));
   CHECK((ftms::targetPower(250) == Bytes{0x05, 0xfa, 0x00}));
   CHECK((ftms::resistance(12.5f) == Bytes{0x04, 125}));
-  CHECK((ftms::resistance(60) == Bytes{0x04, 0x58, 0x02}));  // beyond a uint8: 600 as sint16
+  CHECK((ftms::resistance(60, true) == Bytes{0x04, 0x58, 0x02}));  // 600 as sint16
+  CHECK((ftms::resistance(12.5f, true) == Bytes{0x04, 125, 0x00}));  // a small level as sint16 too
+  CHECK((ftms::resistance(60) == Bytes{0x04, 255}));  // a uint8 stops at 25.5
 
   ftms::Reply r;
   CHECK(ftms::parseReply({0x80, 0x11, 0x01}, &r) && r.op == 0x11 && r.result == ftms::Success);
@@ -228,11 +230,63 @@ static void resistanceUsesTheRange() {
   r.ble->writes.clear();
   r.t->setResistance(0.25f);
   r.ble->advance(0.1);
-  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::resistance(25));
+  // The stand-in's range runs to 100, which a uint8 can't reach: every
+  // level goes as a sint16, the small ones too.
+  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::resistance(25, true));
+  r.t->setResistance(0.6f);
+  r.ble->advance(0.1);
+  CHECK(r.ble->writes.back() == ftms::resistance(60, true));
   // Leaving resistance for a grade goes back to simulation.
   r.t->setGrade(2);
   r.ble->advance(1.1);
   CHECK(r.ble->writes.back() == ftms::simulation(2));
+}
+
+// A trainer that refuses the level in one size gets it in the other, once,
+// and later levels go in the size it took.
+static void resistanceTriesTheOtherSize() {
+  Rig r;
+  r.ble->resultFor = [](const Bytes& w) -> uint8_t {
+    return w[0] == ftms::SetResistance && w.size() == 3 ? ftms::InvalidParameter : ftms::Success;  // a one-byte trainer
+  };
+  r.t->start();
+  r.ble->advance(0.5);
+  r.ble->writes.clear();
+  r.t->setResistance(0.2f);
+  r.ble->advance(0.5);
+  CHECK(r.ble->writes.size() == 2);
+  CHECK(r.ble->writes[0] == ftms::resistance(20, true) && r.ble->writes[1] == ftms::resistance(20, false));
+  r.ble->writes.clear();
+  r.t->setResistance(0.1f);
+  r.ble->advance(0.5);
+  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::resistance(10, false));
+  // One that refuses both isn't asked a third time.
+  r.ble->resultFor = [](const Bytes& w) -> uint8_t { return w[0] == ftms::SetResistance ? ftms::InvalidParameter : ftms::Success; };
+  r.ble->writes.clear();
+  r.t->setResistance(0.15f);
+  r.ble->advance(0.5);
+  CHECK(r.ble->writes.size() == 1);
+}
+
+// A request for control that gets no answer is asked again, so later
+// commands aren't all refused.
+static void asksForControlAgain() {
+  FtmsTrainer::Options o;
+  o.replyTimeout = 1;
+  Rig r(o);
+  r.ble->autoReply = false;
+  r.t->start();
+  r.ble->advance(0.5);
+  CHECK(r.ble->count(ftms::RequestControl) == 1);
+  r.ble->advance(1.5);  // no reply: asked again
+  CHECK(r.ble->count(ftms::RequestControl) == 2);
+  r.ble->autoReply = true;
+  r.ble->indicate(ftms::RequestControl, ftms::Success);
+  r.ble->advance(0.5);
+  CHECK(r.ble->count(ftms::StartResume) == 1);  // and on to the next command
+  r.ble->autoReply = false;
+  for (int i = 0; i < 20; i++) r.ble->advance(1.5);
+  CHECK(r.ble->count(ftms::RequestControl) == 2);  // no more once it has answered
 }
 
 static void reconnects() {
@@ -420,6 +474,8 @@ int main() {
   oneCommandAtATime();
   retakesControl();
   resistanceUsesTheRange();
+  resistanceTriesTheOtherSize();
+  asksForControlAgain();
   reconnects();
   notATrainer();
   wahooBytes();

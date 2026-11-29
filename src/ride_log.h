@@ -25,6 +25,15 @@ enum class Feel { Unsaid = 0, TooEasy, AboutRight, TooHard };
 const char* feelName(Feel f);
 // The difficulty to use next time, given how this one felt: 10% either way.
 int nextDifficulty(int difficulty, Feel feel);
+// A session with target powers: the intensity to use next time, 5% either
+// way, between kMinIntensity and kMaxIntensity (workout.h).
+int nextIntensity(int intensity, Feel feel);
+
+// What the "how did that feel?" answer changes for next time.
+enum class Adjust { Nothing, Difficulty, Intensity };
+// The line under the answers: what next time will be like. `now` is the
+// difficulty or intensity this ride had.
+std::string nextTimeNote(Adjust what, int now, Feel feel);
 
 struct RideSummary {
   long start = 0;       // unix seconds
