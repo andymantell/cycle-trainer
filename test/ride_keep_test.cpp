@@ -201,6 +201,32 @@ int main() {
     CHECK(!fs::exists(journalPath(ps, a)));
   }
 
+  // Heart rate goes through the journal; a line from before it had one reads as none.
+  {
+    std::string jp = tmp + "/hr.journal";
+    {
+      std::ofstream j(jp);
+      j << "ride 1 1795970000 220.0 Random\n";
+      j << "0 0.00 1000.00 200.0 85.0 8.000\n";           // six columns, from before the clock and heart rate
+      j << "1 8.00 1000.10 200.0 85.0 8.000 1 130\n";
+      j << "2 16.00 1000.20 200.0 85.0 8.000 2 150\n";
+      j << "3 24.00 1000.30 200.0 85.0 8.000 3 0\n";
+    }
+    JournalRide jr;
+    CHECK(readJournal(jp, jr) && jr.samples.size() == 4);
+    if (jr.samples.size() == 4) CHECK(jr.samples[0].heartRate == 0 && jr.samples[2].heartRate == 150);
+    CHECK(std::fabs(jr.summary.avgHeartRate - 140) < 0.01f && jr.summary.maxHeartRate == 150);
+    // And a log writes it.
+    RideLog log;
+    log.start(1795980000, "Random");
+    log.journal(tmp + "/hr2.journal");
+    Ride r;
+    r.heartRate = 133;
+    rideFor(log, r, 5);
+    JournalRide back;
+    CHECK(readJournal(tmp + "/hr2.journal", back) && !back.samples.empty() && back.samples.back().heartRate == 133);
+  }
+
   fs::remove_all(tmp);
   if (failures) std::printf("%d check(s) failed\n", failures);
   else std::printf("ride_keep_test: all passed\n");

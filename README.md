@@ -376,7 +376,8 @@ on this computer but not sent to Strava. `--fake` doesn't look at all. When the 
 quits it lets go of the trainer, so Zwift on a phone can have it.
 
 Two checks run without the game's window, and each saves what it prints to
-`~/.config/cycle-trainer/ble-scan.txt` or `ble-test.txt`:
+`~/.config/cycle-trainer/ble-scan.txt` or `ble-test.txt` (and `--hr-test`,
+below, to `hr-test.txt`):
 
 ```bash
 ~/cycle-trainer/current/trainer --ble-scan        # 15 s: what Bluetooth sees nearby
@@ -385,10 +386,38 @@ Two checks run without the game's window, and each saves what it prints to
 ```
 
 `--ble-test` connects, takes control, then steps through flat, 5%, 10%,
--3%, then plain resistance at 20% and 60%, printing power and cadence each
-second and the trainer's answer to every command. It needs BlueZ
+-3%, then plain resistance at 20% and 60%, printing power, cadence and any
+heart rate the Hub passes on each second and the trainer's answer to every command. It needs BlueZ
 (`sudo apt install bluez`, and `systemctl status bluetooth` running) and
 the Hub not connected to anything else.
+
+### Heart rate
+
+Heart rate shows on the ride screen (under the ride time), goes into the
+FIT file a second at a time (so Strava gets it), and its average and
+maximum go on the results screen and in the ride history. It comes from
+either of two places, a strap of the computer's own first:
+
+- **A strap paired to the Zwift Hub.** Pair it in the Zwift Companion app
+  (Equipment, your Hub, Pair device). The Hub then passes the rate on, and
+  the game reads it from the Hub's Indoor Bike Data heart rate field or a
+  Heart Rate Service on the Hub, whichever the Hub offers. Zwift doesn't
+  document which, so `--ble-test` prints it ("from the trainer's bike
+  data" or "heart rate service").
+- **A Bluetooth strap of its own** (Heart Rate Service, 0x180D). The game
+  connects to the first one it sees, looking for 15 s every minute until it
+  has one. A strap already connected to the Hub usually won't take a second
+  connection, so use one route or the other.
+
+```bash
+~/cycle-trainer/current/trainer --hr-test         # 30 s of readings from a strap of its own
+```
+
+A rate of 0, or a strap that says it isn't touching skin, counts as none;
+after 5 s without a reading the HUD hides the rate and the FIT file marks
+those seconds as having none. The protocol and the strap's connection are
+in `src/heart_rate.*`, tested by `test/heart_rate_test.cpp`. Untried on a
+real strap or Hub so far.
 
 The protocol and the trainer's state machine are in `src/ftms.*`; it talks
 to BlueZ over D-Bus in `src/ble_bluez.cpp` (with GLib's GDBus, which BlueZ
@@ -551,7 +580,8 @@ crowd and every cue.
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
-| `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test`/`--hr-test` checks |
+| `src/heart_rate.*` | Heart rate: the Heart Rate Service protocol and a strap of the computer's own |
 | `src/calibrate.*` | The spin-down calibration, step by step |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
@@ -683,7 +713,8 @@ level on the pedal whatever the shin is doing.
 ## Not done yet
 
 - Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell), and the
-  Wahoo fallback on an older KICKR. Also the calibration (C on the profiles screen; send `calibrate.txt`).
+  Wahoo fallback on an older KICKR; heart rate through the Hub, and a strap of its own (`--hr-test`).
+  Also the calibration (C on the profiles screen; send `calibrate.txt`).
 - A real upload to Strava (tested only against a stand-in; the FIT file
   decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's

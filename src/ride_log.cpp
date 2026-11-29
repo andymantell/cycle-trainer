@@ -44,9 +44,19 @@ std::string nextTimeNote(Adjust what, int now, Feel feel) {
 }
 
 namespace {
+// The clock (seventh) and heart rate (eighth) columns came later; readJournal
+// takes lines without them.
 void writeSample(std::FILE* f, const RideSample& s) {
-  std::fprintf(f, "%.0f %.2f %.2f %.1f %.1f %.3f %.0f\n", double(s.t), double(s.distance), double(s.elevation),
-               double(s.power), double(s.cadence), double(s.speed), double(clockOf(s)));
+  std::fprintf(f, "%.0f %.2f %.2f %.1f %.1f %.3f %.0f %.0f\n", double(s.t), double(s.distance), double(s.elevation),
+               double(s.power), double(s.cadence), double(s.speed), double(clockOf(s)), double(s.heartRate));
+}
+// Average and max heart rate over the seconds that had one.
+void heartRates(const std::vector<RideSample>& samples, RideSummary& s) {
+  double sum = 0;
+  int n = 0;
+  for (auto& x : samples)
+    if (x.heartRate > 0) sum += x.heartRate, n++, s.maxHeartRate = std::max(s.maxHeartRate, x.heartRate);
+  if (n > 0) s.avgHeartRate = float(sum / n);
 }
 }  // namespace
 
@@ -100,7 +110,7 @@ void RideLog::update(const Ride& r, float elevation, double wall) {
   // was long), each taking the ride as it is now.
   while (float(samples_.size()) <= r.time) {
     const float t = float(samples_.size());
-    samples_.push_back({t, r.distance, elevation, r.power, r.cadence, r.v, std::max(t, float(wall))});
+    samples_.push_back({t, r.distance, elevation, r.power, r.cadence, r.v, std::max(t, float(wall)), r.heartRate});
     if (file_) {
       // To the file each second, and through to the disk every 15, so a
       // power cut costs a quarter of a minute at most.
@@ -153,6 +163,7 @@ RideSummary RideLog::summary(const Ride& r) const {
   s.avgPower = r.avgPower();
   s.normPower = normalisedPower();
   for (auto& x : samples_) s.maxPower = std::max(s.maxPower, x.power);
+  heartRates(samples_, s);
   s.best20 = bestPower(samples_, 20 * 60);
   return s;
 }
@@ -174,6 +185,7 @@ RideSummary summarise(long start, const std::string& workout, float ftp, const s
   s.avgPower = float(sum / double(samples.size()));
   s.normPower = normalisedPower(samples);
   s.best20 = bestPower(samples, 20 * 60);
+  heartRates(samples, s);
   return s;
 }
 
@@ -194,9 +206,10 @@ bool readJournal(const std::string& path, JournalRide& out) {
       continue;
     }
     RideSample s;
-    // The seventh number (the time on the clock) came later: a line without it is still good.
-    if (std::sscanf(line.c_str(), "%f %f %f %f %f %f %f", &s.t, &s.distance, &s.elevation, &s.power, &s.cadence, &s.speed,
-                    &s.clock) >= 6)
+    // The seventh number (the time on the clock) and the eighth (heart rate)
+    // came later: a line without them is still good.
+    if (std::sscanf(line.c_str(), "%f %f %f %f %f %f %f %f", &s.t, &s.distance, &s.elevation, &s.power, &s.cadence,
+                    &s.speed, &s.clock, &s.heartRate) >= 6)
       r.samples.push_back(s);
   }
   r.summary = summarise(start, workout, ftp, r.samples);
@@ -206,11 +219,13 @@ bool readJournal(const std::string& path, JournalRide& out) {
 
 namespace {
 json toJson(const RideSummary& s) {
-  return {{"start", s.start},         {"workout", s.workout},     {"seconds", s.seconds},
-          {"distance_m", s.distance}, {"climbed_m", s.climbed},   {"avg_power", s.avgPower},
-          {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"ftp", s.ftp}, {"best_20min", s.best20},
-          {"ftp_estimate", s.ftpEstimate},
-          {"feel", int(s.feel)}};
+  json j = {{"start", s.start},         {"workout", s.workout},     {"seconds", s.seconds},
+            {"distance_m", s.distance}, {"climbed_m", s.climbed},   {"avg_power", s.avgPower},
+            {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"ftp", s.ftp}, {"best_20min", s.best20},
+            {"ftp_estimate", s.ftpEstimate},
+            {"feel", int(s.feel)}};
+  if (s.avgHeartRate > 0) j["avg_hr"] = s.avgHeartRate, j["max_hr"] = s.maxHeartRate;
+  return j;
 }
 RideSummary fromJson(const json& j) {
   RideSummary s;
@@ -226,6 +241,8 @@ RideSummary fromJson(const json& j) {
   s.best20 = j.value("best_20min", 0.0f);
   s.ftpEstimate = j.value("ftp_estimate", 0.0f);
   s.feel = Feel(std::clamp(j.value("feel", 0), 0, 3));
+  s.avgHeartRate = j.value("avg_hr", 0.0f);
+  s.maxHeartRate = j.value("max_hr", 0.0f);
   return s;
 }
 }  // namespace

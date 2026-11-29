@@ -21,6 +21,7 @@ struct RideSample {
   // s on the clock since the start, pauses included; never less than t
   // (0 in a sample made without one: read it with clockOf).
   float clock = 0;
+  float heartRate = 0;  // bpm, 0: none
 };
 inline float clockOf(const RideSample& s) { return s.clock > s.t ? s.clock : s.t; }
 
@@ -47,6 +48,7 @@ struct RideSummary {
   float ftp = 0;        // W, the rider's FTP when they rode it (0: not kept)
   float best20 = 0;       // best 20 minutes' average power, W; 0 on a shorter ride
   float ftpEstimate = 0;  // the FTP this ride shows, W (see ftp.h); 0 if none
+  float avgHeartRate = 0, maxHeartRate = 0;  // bpm over the seconds with one; 0: no strap
   Feel feel = Feel::Unsaid;
 };
 

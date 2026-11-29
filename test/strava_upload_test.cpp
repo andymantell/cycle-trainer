@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include <map>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "fit.h"
 #include "profile.h"
@@ -93,7 +95,12 @@ struct FakeApi {
 
 static std::vector<RideSample> someRide(int secs) {
   std::vector<RideSample> v;
-  for (int i = 0; i < secs; i++) v.push_back({float(i), i * 7.5f, 1200 + i * 0.05f, 210, 88, 7.5f});
+  // A strap that's on from the 10th second.
+  for (int i = 0; i < secs; i++) {
+    RideSample r{float(i), i * 7.5f, 1200 + i * 0.05f, 210, 88, 7.5f};
+    r.heartRate = i < 10 ? 0.0f : 130.0f + i % 20;
+    v.push_back(r);
+  }
   return v;
 }
 
@@ -101,6 +108,7 @@ int main() {
   RideSummary s;
   s.start = 1795900000, s.workout = "Random", s.seconds = 599, s.distance = 4492, s.climbed = 30;
   s.avgPower = 210, s.normPower = 212, s.maxPower = 230;
+  s.avgHeartRate = 139.4f, s.maxHeartRate = 149;
 
   // FIT framing: header, header CRC, data size, file CRC, a record a second.
   {
@@ -112,21 +120,38 @@ int main() {
     CHECK((uint16_t(f[12]) | uint16_t(f[13]) << 8) == fitCrc(f.data(), 12));
     CHECK(fitCrc(f.data(), f.size()) == 0);  // a whole file with its CRC checks to zero
     // Walk the messages by their definitions and count the records.
-    std::map<int, std::pair<int, int>> defs;  // local type -> global number, data size
+    struct Def {
+      int global = 0, size = 0;
+      std::map<int, std::pair<int, int>> at;  // field number -> offset, size
+    };
+    std::map<int, Def> defs;  // by local type
     std::map<int, int> count;
+    std::vector<int> hr;                 // each record's heart_rate (field 3)
+    int sessionHr[2] = {-1, -1}, lapHr[2] = {-1, -1};
     size_t i = 14, end = 14 + dataSize;
     bool ok = true;
     while (i < end && ok) {
       uint8_t h = f[i++];
       int local = h & 0x0F;
       if (h & 0x40) {
-        int global = f[i + 2] | f[i + 3] << 8, nf = f[i + 4], size = 0;
-        for (int k = 0; k < nf; k++) size += f[i + 5 + k * 3 + 1];
-        defs[local] = {global, size};
+        Def d;
+        d.global = f[i + 2] | f[i + 3] << 8;
+        int nf = f[i + 4];
+        for (int k = 0; k < nf; k++) {
+          int num = f[i + 5 + k * 3], sz = f[i + 5 + k * 3 + 1];
+          d.at[num] = {d.size, sz};
+          d.size += sz;
+        }
+        defs[local] = d;
         i += 5 + size_t(nf) * 3;
       } else if (defs.count(local)) {
-        count[defs[local].first]++;
-        i += size_t(defs[local].second);
+        const Def& d = defs[local];
+        count[d.global]++;
+        auto byte = [&](int field) { return d.at.count(field) ? int(f[i + size_t(d.at.at(field).first)]) : -1; };
+        if (d.global == 20) hr.push_back(byte(3));
+        if (d.global == 18) sessionHr[0] = byte(16), sessionHr[1] = byte(17);
+        if (d.global == 19) lapHr[0] = byte(15), lapHr[1] = byte(16);
+        i += size_t(d.size);
       } else {
         ok = false;
       }
@@ -135,6 +160,17 @@ int main() {
     CHECK(count[20] == 600);  // records
     CHECK(count[0] == 1 && count[19] == 1 && count[18] == 1 && count[34] == 1);  // file_id, lap, session, activity
     CHECK(count[21] == 2);  // timer start and stop
+    // Heart rate: FIT's invalid (0xFF) before the strap, then the rate.
+    CHECK(hr.size() == 600 && hr[0] == 0xFF && hr[9] == 0xFF && hr[10] == 140 && hr[25] == 135);
+    CHECK(sessionHr[0] == 139 && sessionHr[1] == 149 && lapHr[0] == 139 && lapHr[1] == 149);
+    // No strap at all: invalid throughout.
+    RideSummary noHr = s;
+    noHr.avgHeartRate = noHr.maxHeartRate = 0;
+    std::vector<RideSample> plain = someRide(5);
+    for (auto& r : plain) r.heartRate = 0;
+    auto g = encodeFit(plain, noHr);
+    CHECK(fitCrc(g.data(), g.size()) == 0);
+
     // For test/fit_decode.py: the same ride as a file, to be read back by
     // Garmin's own FIT SDK (the walk above only knows what this code knows).
     if (const char* out = std::getenv("FIT_SAMPLE_OUT")) CHECK(writeFit(out, someRide(600), s));

@@ -289,11 +289,11 @@ void Menu::ridesTable() {
   if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
   cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
-  std::vector<const char*> heads{"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Felt"};
-  std::vector<float> cols{0, 290, 600, 760, 940, 1110, 1280, 1460};
+  std::vector<const char*> heads{"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Heart", "Felt"};
+  std::vector<float> cols{0, 270, 560, 700, 860, 1010, 1160, 1320, 1470};
   if (load) {
-    heads.insert(heads.end() - 1, "Load");
-    cols = {0, 270, 560, 700, 860, 1010, 1160, 1330, 1450};
+    heads.insert(heads.end() - 2, "Load");
+    cols = {0, 250, 520, 650, 800, 950, 1090, 1250, 1350, 1480};
   }
   const int nc = int(heads.size());
   float tw = 1640 * k, x0 = W / 2 - tw / 2, y0 = 300 * k, rh = 54 * k;
@@ -313,8 +313,10 @@ void Menu::ridesTable() {
     std::snprintf(v[4], 32, "%d W", int(std::lround(r.normPower)));
     std::snprintf(v[5], 32, "%d", int(std::lround(rideLoad(r, ftp))));
     std::snprintf(v[6], 32, "%s", feelName(r.feel));
-    std::vector<std::string> cells{when, r.workout, v[0], v[1], v[2], v[3], v[4], v[6]};
-    if (load) cells.insert(cells.end() - 1, v[5]);
+    char hr[32] = "-";
+    if (r.avgHeartRate > 0) std::snprintf(hr, sizeof hr, "%d bpm", int(std::lround(r.avgHeartRate)));
+    std::vector<std::string> cells{when, r.workout, v[0], v[1], v[2], v[3], v[4], hr, v[6]};
+    if (load) cells.insert(cells.end() - 2, v[5]);
     for (int c = 0; c < nc; c++) hud_.text(cells[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y + 6 * k, 28 * k, kInk);
   }
   hint(n > shown ? "Up/Down: scroll   Tab: bests   Esc: back" : "Tab: bests   Esc: back");

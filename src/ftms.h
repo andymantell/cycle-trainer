@@ -193,6 +193,7 @@ class FtmsTrainer : public Trainer {
     double minGap = 1.0;      // s between grade updates
     double replyTimeout = 3;  // s to wait for a control point reply
     double staleAfter = 3;    // s without data before power reads as zero
+    double hrStaleAfter = 5;  // s without a heart rate before it reads as none
     bool verbose = false;     // log every reply, not just failures (the --ble-test tool)
   };
 
@@ -205,6 +206,7 @@ class FtmsTrainer : public Trainer {
   std::string name() const override;
   float watts(const Course&, const Ride&) override { return power(); }
   float cadence() const override;
+  int heartRate() const override;
   void setGrade(float pct, float gear = 1) override;
   void setResistance(float level) override;
 
@@ -223,6 +225,8 @@ class FtmsTrainer : public Trainer {
   Protocol protocol() const { return proto_.load(); }
   ftms::Features features() const;
   ftms::ResistanceRange resistanceRange() const;
+  // Where the heart rate comes from: "bike data", "heart rate service" or "".
+  std::string heartRateSource() const;
   // A short line for logs and the HUD: "Zwift Hub: 182 W 88 rpm".
   std::string status() const;
   // The last few things that happened, for the --ble-test tool.
@@ -272,6 +276,9 @@ class FtmsTrainer : public Trainer {
   float power_ = 0, cadence_ = -1, speed_ = -1;
   ftms::SpinDown spin_;
   double dataAt_ = -1e9;
+  int hr_ = 0;
+  double hrAt_ = -1e9;
+  std::string hrSource_;
   ftms::Features features_;
   ftms::ResistanceRange range_;
   // Looking (central's thread): when it began, and a trainer seen while
