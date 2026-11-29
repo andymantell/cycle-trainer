@@ -22,6 +22,17 @@ struct Segment {
   float target = 0;     // power to ride at, % of FTP; 0 none given, -1 flat out
 };
 
+// Something on a mountain bike trail to ride up and over (see obstacle.h):
+// the rider is lifted over it, and the trail rides steeper by `bump` for a
+// few seconds as they reach it.
+enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers };
+struct Obstacle {
+  ObstacleKind kind = ObstacleKind::Logs;
+  float at = 0;      // where it starts, a whole metre of course distance
+  float length = 0;  // metres of trail it covers
+  float bump = 0;    // the extra grade at its height, percent
+};
+
 struct Course {
   std::string name;
   unsigned seed = 1;
@@ -31,6 +42,10 @@ struct Course {
   BiomeId biome = BiomeId::Alpine;
   Bike bike = Bike::Road;
   std::vector<Segment> segments;
+  // Mountain bike trails: 0 none, 1 gentle, 2 full (obstacle.h); and the
+  // ones the stage was built with, in order along the trail.
+  int obstacleLevel = 0;
+  std::vector<Obstacle> obstacles;
 
   // Sampled every metre: height above the start, and the grade (percent)
   // with segment changes eased over a few tens of metres.

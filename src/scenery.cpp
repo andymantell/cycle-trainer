@@ -8,6 +8,7 @@
 
 #include "biome.h"
 #include "noise.h"
+#include "obstacle.h"
 #include "raymath.h"
 
 namespace {
@@ -50,10 +51,12 @@ float alongYaw(Vector3 dir) { return std::atan2(-dir.z, dir.x); }
 
 // A mountain bike trail: packed dirt with a paler worn line, the outside
 // of each switchback banked up into a berm.
+Color trailDirt(const Biome& b) { return b.snowy ? hex(0x9c8f80) : (b.terraces ? hex(0xb86a42) : hex(0x8a6646)); }
+Color trailWorn(const Biome& b) { return b.snowy ? hex(0xb8ab9a) : (b.terraces ? hex(0xd08a5a) : hex(0xa98560)); }
+
 void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
   const float hw = road.width / 2;
-  Color dirt = b.snowy ? hex(0x9c8f80) : (b.terraces ? hex(0xb86a42) : hex(0x8a6646));
-  Color worn = b.snowy ? hex(0xb8ab9a) : (b.terraces ? hex(0xd08a5a) : hex(0xa98560));
+  Color dirt = trailDirt(b), worn = trailWorn(b);
   auto lift = [](Vector3 p, float y) { return Vector3{p.x, p.y + y, p.z}; };
   for (size_t i = 0; i + 2 < road.pts.size(); i += 2) {
     const RoadPoint &a = road.pts[i], &c = road.pts[i + 2];
@@ -303,11 +306,67 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     float r = t.heightAt(rp.pos.x + rp.right.x * (hw + 2), rp.pos.z + rp.right.z * (hw + 2));
     bool wet = std::min(l, r) < t.waterY + 0.4f;
     if (boggy && s > plankUntil + 300 && rp.hairpin < 0.05f && u(rng) < 0.02f) plankUntil = s + 24 + 30 * u(rng);
-    if ((!wet && s > plankUntil) || t.form.bridgeAt(s, 1)) continue;
+    if ((!wet && s > plankUntil) || t.form.bridgeAt(s, 1) || obstacleAt(c, s, 2)) continue;
     if (!t.inside(rp.pos.x, rp.pos.z, hw + 1)) continue;
     Vector3 p = rp.pos;
     p.y += 0.06f;
     put("boardwalk", place(p, alongYaw(rp.forward), 1.05f), p);
+  }
+}
+
+// The trail's obstacles (obstacle.h): each one's model laid along the
+// trail, pitched with it; the rollers heaped up out of the trail's own
+// dirt; and a warning post a few seconds before each.
+void trailObstacles(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup) {
+  const float hw = road.width / 2;
+  for (const Obstacle& o : c.obstacles) {
+    Vector3 p0 = road.at(o.at).pos, p1 = road.at(o.at + o.length).pos;
+    if (!t.inside(p0.x, p0.z, 3) || !t.inside(p1.x, p1.z, 3)) continue;
+    // The model's +X down the trail, +Y square to it, +Z to the rider's right.
+    Vector3 fwd = Vector3Normalize(Vector3Subtract(p1, p0));
+    Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, {0, 1, 0}));
+    Vector3 up = Vector3CrossProduct(right, fwd);
+    Matrix m = MatrixIdentity();
+    m.m0 = fwd.x, m.m1 = fwd.y, m.m2 = fwd.z;
+    m.m4 = up.x, m.m5 = up.y, m.m6 = up.z;
+    m.m8 = right.x, m.m9 = right.y, m.m10 = right.z;
+    m.m12 = p0.x, m.m13 = p0.y + 0.04f, m.m14 = p0.z;  // on the trail's surface
+    if (o.kind == ObstacleKind::Rollers) {
+      // Humps of packed dirt across the whole trail, their sides spilling
+      // out past its edges; the worn line runs on over the top.
+      Color dirt = trailDirt(B), worn = trailWorn(B);
+      Soup s;
+      auto at = [&](float x, float z, float y) { return Vector3Transform({x, y, z}, m); };
+      for (int i = 0; i < int(o.length); i++) {
+        float x0 = float(i), x1 = float(i + 1);
+        float h0 = obstacleLift(o.kind, x0), h1 = obstacleLift(o.kind, x1);
+        if (i == 0) h0 = -0.03f;
+        if (i + 1 == int(o.length)) h1 = -0.03f;
+        // Painted light: the faces that tip towards the sky are brightest.
+        float tip = 1.06f - 0.5f * std::fabs(h1 - h0), var = 0.97f + 0.06f * hash01(i, int(o.at), 3);
+        const float in = 0.34f, out = hw + 0.75f;
+        s.quad(at(x0, -hw, h0), at(x1, -hw, h1), at(x1, -in, h1), at(x0, -in, h0), shade(dirt, tip * var));
+        s.quad(at(x0, -in, h0), at(x1, -in, h1), at(x1, in, h1), at(x0, in, h0), shade(worn, tip * var));
+        s.quad(at(x0, in, h0), at(x1, in, h1), at(x1, hw, h1), at(x0, hw, h0), shade(dirt, tip * var * 0.97f));
+        for (float side : {-1.0f, 1.0f}) {  // the sides, down to the ground
+          Vector3 a = at(x0, side * hw, h0), b = at(x1, side * hw, h1), e = at(x1, side * out, -0.12f), f = at(x0, side * out, -0.12f);
+          if (side < 0) s.quad(f, e, b, a, shade(dirt, 0.84f * var));
+          else s.quad(a, b, e, f, shade(dirt, 0.84f * var));
+        }
+      }
+      putBoth(soup, p0, s);
+    } else {
+      std::string name = obstacleModel(o.kind);
+      if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
+      putModel(soup, name, m, p0);
+    }
+    // The warning: on the left, where the waymarkers aren't.
+    const float ws = o.at - 26;
+    RoadPoint rp = road.at(ws);
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -(hw + 0.55f)));
+    if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(ws, 3)) continue;
+    p.y = std::min(t.heightAt(p.x, p.z), rp.pos.y);
+    putModel(soup, "trail_warn", place(p, faceYaw(Vector3Negate(rp.forward))), p);
   }
 }
 
@@ -669,6 +728,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   biomeExtras(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
+  if (trail) trailObstacles(c, road, t, B, soup);
 
   // Clouds drifting across the block.
   for (int k = 0; k < B.clouds; k++) {

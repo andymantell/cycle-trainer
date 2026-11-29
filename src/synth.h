@@ -37,6 +37,7 @@ enum class Cue {
   Summit,        // a fanfare, and the crowd goes up
   StageDone,     // off one diorama, on to the next
   RideEnd,       // the results screen
+  Obstacle,      // the wheels thumping up onto something on a trail
   Harder,        // difficulty up
   Easier,        // difficulty down
 };

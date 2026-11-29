@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "biome.h"
+#include "obstacle.h"
 #include "paths.h"
 
 void Stage::queueAll() {
@@ -81,7 +82,12 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
   st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth);
+  // A trail's obstacles: placed once the land says where the bridges and
+  // villages are, built by the scenery on the trail as it lies, and only
+  // then is the riding line lifted over them.
+  addObstacles(st->course, planObstacles(st->course, st->road, st->terrain->form));
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
+  liftRoad(st->road, st->course);
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
@@ -124,6 +130,7 @@ Course Journey::nextCourse() {
   }
   c.bike = Bike(stream.spec().bike);
   c.roadWidth = bikeWidth(c.bike);
+  c.obstacleLevel = c.bike == Bike::Mtb ? std::clamp(stream.spec().obstacles, 0, 2) : 0;
   elevation = c.startElevation + c.heightAt(c.length);
   built++;
   return c;

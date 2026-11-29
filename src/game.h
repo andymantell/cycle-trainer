@@ -33,6 +33,7 @@
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
+#include "obstacle.h"
 #include "profile.h"
 #include "raylib.h"
 #include "raymath.h"
@@ -83,6 +84,8 @@ struct StageCues {
   std::vector<bool> efforts;
   std::vector<float> targets, ends;
   bool climb = false;
+  const Course* course = nullptr;
+  ObstacleWatch obstacles;  // the wheels meeting something on a trail
   void stage(const Course& c);
   void update(float s, float v);
 };
