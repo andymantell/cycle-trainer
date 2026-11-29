@@ -107,6 +107,9 @@ int budget(const std::string& n) {
   // Rocks and ground cover, scattered in thousands.
   if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool"}))
     return 190;
+  // The undergrowth along a trail: thousands, right under the camera.
+  if (any({"fern_", "bracken_", "tuft_", "drygrass_"})) return 40;
+  if (starts("stump")) return 110;
   if (starts("fan_")) return 400;
   if (starts("barrier") || starts("bermboard") || starts("trailpost_")) return 130;
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_"})) return 260;

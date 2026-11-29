@@ -273,6 +273,14 @@ target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threa
 target_compile_definitions(lod_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME lod COMMAND lod_test)
 
+# A mountain bike's singletrack: narrow, winding, the woods right up to it (no window).
+add_executable(singletrack_test test/singletrack_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp
+               src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(singletrack_test PRIVATE src)
+target_link_libraries(singletrack_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(singletrack_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME singletrack COMMAND singletrack_test)
+
 # The chase and first-person cameras on a real road (no window).
 add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp
                src/terrain.cpp src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)

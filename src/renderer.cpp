@@ -73,6 +73,7 @@ bool Renderer::init(int width, int height, int shadowMap, float scale) {
   locBias_ = GetShaderLocation(worldShader_, "biasUnit");
   locWater_ = GetShaderLocation(worldShader_, "water");
   locGhost_ = GetShaderLocation(worldShader_, "ghost");
+  locPeek_ = GetShaderLocation(worldShader_, "peek");
   locTime_ = GetShaderLocation(worldShader_, "time");
   locHorizon_ = GetShaderLocation(worldShader_, "horizon");
   setHorizon({0, 0}, 1e9f, 2e9f);
@@ -161,6 +162,10 @@ void Renderer::unload() {
 
 void Renderer::setWater(bool on) { set1(worldShader_, locWater_, on ? 1.0f : 0.0f); }
 void Renderer::setGhost(float alpha) { set1(worldShader_, locGhost_, alpha); }
+void Renderer::setPeek(Vector3 at, float radius) {
+  float v[4] = {at.x, at.y, at.z, radius};
+  SetShaderValue(worldShader_, locPeek_, v, SHADER_UNIFORM_VEC4);
+}
 
 void Renderer::setHorizon(Vector2 centre, float start, float end) {
   float v[4] = {centre.x, centre.y, start, end};

@@ -185,7 +185,7 @@ void Game::startRide(const MenuResult& m) {
     // be side by side.
     ghostRider.load(Jersey{"Ghost", {225, 236, 250, 255}, {140, 196, 240, 255}}, Bike(m.spec.bike));
     ghostRider.laneOffset = 0.1f;
-    ghostRider.trailOffset = -0.6f;
+    ghostRider.trailOffset = -0.45f;  // beside the worn line, inside the trees (kTrailClear)
     ghostLoaded = true;
   }
   climbs.clear();
@@ -342,6 +342,11 @@ void Game::adoptNext() {
     std::printf("  land: open %.2f relief %.2f\n", f.open, f.relief);
     for (auto& st : f.stretches) std::printf("  %s %.0f-%.0f side %d size %.2f\n", settingName(st.kind), st.from, st.to, st.side, st.size);
     for (auto& b : f.bridges) std::printf("  bridge %.0f (%.0f-%.0f) depth %.1f\n", b.at, b.from, b.to, b.depth);
+    // Hairpins (a trail's switchbacks): where each is tightest.
+    const Road& rd = stage->road;
+    for (size_t i = 1; i + 1 < rd.pts.size(); i++)
+      if (rd.pts[i].hairpin > 0.9f && rd.pts[i].hairpin >= rd.pts[i - 1].hairpin && rd.pts[i].hairpin > rd.pts[i + 1].hairpin)
+        std::printf("  hairpin %.0f\n", float(i) - rd.lead);
   }
   ride.s = std::max(0.0f, over);
   stageStart = ride.distance - ride.s;

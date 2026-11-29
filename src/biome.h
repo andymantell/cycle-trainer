@@ -5,8 +5,9 @@
 // stay in one biome or move through them, a new one each stage.
 //
 // The bike is the other choice: a road bike on tarmac, or a mountain bike
-// on a narrow dirt trail that twists more, folds into tight switchbacks,
-// banks its bends and is waymarked like a trail centre. Its grades are
+// on singletrack, a line of dirt a foot wide that weaves through the trees,
+// folds into tight switchbacks, banks its bends and is waymarked like a
+// trail centre. Its grades are
 // broken into short punchy pitches round the same average, and dirt and an
 // upright position cost more watts for the same speed.
 #pragma once
@@ -69,8 +70,8 @@ BiomeId stageBiome(int scenery, unsigned rideSeed, int index);
 // A made-up name for a climb in this biome (Alpine keeps colName).
 std::string climbName(BiomeId id, unsigned seed);
 
-// Trail-centre grades: each segment broken into pitches of 40 to 160 m,
-// alternately steeper and easier than its grade by up to 3.5%, in pairs of
+// Trail-centre grades: each segment broken into pitches of 30 to 115 m,
+// alternately steeper and easier than its grade by up to 4.5%, in pairs of
 // equal length so the climbing (and so the work) stays the same. Labels and
 // effort flags are kept.
 std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed);
