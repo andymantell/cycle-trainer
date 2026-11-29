@@ -138,6 +138,16 @@ int main() {
     // For test/fit_decode.py: the same ride as a file, to be read back by
     // Garmin's own FIT SDK (the walk above only knows what this code knows).
     if (const char* out = std::getenv("FIT_SAMPLE_OUT")) CHECK(writeFit(out, someRide(600), s));
+
+    // A ride paused for two minutes after its 300th second: the records
+    // after the pause are stamped two minutes later, with the timer stopped
+    // and started around the gap.
+    auto paused = someRide(600);
+    for (int k = 0; k < 600; k++) paused[size_t(k)].clock = float(k < 300 ? k : k + 120);
+    auto pf = encodeFit(paused, s);
+    CHECK(pf.size() == f.size() + 2 * 7);  // two more events, seven bytes each
+    CHECK(fitCrc(pf.data(), pf.size()) == 0);
+    if (const char* out = std::getenv("FIT_PAUSED_OUT")) CHECK(writeFit(out, paused, s));
   }
 
   std::string tmp = std::string(TEST_TMP) + "/strava_upload_test.tmp";  // not the test's own name: that is the executable

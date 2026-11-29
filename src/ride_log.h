@@ -3,6 +3,7 @@
 // a summary of each finished ride is kept per profile in
 // <config>/rides/<profile id>/rides.json, newest last.
 #pragma once
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <string>
@@ -17,7 +18,11 @@ struct RideSample {
   float power = 0;      // W
   float cadence = 0;    // rpm
   float speed = 0;      // m/s
+  // s on the clock since the start, pauses included; never less than t
+  // (0 in a sample made without one: read it with clockOf).
+  float clock = 0;
 };
+inline float clockOf(const RideSample& s) { return s.clock > s.t ? s.clock : s.t; }
 
 // How the rider said the ride felt.
 enum class Feel { Unsaid = 0, TooEasy, AboutRight, TooHard };
@@ -72,7 +77,10 @@ class RideLog {
   // The ride is over and filed (or thrown away): remove the journal.
   void finish();
   // Call each frame after the ride steps: keeps a sample per whole second.
-  void update(const Ride& r, float elevation);
+  // `wall` is the time on the clock since start(), s (pauses included), so
+  // the ride file can show when each second really was; left out, the log
+  // keeps its own clock.
+  void update(const Ride& r, float elevation, double wall = -1);
   const std::vector<RideSample>& samples() const { return samples_; }
   long startTime() const { return start_; }
   // Normalised power: the 30 s rolling average to the fourth power,
@@ -83,6 +91,7 @@ class RideLog {
  private:
   std::vector<RideSample> samples_;
   long start_ = 0;
+  std::chrono::steady_clock::time_point began_;  // when start() was called
   std::string workout_;
   float ftp_ = 0;
   std::FILE* file_ = nullptr;  // the journal, while there is one

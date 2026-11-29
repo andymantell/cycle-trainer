@@ -38,8 +38,9 @@ jobs:
       - name: Read a ride file back with the FIT SDK
         run: |
           pip install garmin-fit-sdk
-          FIT_SAMPLE_OUT="$PWD/sample.fit" build/strava_upload_test
+          FIT_SAMPLE_OUT="$PWD/sample.fit" FIT_PAUSED_OUT="$PWD/paused.fit" build/strava_upload_test
           python3 test/fit_decode.py sample.fit
+          python3 test/fit_decode.py --paused paused.fit
 
       - name: Package
         run: packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
