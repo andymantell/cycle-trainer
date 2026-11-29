@@ -16,6 +16,8 @@ class ResultsScreen {
   bool frame();
   Feel feel() const { return feel_; }
   std::string strava;  // a line about the Strava upload, set each frame
+  std::string week;    // how the week's going (set after open)
+  float load = -1;     // the ride's training load; below 0 not shown (young riders)
   // Riders under 14 (rewards.h): stickers this ride earned, and a line on
   // the week or tomorrow's rest day. Set after open(); open() clears them.
   bool young = false;

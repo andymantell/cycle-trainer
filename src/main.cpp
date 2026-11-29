@@ -48,6 +48,7 @@
 #include "renderer.h"
 #include "fit.h"
 #include "results.h"
+#include "training.h"
 #include "strava_queue.h"
 #include "ride_log.h"
 #include "ride.h"
@@ -396,7 +397,7 @@ int main(int argc, char** argv) {
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     confirmEnd = false;
-    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode));
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode), p.ftp);
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -454,15 +455,23 @@ int main(int argc, char** argv) {
     }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
-    if (p.young()) {
-      // Stickers for turning up, and whether tomorrow is a rest day (rewards.h).
-      results.young = true;
-      if (keep) {
-        auto rides = loadRides(profiles.ridesDir(p));
-        results.stickers = newStickers(rides);
-        results.weekNote = thisWeek(rides, sum.start + long(sum.seconds)).message;
-      } else {
-        results.weekNote = "Ride for a minute or more and it counts towards your stickers";
+    {
+      // How the week's going, and (adults) what this ride added.
+      auto all = loadRides(profiles.ridesDir(p));
+      const char* fake = std::getenv("TRAINER_NOW");
+      long now = fake ? std::atol(fake) : long(std::time(nullptr));
+      auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
+      results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
+      if (!p.young()) results.load = rideLoad(sum, p.ftp);
+      if (p.young()) {
+        // Stickers for turning up, and whether tomorrow is a rest day (rewards.h).
+        results.young = true;
+        if (keep) {
+          results.stickers = newStickers(all, p.weeklyGoal);
+          results.weekNote = thisWeek(all, now, p.weeklyGoal).message;
+        } else {
+          results.weekNote = "Ride for a minute or more and it counts towards your stickers";
+        }
       }
     }
     sound::cue(sfx::Cue::RideEnd);

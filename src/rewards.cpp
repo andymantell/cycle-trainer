@@ -2,24 +2,11 @@
 
 #include <algorithm>
 #include <ctime>
+#include <map>
 #include <set>
 
-int localDay(long unixTime) {
-  std::time_t t = std::time_t(unixTime);
-  std::tm lt{};
-  if (!localtime_r(&t, &lt)) return int(unixTime / 86400);
-  // Days from the civil date (Howard Hinnant's days_from_civil).
-  int y = lt.tm_year + 1900, m = lt.tm_mon + 1, d = lt.tm_mday;
-  y -= m <= 2;
-  const int era = (y >= 0 ? y : y - 399) / 400;
-  const int yoe = y - era * 400;
-  const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + doe - 719468;
-}
-
-int weekOf(int day) {
-  int d = day + 3;  // 1970-01-01 was a Thursday: day 4 is the first Monday
+long weekOf(long day) {
+  long d = day + 3;  // 1970-01-01 was a Thursday: day 4 is the first Monday
   return d >= 0 ? d / 7 : -((-d + 6) / 7);
 }
 
@@ -49,11 +36,11 @@ const std::vector<Sticker>& allStickers() {
       {K::Hours, 10, "10 hours", "Ride for 10 hours in all"},
       {K::Hours, 25, "25 hours", "Ride for 25 hours in all"},
       {K::Hours, 50, "50 hours", "Ride for 50 hours in all"},
-      {K::Streak, 2, "2 weeks", "Ride 2 weeks in a row"},
-      {K::Streak, 4, "4 weeks", "Ride 4 weeks in a row"},
-      {K::Streak, 8, "8 weeks", "Ride 8 weeks in a row"},
-      {K::Streak, 12, "12 weeks", "Ride 12 weeks in a row"},
-      {K::Streak, 26, "26 weeks", "Ride half a year of weeks in a row"},
+      {K::Streak, 2, "2 weeks", "Meet your weekly goal 2 weeks in a row"},
+      {K::Streak, 4, "4 weeks", "Meet it 4 weeks in a row"},
+      {K::Streak, 8, "8 weeks", "Meet it 8 weeks in a row"},
+      {K::Streak, 12, "12 weeks", "Meet it 12 weeks in a row"},
+      {K::Streak, 26, "26 weeks", "Meet it half a year in a row"},
       // A week with a ride and at least two rest days, once it's over.
       {K::Rested, 1, "Well rested", "A week with rides and 2 rest days"},
       {K::Rested, 4, "4 good weeks", "4 weeks with rides and 2 rest days"},
@@ -87,20 +74,20 @@ float Progress::of(StickerKind k) const {
 }
 
 namespace {
-std::set<int> rideDays(const std::vector<RideSummary>& rides) {
-  std::set<int> d;
+std::set<long> rideDays(const std::vector<RideSummary>& rides) {
+  std::set<long> d;
   for (auto& r : rides) d.insert(localDay(r.start));
   return d;
 }
 // Consecutive ridden days ending on `day`.
-int runEnding(const std::set<int>& days, int day) {
+int runEnding(const std::set<long>& days, long day) {
   int n = 0;
   while (days.count(day - n)) n++;
   return n;
 }
 }  // namespace
 
-Progress progress(const std::vector<RideSummary>& rides) {
+Progress progress(const std::vector<RideSummary>& rides, int weeklyGoal) {
   Progress p;
   if (rides.empty()) return p;
   long newest = 0;
@@ -111,20 +98,26 @@ Progress progress(const std::vector<RideSummary>& rides) {
     p.hours += r.seconds / 3600;
     newest = std::max(newest, r.start);
   }
-  std::set<int> days = rideDays(rides);
-  std::set<int> weeks;
-  for (int d : days) weeks.insert(weekOf(d));
-  int run = 0, prev = 0;
-  for (int w : weeks) {
+  const std::set<long> days = rideDays(rides);
+  std::map<long, int> perWeek;  // week -> rides
+  for (auto& r : rides) perWeek[weekOf(localDay(r.start))]++;
+  const int goal = streakGoal(weeklyGoal);
+  int run = 0;
+  long prev = 0;
+  for (auto& [w, n] : perWeek) {
+    if (n < goal) {
+      run = 0;
+      continue;
+    }
     run = run > 0 && w == prev + 1 ? run + 1 : 1;
     p.bestStreak = std::max(p.bestStreak, run);
     prev = w;
   }
-  const int lastWeek = weekOf(localDay(newest));
-  for (int w : weeks) {
+  const long lastWeek = weekOf(localDay(newest));
+  for (auto& [w, n] : perWeek) {
     if (w >= lastWeek) continue;  // not over yet, as far as the rides know
     int ridden = 0;
-    for (int d : days) ridden += weekOf(d) == w;
+    for (long d : days) ridden += weekOf(d) == w;
     if (ridden <= 5) p.restedWeeks++;
   }
   return p;
@@ -138,44 +131,34 @@ std::vector<int> earned(const Progress& p) {
   return out;
 }
 
-std::vector<int> newStickers(const std::vector<RideSummary>& rides) {
+std::vector<int> newStickers(const std::vector<RideSummary>& rides, int weeklyGoal) {
   if (rides.empty()) return {};
   std::vector<RideSummary> before(rides.begin(), rides.end() - 1);
-  std::vector<int> with = earned(progress(rides)), without = earned(progress(before)), out;
+  std::vector<int> with = earned(progress(rides, weeklyGoal)), without = earned(progress(before, weeklyGoal)), out;
   std::set_difference(with.begin(), with.end(), without.begin(), without.end(), std::back_inserter(out));
   return out;
 }
 
-int currentStreak(const std::vector<RideSummary>& rides, long now) {
-  std::set<int> weeks;
-  for (auto& r : rides) weeks.insert(weekOf(localDay(r.start)));
-  int w = weekOf(localDay(now));
-  if (!weeks.count(w)) w--;  // still alive until this week is out
-  int n = 0;
-  while (weeks.count(w - n)) n++;
-  return n;
-}
-
-bool restDue(const std::vector<RideSummary>& rides, int day) {
-  std::set<int> days = rideDays(rides);
+bool restDue(const std::vector<RideSummary>& rides, long day) {
+  std::set<long> days = rideDays(rides);
   int recent = 0;
-  for (int d = day - 6; d < day; d++) recent += int(days.count(d));
+  for (long d = day - 6; d < day; d++) recent += int(days.count(d));
   return recent >= 5 || runEnding(days, day - 1) >= 3;
 }
 
-WeekView thisWeek(const std::vector<RideSummary>& rides, long now) {
+WeekView thisWeek(const std::vector<RideSummary>& rides, long now, int weeklyGoal) {
   WeekView v;
-  std::set<int> days = rideDays(rides);
-  const int today = localDay(now), monday = weekOf(today) * 7 - 3;
+  std::set<long> days = rideDays(rides);
+  const long today = localDay(now), monday = weekOf(today) * 7 - 3;
   const bool rodeToday = days.count(today) > 0, rest = !rodeToday && restDue(rides, today);
   for (int i = 0; i < 7; i++) {
-    int d = monday + i;
+    long d = monday + i;
     if (days.count(d)) v.days[i] = DayMark::Ride, v.rides++;
     else if (d < today) v.days[i] = DayMark::Rest, v.rests++;
     else if (d == today) v.days[i] = rest ? DayMark::RestToday : DayMark::Today;
     else v.days[i] = DayMark::Later;
   }
-  const int streak = currentStreak(rides, now);
+  const int goal = streakGoal(weeklyGoal), streak = weekStreak(rides, now, goal);
   if (rodeToday) {
     v.message = restDue(rides, today + 1) ? "Great riding! Tomorrow is a rest day: resting is how legs get stronger."
                                           : "You've ridden today. Nice one!";
@@ -183,7 +166,7 @@ WeekView thisWeek(const std::vector<RideSummary>& rides, long now) {
     int run = runEnding(days, today - 1);
     v.message = run >= 3 ? "Rest day today: that's " + std::to_string(run) + " days of riding in a row. Rest makes you stronger!"
                          : std::string("Rest day today: you've ridden lots this week. Rest makes you stronger!");
-  } else if (streak > 0 && v.rides == 0) {
+  } else if (streak > 0 && v.rides < goal) {
     v.message = "Ride this week to keep your " + std::to_string(streak) + "-week streak going";
   } else if (streak > 1) {
     v.message = std::to_string(streak) + " weeks in a row. Keep it going!";

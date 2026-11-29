@@ -11,6 +11,7 @@
 #include "ride_log.h"
 #include "strava_login.h"
 #include "synth.h"
+#include "training.h"
 #include "workout.h"
 
 struct MenuResult {
@@ -28,12 +29,12 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 stickers
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound
   // The sound levels the sound screen changes, and where they're kept.
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Stickers } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -57,11 +58,20 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
+  // The profile's rides screen: the weekly view, the list of rides, or
+  // (under 14) the stickers.
+  int tab_ = 0;  // 0 weeks, 1 rides, 2 stickers (under 14)
+  long now_ = 0;
+  std::vector<WeekSummary> weekList_;      // last 12 weeks, oldest first
+  std::vector<TrainingState> trend_;       // last 84 days, oldest first
+  int streak_ = 0;
+  void weeksView();
+  void ridesTable();
   // Each profile's saved rides, oldest first, read once per visit to the
   // menus (for young riders' stickers and week strip, rewards.h).
   std::map<std::string, std::vector<RideSummary>> rides_;
   const std::vector<RideSummary>& ridesOf(const Profile& p);
-  void stickersScreen();
+  void stickersView();
   void weekStrip(float y);  // the young rider's week: rides, rest days, today
   void editScreen();
   void stravaScreen();

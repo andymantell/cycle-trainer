@@ -50,6 +50,8 @@ void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, 
   saved_ = saved;
   choice_ = 1;
   feel_ = Feel::Unsaid;
+  week.clear();
+  load = -1;
   young = false;
   stickers.clear();
   weekNote.clear();
@@ -64,16 +66,19 @@ bool ResultsScreen::frame() {
   hud_.text(rider_ + "  \xC2\xB7  " + s_.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
 
   // The numbers, as tiles.
-  char b[6][32];
+  char b[7][32];
   std::snprintf(b[0], 32, "%s", clockText(s_.seconds).c_str());
   std::snprintf(b[1], 32, "%.1f km", s_.distance / 1000);
   std::snprintf(b[2], 32, "%d m", int(std::lround(s_.climbed)));
   std::snprintf(b[3], 32, "%d W", int(std::lround(s_.avgPower)));
   std::snprintf(b[4], 32, "%d W", int(std::lround(s_.normPower)));
   std::snprintf(b[5], 32, "%d W", int(std::lround(s_.maxPower)));
-  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER"};
-  float tw = 260 * k, th = 130 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 230 * k;
-  for (int i = 0; i < 6; i++) {
+  std::snprintf(b[6], 32, "%d", int(std::lround(load)));
+  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER", "TRAINING LOAD"};
+  const int nt = load >= 0 ? 7 : 6;
+  float tw = (nt == 7 ? 236 : 260) * k, th = 130 * k, gap = 20 * k, x0 = W / 2 - (float(nt) * tw + float(nt - 1) * gap) / 2,
+        y0 = 230 * k;
+  for (int i = 0; i < nt; i++) {
     Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
     hud_.panel(r);
     hud_.text(b[i], r.x + tw / 2, r.y + 18 * k, 56 * k, kInk, 1);
@@ -173,6 +178,7 @@ bool ResultsScreen::frame() {
   if (!saved_) note += note.empty() ? "Too short to save" : "  \xC2\xB7  too short to save";
   if (!note.empty()) hud_.text(note, W / 2, by + bh + 26 * k, 30 * k, WHITE, 1);
   if (!strava.empty()) hud_.text(strava, W / 2, by + bh + 70 * k, 26 * k, {255, 255, 255, 220}, 1);
+  if (!week.empty()) hud_.text(week, W / 2, by + bh + (strava.empty() ? 66 : 110) * k, 30 * k, WHITE, 1);
 
   const char* hint = feel_ == Feel::Unsaid ? "Left/Right: choose   Enter: answer   Esc: skip" : "Enter: back to the rides";
   float hw = hud_.measure(hint, 24 * k) + 60 * k;

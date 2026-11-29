@@ -42,7 +42,7 @@ int main() {
     CHECK(localDay(kMon + kDay) == localDay(kMon) + 1);
     std::time_t t = kMon;
     CHECK(std::gmtime(&t)->tm_wday == 1);  // the constant is a Monday
-    int mon = localDay(kMon);
+    long mon = localDay(kMon);
     CHECK(weekOf(mon) == weekOf(mon + 6));      // Monday to Sunday
     CHECK(weekOf(mon - 1) == weekOf(mon) - 1);  // the Sunday before
     CHECK(weekOf(mon + 7) == weekOf(mon) + 1);
@@ -53,13 +53,13 @@ int main() {
   // Stickers count rides, distance, climbing and time, never power.
   {
     std::vector<RideSummary> rides;
-    CHECK(earned(progress(rides)).empty());
-    CHECK(newStickers(rides).empty());
+    CHECK(earned(progress(rides, 1)).empty());
+    CHECK(newStickers(rides, 1).empty());
     rides.push_back(ride(kMon, 6, 200, 40));
-    CHECK(has(newStickers(rides), "First ride"));
-    CHECK(!has(newStickers(rides), "10 km"));
+    CHECK(has(newStickers(rides, 1), "First ride"));
+    CHECK(!has(newStickers(rides, 1), "10 km"));
     rides.push_back(ride(kMon + kDay, 6, 200, 40));  // 12 km, 400 m, 80 min
-    auto fresh = newStickers(rides);
+    auto fresh = newStickers(rides, 1);
     CHECK(has(fresh, "10 km"));
     CHECK(has(fresh, "Eiffel Tower"));
     CHECK(has(fresh, "1 hour"));
@@ -67,50 +67,62 @@ int main() {
     RideSummary strong = ride(kMon + 2 * kDay, 1, 0, 2);
     strong.avgPower = strong.maxPower = 900;  // power earns nothing
     rides.push_back(strong);
-    CHECK(newStickers(rides).empty());
-    Progress p = progress(rides);
+    CHECK(newStickers(rides, 1).empty());
+    Progress p = progress(rides, 1);
     CHECK(p.rides == 3);
     CHECK(p.km > 12.9f && p.km < 13.1f);
     CHECK(p.climbed == 400);
   }
 
+  // With a weekly goal, the streak stickers count weeks that met it.
+  {
+    std::vector<RideSummary> rides = {ride(kMon - 14 * kDay), ride(kMon - 13 * kDay), ride(kMon - 7 * kDay),
+                                      ride(kMon), ride(kMon + kDay)};
+    CHECK(progress(rides, 2).bestStreak == 1);  // last week had only one
+    CHECK(progress(rides, 1).bestStreak == 3);
+    CHECK(progress(rides, 0).bestStreak == 3);  // no goal: any ride
+    rides.push_back(ride(kMon - 6 * kDay));
+    CHECK(progress(rides, 2).bestStreak == 3);
+    CHECK(has(newStickers(rides, 2), "2 weeks"));
+  }
+
   // Week streaks: the best run of weeks with a ride.
   {
     std::vector<RideSummary> rides = {ride(kMon - 14 * kDay), ride(kMon - 7 * kDay + 3 * kDay), ride(kMon)};
-    CHECK(progress(rides).bestStreak == 3);
-    CHECK(has(earned(progress(rides)), "2 weeks"));
-    CHECK(!has(earned(progress(rides)), "4 weeks"));
+    CHECK(progress(rides, 1).bestStreak == 3);
+    CHECK(has(earned(progress(rides, 1)), "2 weeks"));
+    CHECK(!has(earned(progress(rides, 1)), "4 weeks"));
     rides.push_back(ride(kMon + 2 * kDay));  // a second ride the same week adds nothing
-    CHECK(progress(rides).bestStreak == 3);
+    CHECK(progress(rides, 1).bestStreak == 3);
     std::vector<RideSummary> gap = {ride(kMon - 21 * kDay), ride(kMon)};  // two weeks missed
-    CHECK(progress(gap).bestStreak == 1);
+    CHECK(progress(gap, 1).bestStreak == 1);
     // Today's streak: still alive on Monday with no ride yet this week,
     // gone once a whole week is missed.
     std::vector<RideSummary> last2 = {ride(kMon - 14 * kDay), ride(kMon - 7 * kDay)};
-    CHECK(currentStreak(last2, kMon) == 2);
-    CHECK(currentStreak(last2, kMon + 7 * kDay) == 0);
+    CHECK(weekStreak(last2, kMon, 1) == 2);
+    CHECK(weekStreak(last2, kMon + 7 * kDay, 1) == 0);
     last2.push_back(ride(kMon));
-    CHECK(currentStreak(last2, kMon + 3600) == 3);
+    CHECK(weekStreak(last2, kMon + 3600, 1) == 3);
   }
 
   // Rested weeks: a finished week with a ride and at least two days off.
   {
     std::vector<RideSummary> rides;
     for (int d = 0; d < 5; d++) rides.push_back(ride(kMon - 7 * kDay + d * kDay));  // Mon to Fri last week
-    CHECK(progress(rides).restedWeeks == 0);  // not over yet, as far as the rides know
+    CHECK(progress(rides, 1).restedWeeks == 0);  // not over yet, as far as the rides know
     rides.push_back(ride(kMon));                // this week's first ride ends it
-    CHECK(progress(rides).restedWeeks == 1);
-    CHECK(has(newStickers(rides), "Well rested"));
+    CHECK(progress(rides, 1).restedWeeks == 1);
+    CHECK(has(newStickers(rides, 1), "Well rested"));
     std::vector<RideSummary> six;
     for (int d = 0; d < 6; d++) six.push_back(ride(kMon - 7 * kDay + d * kDay));  // one day off only
     six.push_back(ride(kMon));
-    CHECK(progress(six).restedWeeks == 0);
+    CHECK(progress(six, 1).restedWeeks == 0);
   }
 
   // Rest days: after three days in a row, or when riding would leave
   // fewer than two days off in seven.
   {
-    const int mon = localDay(kMon);
+    const long mon = localDay(kMon);
     std::vector<RideSummary> rides = {ride(kMon), ride(kMon + kDay)};
     CHECK(!restDue(rides, mon + 2));
     rides.push_back(ride(kMon + 2 * kDay));
@@ -130,22 +142,22 @@ int main() {
   // The week strip.
   {
     std::vector<RideSummary> rides = {ride(kMon), ride(kMon + kDay), ride(kMon + 2 * kDay)};
-    WeekView v = thisWeek(rides, kMon + 3 * kDay + 3600);  // Thursday
+    WeekView v = thisWeek(rides, kMon + 3 * kDay + 3600, 1);  // Thursday
     CHECK(v.days[0] == DayMark::Ride && v.days[2] == DayMark::Ride);
     CHECK(v.days[3] == DayMark::RestToday);
     CHECK(v.days[4] == DayMark::Later && v.days[6] == DayMark::Later);
     CHECK(v.rides == 3 && v.rests == 0);
     CHECK(v.message.find("Rest day today") == 0);
-    v = thisWeek(rides, kMon + 5 * kDay);  // Saturday: Thursday and Friday were rest days
+    v = thisWeek(rides, kMon + 5 * kDay, 1);  // Saturday: Thursday and Friday were rest days
     CHECK(v.days[3] == DayMark::Rest && v.days[4] == DayMark::Rest);
     CHECK(v.days[5] == DayMark::Today);
     CHECK(v.rests == 2);
-    v = thisWeek(rides, kMon + 2 * kDay + 3600);  // Wednesday, just ridden: tomorrow's a rest
+    v = thisWeek(rides, kMon + 2 * kDay + 3600, 1);  // Wednesday, just ridden: tomorrow's a rest
     CHECK(v.days[2] == DayMark::Ride);
     CHECK(v.message.find("Tomorrow is a rest day") != std::string::npos);
-    v = thisWeek({ride(kMon - 7 * kDay)}, kMon);  // a streak to keep
+    v = thisWeek({ride(kMon - 7 * kDay)}, kMon, 1);  // a streak to keep
     CHECK(v.message.find("1-week streak") != std::string::npos);
-    v = thisWeek({}, kMon);
+    v = thisWeek({}, kMon, 1);
     CHECK(!v.message.empty());
   }
 

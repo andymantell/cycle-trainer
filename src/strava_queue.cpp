@@ -12,24 +12,39 @@ namespace {
 double now() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+// Keep a profile's new tokens, saving if they changed.
+void keepTokens(Profiles& ps, const std::string& profileId, const StravaLink& link) {
+  if (link.refreshToken.empty()) return;
+  for (auto& p : ps.list) {
+    if (p.id != profileId) continue;
+    if (link.accessToken == p.strava.accessToken && link.refreshToken == p.strava.refreshToken) return;
+    p.strava.accessToken = link.accessToken;
+    p.strava.refreshToken = link.refreshToken;
+    p.strava.expiresAt = link.expiresAt;
+    ps.save();
+  }
+}
 }  // namespace
 
 void StravaQueue::poll(Profiles& ps) {
+  // Tokens refreshed since the last frame: save them now, not after the upload.
+  {
+    std::unique_lock<std::mutex> l(fresh_->m);
+    if (fresh_->ready) {
+      fresh_->ready = false;
+      std::string id = fresh_->profileId;
+      StravaLink link = fresh_->link;
+      l.unlock();
+      keepTokens(ps, id, link);
+    }
+  }
   // A finished upload: keep the new tokens, file the ride, note the result.
   if (running_.valid() && running_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     Done d = running_.get();
     runningProfile_.clear();
-    for (auto& p : ps.list) {
-      if (p.id != d.profileId) continue;
-      if (!d.link.refreshToken.empty() &&
-          (d.link.accessToken != p.strava.accessToken || d.link.refreshToken != p.strava.refreshToken)) {
-        p.strava.accessToken = d.link.accessToken;
-        p.strava.refreshToken = d.link.refreshToken;
-        p.strava.expiresAt = d.link.expiresAt;
-        ps.save();
-      }
-      lastProfile_ = p.id;
-    }
+    keepTokens(ps, d.profileId, d.link);
+    for (auto& p : ps.list)
+      if (p.id == d.profileId) lastProfile_ = p.id;
     if (d.result.done) {
       std::error_code ec;
       fs::path from(d.path);
@@ -69,12 +84,18 @@ void StravaQueue::poll(Profiles& ps) {
     runningProfile_ = id;
     // A detached thread, so quitting mid-upload doesn't wait for it: the
     // ride stays pending and goes next time.
-    std::packaged_task<Done()> task([=]() mutable {
+    std::packaged_task<Done()> task([=, fresh = fresh_]() mutable {
       Done d{id, path, link, {}};
       std::string err;
       if (!stravaRefresh(app, d.link, err)) {
         d.result.error = err;
         return d;
+      }
+      {
+        std::lock_guard<std::mutex> l(fresh->m);
+        fresh->profileId = id;
+        fresh->link = d.link;
+        fresh->ready = true;
       }
       d.result = stravaUpload(d.link.accessToken, path, name, externalId, base);
       return d;
