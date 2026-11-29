@@ -13,6 +13,7 @@ Args parseArgs(int argc, char** argv) {
     else if (s == "--mode") a.mode = next();
     else if (s == "--seed") a.seed = unsigned(std::stoul(next()));
     else if (s == "--bike") a.bike = next();
+    else if (s == "--obstacles") a.obstacles = next();
     else if (s == "--biome") a.biome = next();
     else if (s == "--view") a.view = next();
     else if (s == "--camera") a.camera = next();

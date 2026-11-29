@@ -1204,6 +1204,166 @@ def berm_board():
     save("bermboard")
 
 
+# ---------------------------------------------------------------- trail obstacles
+#
+# Things laid on the trail to ride up and over, along X from their start
+# (x = 0) to their end, the trail's centre line at y = 0. Each one's riding
+# line is straight between the heights below, a metre apart: the same
+# numbers as src/obstacle.cpp, which lifts the rider along them.
+
+PROFILES = {
+    "roots": [0, 0.06, 0.03, 0.08, 0.03, 0.06, 0],
+    "logs": [0, 0.30, 0.46, 0.30, 0],
+    "rock": [0, 0.22, 0.48, 0.60, 0.48, 0.22, 0],
+    "ladder": [0, 0.28, 0.56, 0.75, 0.75, 0.75, 0.56, 0.28, 0],
+}
+
+
+def line_z(profile, x):
+    """The riding line's height x metres in."""
+    if x <= 0 or x >= len(profile) - 1:
+        return 0.0
+    i = int(x)
+    return profile[i] + (profile[i + 1] - profile[i]) * (x - i)
+
+
+def sawn(bark, wood="#c9a27a"):
+    """Bark, but for the faces across Y (a log's sawn ends)."""
+    def fn(centre, normal):
+        return tone(wood, 0.95) if abs(normal.y) > 0.9 else bark(centre, normal)
+    return fn
+
+
+def obst_logs():
+    """A pile of logs across the trail: a big one in the middle, one each
+    side, smaller ones wedged in to make the ramp up and down."""
+    prof = PROFILES["logs"]
+    rng = random.Random(4100)
+    barks = ["#6e4c33", "#7a583a", "#64452f"]
+
+    def across(x, r, k, half=1.3):
+        # A log across the trail whose top is on the riding line at x.
+        col = sawn(lit(barks[k % 3], top=1.14, side=0.95, under=0.68))
+        z = line_z(prof, x) - r
+        skew = rng.uniform(-0.06, 0.06)
+        a, b = half + rng.uniform(0, 0.25), half + rng.uniform(0, 0.25)
+        K.tube(col, [(x - skew, -a, z), (x + skew, b, z)], r, n=8, up=(0, 0, 1), phase=math.pi / 8)
+    across(2.0, 0.23, 0)
+    across(1.0, 0.15, 1)
+    across(3.0, 0.15, 2)
+    across(1.5, 0.12, 2, 1.2)
+    across(2.5, 0.12, 1, 1.2)
+    for k, x in enumerate((0.3, 0.64, 3.36, 3.7)):
+        across(x, 0.5 * line_z(prof, x) + 0.012, k, 1.15)
+    stake = lit("#5a4030", top=1.15, side=0.95, under=0.7)
+    for x in (0.72, 3.28):  # stakes that keep the pile from rolling
+        for y in (-1.05, 1.05):
+            K.box(stake, (0.09, 0.09, 0.42), (x, y, 0.17), taper=(0.6, 0.6))
+    save("obst_logs")
+
+
+def obst_rock(red=False):
+    """A slab of bedrock breaking through the trail: up one side, over the
+    hump and down the other."""
+    prof = PROFILES["rock"]
+    rng = random.Random(4200)
+    base = "#b5603c" if red else "#8f8b84"
+    cols = [tone(base, f) for f in (0.94, 1.0, 1.06)]
+
+    def stone(centre, normal):
+        c = cols[int(abs(centre.x * 3.1 + centre.y * 1.7)) % 3]
+        z = normal.z
+        return tone(c, K._step(0.72 + 0.42 * max(z, 0) ** 2))
+    ys = [-1.75, -1.25, -0.55, 0.0, 0.55, 1.25, 1.75]
+    rows = []
+    for i in range(len(prof)):
+        row = []
+        for y in ys:
+            edge = abs(y) > 1.5
+            h = prof[i] * (1 - 0.22 * (abs(y) / 1.25) ** 2)
+            if y != 0 and not edge and 0 < i < len(prof) - 1:
+                h += rng.uniform(-0.05, 0.05)
+            x = i + (rng.uniform(-0.22, 0.22) if y != 0 and 0 < i < len(prof) - 1 else 0)
+            if i in (0, len(prof) - 1):
+                x += (-1 if i == 0 else 1) * (0.25 - 0.2 * abs(y) / 1.75) if y != 0 else 0
+            row.append((x, y * (1 + (0.1 * rng.uniform(-1, 1) if edge else 0)), -0.06 if edge else max(h, 0.0) - (0.04 if i in (0, len(prof) - 1) else 0)))
+        rows.append(row)
+    verts = [v for row in rows for v in row]
+    n = len(ys)
+    faces = []
+    for i in range(len(rows) - 1):
+        for j in range(n - 1):
+            a, b, c, d = i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1
+            # Split each quad the way that keeps the centre line's edges whole.
+            faces += [[a, b, c], [a, c, d]] if (i + j) % 2 else [[a, b, d], [b, c, d]]
+    K.add(stone, verts, faces)
+    for (x, y, r) in ((1.2, 1.75, 0.3), (4.6, -1.8, 0.34), (3.3, 1.9, 0.22)):  # loose boulders beside it
+        K.blob(stone, r, loc=(x, y, r * 0.35), subdiv=0, scale=(1.2, 1, 0.75), lumps=0.2, seed=int(x * 10), floor=-0.05)
+    save("obst_rock_red" if red else "obst_rock")
+
+
+def obst_ladder():
+    """A timber ramp: slats on two beams, up to a level deck and down again."""
+    prof = PROFILES["ladder"]
+    rng = random.Random(4300)
+    beam = lit("#6b4a32", top=1.12, side=0.93, under=0.68)
+    n = len(prof) - 1
+    top = [(x, max(prof[x] - 0.04, -0.02)) for x in range(n + 1)]
+    outline = [(x, max(z - 0.16, -0.1)) for x, z in top] + top[::-1]
+    for y in (-0.8, 0.8):
+        K.prism(beam, outline, 0.12, loc=(0, y, 0))
+    for x in (2.0, 3.0, 5.0, 6.0):  # legs
+        h = prof[int(x)] - 0.1
+        for y in (-0.8, 0.8):
+            K.box(beam, (0.13, 0.13, h + 0.1), (x, y * 1.02, h / 2 - 0.05), skip="Z")
+        K.box(beam, (0.08, 1.7, 0.1), (x, 0, h * 0.45))
+    for i in range(n):
+        slope = prof[i + 1] - prof[i]
+        ang = math.atan(slope)
+        for k in range(4):
+            x = i + 0.125 + 0.25 * k
+            z = line_z(prof, x)
+            c = tone(["#a07848", "#94703f", "#a98252"][(i * 4 + k) % 3], rng.uniform(0.95, 1.05))
+            K.box(lit(c, top=1.1, side=0.9, under=0.7), (0.225 / math.cos(ang), 2.0 + rng.uniform(-0.05, 0.05), 0.05),
+                  (x + 0.025 * math.sin(ang), rng.uniform(-0.02, 0.02), z - 0.025 * math.cos(ang)), rot=(0, -ang, 0), skip="z")
+    save("obst_ladder")
+
+
+def obst_roots():
+    """Roots across the trail from an old stump beside it: a rattle more than a climb."""
+    prof = PROFILES["roots"]
+    bark = lit("#6a4a34", top=1.22, side=0.98, under=0.7)
+    sx, sy = 3.0, 1.75
+    # Each root crosses the centre line at x, its top on the riding line there.
+    for x, r, bend in ((1.0, 0.05, -0.5), (2.0, 0.03, 0.25), (3.0, 0.06, 0.2), (4.0, 0.03, -0.3), (5.0, 0.05, 0.45),
+                       (0.45, 0.022, -0.2), (5.6, 0.022, 0.2), (2.55, 0.02, -0.1), (3.6, 0.025, 0.3)):
+        z = line_z(prof, x) - r
+        path = [(sx + (x - sx) * 0.12, sy - 0.2, 0.12), (sx + (x - sx) * 0.55, 0.95, max(z, 0.0) + 0.01),
+                (x + bend * 0.2, 0.45, z), (x, 0, z), (x - bend * 0.5, -0.6, z - 0.005), (x - bend * 1.1, -1.15, z - 0.02),
+                (x - bend * 1.5, -1.6, -0.03 - r)]
+        K.tube(bark, path, [r * 1.7, r * 1.25, r * 1.05, r, r, r * 0.85, r * 0.5], n=5, up=(0, 0, 1), caps=(False, True))
+    K.lathe(lit("#6e4c33", top=1.1, side=0.95, under=0.7), [(0.46, 0.0), (0.34, 0.14), (0.3, 0.48)], n=8, loc=(sx, sy, -0.02),
+            caps=(False, False))
+    K.lathe(["#c9a27a", "#b58a60", "#c9a27a"], [(0.3, 0.0), (0.2, 0.004), (0.09, 0.008), (0, 0.01)], n=8, loc=(sx, sy, 0.46),
+            caps=(False, False))
+    for k in range(3):
+        blade("#6f9a48", (sx + 0.35, sy + 0.1 * k - 0.1, 0), (sx + 0.45, sy + 0.14 * k - 0.1, 0.3), 0.05)
+    save("obst_roots")
+
+
+def trail_warn():
+    """A warning post before something to ride over: a yellow diamond with
+    an exclamation mark, facing -Y (back down the trail)."""
+    wood = lit("#8a6a48", top=1.12, side=0.97, under=0.75)
+    K.box(wood, (0.11, 0.11, 1.15), (0, 0, 0.575), skip="z")
+    with K.group(loc=(0, -0.075, 1.22), rot=(0, math.pi / 4, 0)):
+        K.box(lit(BLACK, top=1.2, side=1.0, under=0.9), (0.5, 0.03, 0.5), (0, 0.012, 0))
+        K.box(lit(YELLOW, top=1.05, side=1.0, under=0.9), (0.43, 0.03, 0.43), (0, 0, 0), skip="Y")
+    K.box(BLACK, (0.065, 0.012, 0.2), (0, -0.096, 1.27), skip="Y")
+    K.box(BLACK, (0.065, 0.012, 0.065), (0, -0.096, 1.105), skip="Y")
+    save("trail_warn")
+
+
 # ---------------------------------------------------------------- the mountain bike and its rider
 #
 # Same pivots as the road bike in assets.py so the game assembles it the
@@ -1463,10 +1623,12 @@ def main():
             birch(i, far), cactus(i, far), scrub(i, far), palm(i, far), cypress(i, far), olive(i, far)
             haybale(i, far), heather(i, far), hawthorn(i, far)
         hoodoo(i), sailboat(i), parasol(i), standing_stone(i)
+    obst_rock(red=True)
     for far in (False, True):
         toadstool(far), sledge(far), marram(far)
     for build in (log, deer, cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, sheep, stone_wall, croft,
-                  boardwalk, trailhead, berm_board, mtb_frame, mtb_wheel, mtb_body, mtb_thigh, mtb_shin, mtb_foot, mtb_pedal):
+                  boardwalk, trailhead, berm_board, obst_logs, obst_rock, obst_ladder, obst_roots, trail_warn,
+                  mtb_frame, mtb_wheel, mtb_body, mtb_thigh, mtb_shin, mtb_foot, mtb_pedal):
         build()
 
 

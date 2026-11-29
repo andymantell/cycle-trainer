@@ -53,7 +53,7 @@ add_executable(trainer
   src/workout.cpp
   src/workout_file.cpp
   src/calibrate.cpp
-  src/stage.cpp
+  src/stage.cpp src/obstacle.cpp
   src/sheet.cpp
   src/view.cpp
   src/camera.cpp
@@ -154,6 +154,14 @@ target_include_directories(landform_test PRIVATE src)
 target_link_libraries(landform_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(landform_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME landform COMMAND landform_test)
+
+# Things to ride over on a mountain bike trail: where they go, the effort, the models' shape.
+add_executable(obstacle_test test/obstacle_test.cpp src/obstacle.cpp src/landform.cpp src/biome.cpp src/workout.cpp src/workout_file.cpp src/control.cpp
+  src/ride.cpp src/course.cpp src/road.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(obstacle_test PRIVATE src)
+target_link_libraries(obstacle_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(obstacle_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME obstacle COMMAND obstacle_test)
 
 add_executable(upload_queue_test test/upload_queue_test.cpp)
 target_include_directories(upload_queue_test PRIVATE src)
@@ -266,14 +274,14 @@ target_include_directories(args_test PRIVATE src)
 add_test(NAME args COMMAND args_test)
 
 # How many vertices each kind of stage makes (no window needed).
-add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(stage_stats PRIVATE src)
 target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Level of detail and the per-stage GPU budget, on real stages (no window).
-add_executable(lod_test test/lod_test.cpp src/graphics.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+add_executable(lod_test test/lod_test.cpp src/graphics.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(lod_test PRIVATE src)
 target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
@@ -281,7 +289,7 @@ target_compile_definitions(lod_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE
 add_test(NAME lod COMMAND lod_test)
 
 # The later biomes: the land each makes and what stands on it (no window).
-add_executable(biomes_test test/biomes_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+add_executable(biomes_test test/biomes_test.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(biomes_test PRIVATE src)
 target_link_libraries(biomes_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
@@ -289,7 +297,7 @@ target_compile_definitions(biomes_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOU
 add_test(NAME biomes COMMAND biomes_test)
 
 # The chase and first-person cameras on a real road (no window).
-add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp
+add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/course.cpp src/road.cpp
                src/terrain.cpp src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(camera_test PRIVATE src)
 target_link_libraries(camera_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)

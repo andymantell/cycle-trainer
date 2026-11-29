@@ -41,6 +41,7 @@ struct WorkoutSpec {
   bool sameRoute = false;                  // ride `seed` again rather than a new one
   int bike = 0;                            // 0 road, 1 mountain bike (Bike)
   int scenery = 0;                         // 0 mixed, 1.. one biome (see biome.h)
+  int obstacles = 2;                       // mountain bike: 0 none, 1 gentle, 2 full (obstacle.h)
   float ftp = 230, mass = 82;              // rider and bike, kg
   unsigned seed = 1;
   // Mode::Custom: the workout file picked, by file name, and what it holds

@@ -613,6 +613,20 @@ struct Engine::State {
         add(n);
         break;
       }
+      case Cue::Obstacle: {
+        // Front wheel, then the back: two dull knocks and a rattle.
+        for (int i = 0; i < 2; i++) {
+          Note n = blip(i == 0 ? 105.0f : 88.0f, 0.16f * float(i), 0.03f, 0.3f, Shape::Sine);
+          n.bus = BikeBus;
+          n.glide = -7, n.release = 0.09f;
+          add(n);
+          Note r = blip(i == 0 ? 900.0f : 700.0f, 0.16f * float(i), 0.02f, 0.11f, Shape::Noise);
+          r.bus = BikeBus;
+          r.q = 1.2f, r.release = 0.07f;
+          add(r);
+        }
+        break;
+      }
       case Cue::Easier: {
         Note n = blip(1320, 0, 0.12f, 0.12f, Shape::Tri);
         n.glide = -4;

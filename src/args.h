@@ -3,7 +3,7 @@
 #include <string>
 
 struct Args {
-  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed", lod = "auto";
+  std::string shot, mode = "climb", view = "follow", bike = "road", obstacles = "full", biome = "mixed", lod = "auto";
   std::string camera;  // --camera: the profile's if not given
   float secs = 0, zoom = 1, bench = 0, at = -1;
   int difficulty = 100;
