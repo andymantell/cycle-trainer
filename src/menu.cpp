@@ -57,10 +57,25 @@ MenuResult Menu::frame() {
   return {};
 }
 
+void Menu::planToday() {
+  const Profile& p = profile();
+  std::vector<RideSummary> rides = p.id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(p));
+  const char* fake = std::getenv("TRAINER_NOW");  // screenshots: a fixed "now"
+  today_ = suggestRide(rides, fake ? std::atol(fake) : long(std::time(nullptr)), p.ftp, p.young());
+}
+
+void Menu::openWorkout() {
+  screen_ = Screen::Workout;
+  mode_ = profile().lastCard;
+  cursor_ = 0;
+  planToday();
+}
+
 void Menu::show(int screen) {
   screen_ = Screen(screen);
   mode_ = profile().lastCard;
   cursor_ = 0;
+  if (screen_ == Screen::Workout) planToday();
   if (screen_ == Screen::History) {
     const Profile& p = profile();
     history_ = p.id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(p));
@@ -379,9 +394,7 @@ void Menu::profilesScreen() {
   if ((IsKeyPressed(KEY_ENTER) || click) && cursor_ < n) {
     profiles_.last = cursor_;
     profiles_.save();
-    screen_ = Screen::Workout;
-    mode_ = list[size_t(cursor_)].lastCard;
-    cursor_ = 0;
+    openWorkout();
     return;
   }
   if (IsKeyPressed(KEY_N) || ((IsKeyPressed(KEY_ENTER) || click) && cursor_ == n)) {
@@ -668,7 +681,21 @@ void Menu::restoreWindow() {
 
 MenuResult Menu::workoutScreen() {
   float k = K(), W = float(GetScreenWidth());
-  title("What's the ride?", profile().name + "  \xC2\xB7  FTP " + std::to_string(int(profile().ftp)) + " W");
+  title("What's the ride?", "");
+  // The subtitle: who's riding, and what today's ride might be. T (or a
+  // click) picks the suggested card and sets it up.
+  std::string sub = profile().name + "  \xC2\xB7  FTP " + std::to_string(int(profile().ftp)) + " W  \xC2\xB7  Today: " +
+                    today_.what + " (" + today_.why + ")" + (today_.card >= 0 ? "   [T]" : "");
+  float sw = hud_.measure(sub, 28 * k) + 50 * k;
+  Rectangle chip{W / 2 - sw / 2, 164 * k, sw, 46 * k};
+  hud_.panel(chip, {38, 44, 56, 170});
+  hud_.text(sub, W / 2, 172 * k, 28 * k, today_.kind == Suggestion::Hard ? Color{255, 210, 150, 255} : Color{200, 235, 255, 255}, 1);
+  if (today_.card >= 0 && (IsKeyPressed(KEY_T) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), chip)))) {
+    mode_ = today_.card, cursor_ = 0;
+    WorkoutSpec& t = profile().rides[size_t(mode_)];
+    if (today_.minutes > 0) t.minutes = today_.minutes;
+    if (today_.difficulty > 0) t.difficulty = today_.difficulty, t.control = 0;  // difficulty is a hills setting
+  }
   const char* names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
                                    "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
                                    "FTP ramp test"};
@@ -907,7 +934,7 @@ MenuResult Menu::workoutScreen() {
   if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
   if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;
 
-  hint(std::string("Left/Right: choose   Up/Down: settings   +/-: ") +
+  hint(std::string(today_.card >= 0 ? "T: today's ride   " : "") + "Left/Right: choose   Up/Down: settings   +/-: " +
        (w.control == 1 ? "target power" : w.control == 2 ? "resistance" : "difficulty") +
        " while riding   Enter: start   Esc: back");
   if (IsKeyPressed(KEY_ESCAPE)) {
