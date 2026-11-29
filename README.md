@@ -92,7 +92,7 @@ gives them, interval types from
 [TrainerRoad](https://www.trainerroad.com/blog/interval-training-for-cyclists-interval-types-how-to-use-them/)
 and [TrainRight](https://trainright.com/key-cycling-workouts/), the pyramid
 from [BikeRadar](https://www.bikeradar.com/advice/fitness-and-training/sweet-spot-training-for-cyclists).
-Each comes with a warm-up and cool-down, and during the ride the HUD shows
+Each comes with a warm-up and cool-down (Recovery is easy from the start, so it has neither), and during the ride the HUD shows
 the power to hold ("Ride 220 W", or "Flat out!") and whether you're on it.
 
 Every number that shapes a workout is a setting on the ride screen, kept
