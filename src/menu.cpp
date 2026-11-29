@@ -526,17 +526,19 @@ void Menu::soundScreen() {
 }
 
 void Menu::graphicsScreen() {
-  if (!quality_) {
+  if (!graphics_) {
     screen_ = Screen::Profiles;
     return;
   }
   float k = K(), W = float(GetScreenWidth());
   title("Graphics", "For this computer, whoever rides");
-  enum { Choice, Done, Count };
+  Quality* quality_ = &graphics_->quality;
+  enum { Choice, Shading, Done, Count };
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
   int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
   if (cursor_ == Choice && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
+  if (cursor_ == Shading && dir != 0) graphics_->smooth = dir > 0;
   const char* about[] = {"For a computer that struggles: fewer pixels and trees", "As the game was made, for an older laptop",
                          "For a faster computer: sharper shadows, more detail"};
   float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
@@ -551,15 +553,20 @@ void Menu::graphicsScreen() {
       hud_.text("Quality", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text(about[int(*quality_)], x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text(std::string("<  ") + qualityName(*quality_) + "  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
+    } else if (i == Shading) {
+      hud_.text("Hills", x + 24 * k, y + 12 * k, 34 * k, kInk);
+      hud_.text(graphics_->smooth ? "Smooth, rolling land; trees and houses stay low-poly" : "Flat low-poly facets, as the game was made",
+                x + 24 * k, y + 52 * k, 22 * k, kSoft);
+      hud_.text(graphics_->smooth ? "<  Smooth  >" : "<  Flat  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
     } else {
       hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
     }
   }
-  hud_.text("The picture behind changes as you choose; the number of trees from the next ride", W / 2,
+  hud_.text("The picture behind changes as you choose; the trees and the hills from the next ride", W / 2,
             y0 + Count * rh + 8 * k, 22 * k, kSoft, 1);
   hint("Left/Right: change   Up/Down: choose   Esc: done");
   if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
-    saveGraphicsSettings(graphicsDir_, *quality_);
+    saveGraphicsSettings(graphicsDir_, *graphics_);
     screen_ = Screen::Profiles;
     cursor_ = profiles_.last;
   }
@@ -713,7 +720,7 @@ void Menu::profilesScreen() {
     show(6);
     return;
   }
-  if (IsKeyPressed(KEY_G) && quality_) {
+  if (IsKeyPressed(KEY_G) && graphics_) {
     show(7);
     return;
   }

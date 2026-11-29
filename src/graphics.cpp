@@ -54,26 +54,28 @@ bool parseQuality(const std::string& s, Quality& out) {
   return false;
 }
 
-Quality loadGraphicsSettings(const std::string& dir) {
+GraphicsSettings loadGraphicsSettings(const std::string& dir) {
+  GraphicsSettings g;
   std::ifstream in(dir + "/graphics.json");
-  if (!in) return Quality::Medium;
+  if (!in) return g;
   json j;
   try {
     in >> j;
   } catch (const std::exception&) {
-    return Quality::Medium;
+    return g;
   }
-  Quality q = Quality::Medium;
-  if (j.is_object() && j.contains("quality") && j["quality"].is_string()) parseQuality(j["quality"].get<std::string>(), q);
-  return q;
+  if (!j.is_object()) return g;
+  if (j.contains("quality") && j["quality"].is_string()) parseQuality(j["quality"].get<std::string>(), g.quality);
+  if (j.contains("shading") && j["shading"].is_string()) g.smooth = j["shading"].get<std::string>() == "smooth";
+  return g;
 }
 
-bool saveGraphicsSettings(const std::string& dir, Quality q) {
+bool saveGraphicsSettings(const std::string& dir, const GraphicsSettings& g) {
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
-  std::string name = qualityName(q);
+  std::string name = qualityName(g.quality);
   std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-  json j = {{"quality", name}};
+  json j = {{"quality", name}, {"shading", g.smooth ? "smooth" : "flat"}};
   std::string path = dir + "/graphics.json", tmp = path + ".tmp";
   {
     std::ofstream out(tmp);

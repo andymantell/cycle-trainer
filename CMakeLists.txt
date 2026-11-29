@@ -138,6 +138,13 @@ target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Thr
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
 
+# Smooth terrain shading: same triangles, a normal and colour per vertex.
+add_executable(shading_test test/shading_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(shading_test PRIVATE src)
+target_link_libraries(shading_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(shading_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME shading COMMAND shading_test)
+
 # What the road passes through: balconies, gorges, ridges, woods, villages, bridges.
 add_executable(landform_test test/landform_test.cpp src/landform.cpp src/biome.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(landform_test PRIVATE src)

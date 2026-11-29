@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <thread>
+#include <unordered_map>
 
 #include "biome.h"
 #include "noise.h"
@@ -59,7 +61,7 @@ struct Peak {
 
 }  // namespace
 
-Terrain::Terrain(const Course& c, const Road& road) {
+Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smooth_) {
   const uint32_t seed = c.seed;
   const float halfW = road.width / 2;
   const Biome& B = biome(c.biome);
@@ -371,6 +373,13 @@ Terrain::Terrain(const Course& c, const Road& road) {
     }
     return col;
   };
+  // A block triangle's colour (or with smooth shading, a vertex's) from
+  // where it is, its (upward) normal and `fine`, its speckle (0..1).
+  auto blockColour = [&](Vector3 m, Vector3 n, float fine) {
+    float dist = roadDistAt(m.x, m.z);
+    float patch = fbm(m.x * 0.02f, m.z * 0.02f, seed + 21, 3);
+    return shade(colourOf(m, n, dist, fine, patch), 0.95f + 0.1f * fine);
+  };
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
@@ -385,12 +394,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
         Vector3 n = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(cc, a)));
         if (n.y < 0) n = Vector3Negate(n);
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), cc), 1.0f / 3);
-        float dist = roadDistAt(m.x, m.z);
-        float patch = fbm(m.x * 0.02f, m.z * 0.02f, seed + 21, 3);
-        float fine = hash01(x * 2 + t, z, seed + 31);
-        Color col = colourOf(m, n, dist, fine, patch);
-        col = shade(col, 0.95f + 0.1f * fine);
-        soup_.at(m).tri(a, b, cc, col);
+        soup_.at(m).tri(a, b, cc, blockColour(m, n, hash01(x * 2 + t, z, seed + 31)));
       }
     }
 
@@ -486,6 +490,30 @@ Terrain::Terrain(const Course& c, const Road& road) {
       }
       return h;
     };
+    // A skirt triangle's colour from its centre and its (upward) normal.
+    auto skirtColour = [&](Vector3 m, Vector3 nrm) {
+      // Big far triangles take less of the speckle, or they look patchy.
+      float out = std::hypot(m.x - cx, m.z - cz) - halfMin;
+      float fine = 0.5f + (hash01(int(std::floor(m.x)), int(std::floor(m.z)), seed + 31) - 0.5f) *
+                              (1 - 0.75f * smoothstep(100, 1500, out));
+      // Colour by a gentler slope than the facet's: each big facet is a
+      // whole hillside, and by its own slope they flick rock, snow, rock.
+      float coarse = smoothstep(20, 300, out);
+      // The large-scale noise at a scale to match the triangles, or it flickers between neighbours.
+      float patch = fbm(m.x * (0.02f - 0.017f * coarse), m.z * (0.02f - 0.017f * coarse), seed + 21, 3);
+      Vector3 soft = Vector3Normalize({nrm.x * (1 - 0.35f * coarse), nrm.y, nrm.z * (1 - 0.35f * coarse)});
+      Color col = colourOf(m, soft, FLT_MAX, fine, patch, coarse);
+      if (B.fields && coarse >= 0.2f && soft.y > 0.9f) {
+        // Farmland far off: a soft wash of the fields' colours.
+        float f = fbm(m.x * 0.004f, m.z * 0.004f, seed + 59, 2);
+        col = mix(col, f > 0 ? fieldCols[0] : fieldCols[2], std::fabs(f) * 0.6f);
+      }
+      // Woods: from afar the trees read as darker patches on the green.
+      if (B.forest > 0 && !B.snowy && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
+          fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
+        col = mix(col, shade(grassDark, 0.7f), 0.6f);
+      return shade(col, 0.95f + 0.1f * fine);
+    };
     std::vector<Vector3> prev = rim, cur;
     std::vector<float> prevU(ru.begin(), ru.end() - 1), curU;
     float farX0 = minX, farX1 = maxX, farZ0 = minZ, farZ1 = maxZ;
@@ -511,28 +539,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
         Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
         if (nrm.y < 0) nrm = Vector3Negate(nrm);
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), c), 1.0f / 3);
-        // Big far triangles take less of the speckle, or they look patchy.
-        float out = std::hypot(m.x - cx, m.z - cz) - halfMin;
-        float fine = 0.5f + (hash01(int(std::floor(m.x)), int(std::floor(m.z)), seed + 31) - 0.5f) *
-                                (1 - 0.75f * smoothstep(100, 1500, out));
-        // Colour by a gentler slope than the facet's: each big facet is a
-        // whole hillside, and by its own slope they flick rock, snow, rock.
-        float coarse = smoothstep(20, 300, out);
-        // The large-scale noise at a scale to match the triangles, or it flickers between neighbours.
-        float patch = fbm(m.x * (0.02f - 0.017f * coarse), m.z * (0.02f - 0.017f * coarse), seed + 21, 3);
-        Vector3 soft = Vector3Normalize({nrm.x * (1 - 0.35f * coarse), nrm.y, nrm.z * (1 - 0.35f * coarse)});
-        Color col = colourOf(m, soft, FLT_MAX, fine, patch, coarse);
-        if (B.fields && coarse >= 0.2f && soft.y > 0.9f) {
-          // Farmland far off: a soft wash of the fields' colours.
-          float f = fbm(m.x * 0.004f, m.z * 0.004f, seed + 59, 2);
-          col = mix(col, f > 0 ? fieldCols[0] : fieldCols[2], std::fabs(f) * 0.6f);
-        }
-        // Woods: from afar the trees read as darker patches on the green.
-        if (B.forest > 0 && !B.snowy && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
-            fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
-          col = mix(col, shade(grassDark, 0.7f), 0.6f);
-        col = shade(col, 0.95f + 0.1f * fine);
-        skirt_.at(m).tri(a, b, c, col);
+        skirt_.at(m).tri(a, b, c, skirtColour(m, nrm));
       };
       const int na = int(prev.size()), nb = n;
       int i = 0, j = 0;
@@ -550,6 +557,61 @@ Terrain::Terrain(const Course& c, const Road& road) {
       }
       prev.swap(cur);
       prevU.swap(curU);
+    }
+    if (smooth) {
+      // Smooth shading. Each vertex takes the average facing of the
+      // triangles round it (weighted by their area), across the block and
+      // the skirt alike so there's no seam between them, and is coloured
+      // by itself, so colours blend across each triangle instead of
+      // changing at its edges. A vertex is found by its exact position:
+      // the triangles sharing it copied the same floats.
+      struct Key {
+        uint32_t x, y, z;
+        bool operator==(const Key& o) const { return x == o.x && y == o.y && z == o.z; }
+      };
+      struct KeyHash {
+        size_t operator()(const Key& k) const { return (size_t(k.x) * 73856093u) ^ (size_t(k.y) * 19349663u) ^ (size_t(k.z) * 83492791u); }
+      };
+      struct Vert {
+        Vector3 n{0, 0, 0};
+        Color c[2]{};
+        bool have[2]{false, false};  // c[0] is its colour in the block, c[1] in the skirt
+      };
+      auto keyOf = [](Vector3 p) {
+        Key k;
+        std::memcpy(&k.x, &p.x, 4), std::memcpy(&k.y, &p.y, 4), std::memcpy(&k.z, &p.z, 4);
+        return k;
+      };
+      const std::vector<Soup*> parts[2] = {soup_.soups(), skirt_.soups()};
+      std::unordered_map<Key, Vert, KeyHash> verts;
+      verts.reserve(size_t(nx_) * size_t(nz_) * 2);
+      for (auto& list : parts)
+        for (Soup* sp : list)
+          for (size_t i = 0; i + 2 < sp->pos.size(); i += 3) {
+            Vector3 a = sp->pos[i], b = sp->pos[i + 1], cc = sp->pos[i + 2];
+            Vector3 f = Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(cc, a));  // length: twice the area
+            if (f.y < 0) f = Vector3Negate(f);
+            for (Vector3 p : {a, b, cc}) {
+              Vert& v = verts[keyOf(p)];
+              v.n = Vector3Add(v.n, f);
+            }
+          }
+      for (int w = 0; w < 2; w++)
+        for (Soup* sp : parts[w]) {
+          sp->nrm.resize(sp->pos.size());
+          for (size_t i = 0; i < sp->pos.size(); i++) {
+            Vector3 p = sp->pos[i];
+            Vert& v = verts[keyOf(p)];
+            Vector3 n = Vector3Length(v.n) > 0 ? Vector3Normalize(v.n) : Vector3{0, 1, 0};
+            if (!v.have[w]) {
+              v.c[w] = w == 0 ? blockColour(p, n, hash01(int(std::floor(p.x * 0.5f)), int(std::floor(p.z * 0.5f)), seed + 31))
+                              : skirtColour(p, n);
+              v.have[w] = true;
+            }
+            sp->nrm[i] = n;
+            sp->col[i] = v.c[w];
+          }
+        }
     }
     // The water's surface, one sheet across the block and out to the
     // horizon: the land hides it everywhere but the hollows (and the sea).
