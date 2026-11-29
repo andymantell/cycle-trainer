@@ -142,6 +142,23 @@ from [BikeRadar](https://www.bikeradar.com/advice/fitness-and-training/sweet-spo
 Each comes with a warm-up and cool-down (Recovery is easy from the start, so it has neither), and during the ride the HUD shows
 the power to hold ("Ride 220 W", or "Flat out!") and whether you're on it.
 
+While riding, the HUD also helps you along:
+
+- **Power** is a 3-second average, steady enough to ride to. Under it, a
+  chip in the colour of its power zone (Z1 Recovery to Z7 Sprint, the
+  usual seven levels as a share of FTP). Riders under 14 see plain words
+  instead: Easy, Steady, Working, Hard, Very hard, Flat out.
+- On any ride with targets, **time left** in this part of the workout,
+  with a bar that fills as you go, and **what's next**: its name, power and
+  about how long it lasts. Time is worked out from your speed now and the
+  planned power for the rest, so it's an estimate. Under 14s see the next
+  part's name and length, without the watts.
+- In **ERG**, if your cadence sits under 75 rpm for a few seconds, a
+  reminder to spin a little faster (85 to 95 rpm) until it's back over 80.
+  A trainer holding the power at a low cadence means grinding a big gear.
+- Every 15 minutes, a reminder to **drink**, held back until an effort
+  ends (unless the effort runs on more than 5 minutes past it).
+
 Every number that shapes a workout is a setting on the ride screen, kept
 per profile in `profiles.json` so each rider finds their rides as they
 left them:
@@ -545,6 +562,7 @@ crowd and every cue.
 | `src/camera.*` | The chase and first-person cameras: where they sit on the road, their lens, depth range and level of detail |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
+| `src/guidance.*` | Mid-workout guidance: 3 s power, zones, time left and what's next, ERG cadence hint, drink reminders |
 | `src/synth.*`, `src/sound.*` | The sound, made in code; played through raylib's audio device |
 | `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
