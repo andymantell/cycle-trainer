@@ -154,8 +154,11 @@ class BlueZ : public BleCentral {
     connectDone_ = std::move(done);
     // Give up if the services never show.
     GSource* s = g_timeout_source_new_seconds(30);
-    g_source_set_callback(s, Fn::once, new Fn{[this, path] {
-                            if (dev_ == path && connectDone_) finishConnect(false, "timed out");
+    // The timer belongs to this attempt only: one left over from an earlier
+    // attempt must not cut a later one short.
+    int attempt = ++connectAttempt_;
+    g_source_set_callback(s, Fn::once, new Fn{[this, attempt] {
+                            if (attempt == connectAttempt_ && connectDone_) finishConnect(false, "timed out");
                           }},
                           Fn::drop);
     g_source_attach(s, ctx_);
@@ -441,6 +444,7 @@ class BlueZ : public BleCentral {
   std::function<void(const BleDevice&)> found_;
   std::function<void()> disconnected_;
   Done connectDone_;
+  int connectAttempt_ = 0;
 };
 
 }  // namespace

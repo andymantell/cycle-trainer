@@ -26,6 +26,7 @@ struct WorkoutSpec {
   float hillGrade = 6.5f;                  // rolling: steepest hill
   int warmMin = 4, coolMin = 6;            // warm-up (not climb); cool-down (intervals)
   int difficulty = 100;                    // % of each uphill the trainer makes you feel
+  int intensity = 100;                     // sessions with targets: each effort's power, % of the recipe
   int control = 0;                         // how the trainer is used: TrainerMode (control.h)
   int resistance = 30;                     // TrainerMode::Resistance: %, 0 to 100
   bool sameRoute = false;                  // ride `seed` again rather than a new one
@@ -35,8 +36,17 @@ struct WorkoutSpec {
   unsigned seed = 1;
 };
 
+// The range of WorkoutSpec::intensity, % of the recipe's target powers.
+constexpr int kMinIntensity = 70, kMaxIntensity = 130;
+
 // Whether a kind of ride gives target powers, which ERG can hold.
 inline bool hasTargets(Mode m) { return m == Mode::Intervals || m >= Mode::SweetSpot; }
+// Whether a ride has efforts for WorkoutSpec::intensity to scale: the
+// sessions with targets, less the sprints (flat out), the easy rides and
+// the ramp test (which runs to the rider's limit).
+inline bool hasIntensity(Mode m) {
+  return hasTargets(m) && m != Mode::Sprints && m != Mode::Endurance && m != Mode::Recovery && m != Mode::RampTest;
+}
 
 // The starting settings for each kind of ride, as the game has always made them.
 inline WorkoutSpec defaultSpec(Mode m) {

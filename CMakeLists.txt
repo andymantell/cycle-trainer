@@ -55,6 +55,7 @@ add_executable(trainer
   src/strava_login.cpp
   src/menu.cpp
   src/ride_log.cpp
+  src/ride_keep.cpp
   src/suggest.cpp
   src/ftp.cpp
   src/training.cpp
@@ -154,6 +155,14 @@ add_executable(rewards_test test/rewards_test.cpp src/rewards.cpp src/training.c
 target_include_directories(rewards_test PRIVATE src)
 target_link_libraries(rewards_test PRIVATE raylib nlohmann_json::nlohmann_json)
 add_test(NAME rewards COMMAND rewards_test)
+
+# A ride written to disk as it goes, and picked up after a run that died.
+add_executable(ride_keep_test test/ride_keep_test.cpp src/ride_keep.cpp src/ride_log.cpp src/ride.cpp src/course.cpp
+               src/profile.cpp src/fit.cpp)
+target_include_directories(ride_keep_test PRIVATE src)
+target_link_libraries(ride_keep_test PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl)
+target_compile_definitions(ride_keep_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME ride_keep COMMAND ride_keep_test)
 
 add_executable(bests_test test/bests_test.cpp src/bests.cpp src/ghost.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/workout.cpp src/profile.cpp)
 target_include_directories(bests_test PRIVATE src)
