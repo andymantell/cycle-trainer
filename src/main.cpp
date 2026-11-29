@@ -48,6 +48,7 @@
 #include "renderer.h"
 #include "fit.h"
 #include "results.h"
+#include "training.h"
 #include "strava_queue.h"
 #include "ride_log.h"
 #include "ride.h"
@@ -400,7 +401,7 @@ int main(int argc, char** argv) {
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     confirmEnd = false;
-    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode));
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode), p.ftp);
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -467,6 +468,15 @@ int main(int argc, char** argv) {
       if (upload) strava.nudge();
     }
     results.open(sum, log.samples(), p.name, feelAdjust(), feelNow(), keep);
+    {
+      // How the week's going, and (adults) what this ride added.
+      auto all = loadRides(profiles.ridesDir(p));
+      const char* fake = std::getenv("TRAINER_NOW");
+      long now = fake ? std::atol(fake) : long(std::time(nullptr));
+      auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
+      results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
+      if (!p.young()) results.load = rideLoad(sum, p.ftp);
+    }
     sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;

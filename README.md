@@ -48,7 +48,18 @@ makes the hills 10% harder next time (the difficulty setting), too hard
 more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
 each with a FIT file of the ride (power, cadence, speed, distance and
 altitude a second at a time, then a lap, session and activity summary);
-R on the profile screen lists them.
+R on the profile screen shows them.
+
+**Training load and weeks:** each ride gets a training load, hours x IF^2
+x 100 with IF its normalised power over the FTP it was ridden at (an hour
+at FTP is 100). R opens on the week view: rides this week against the
+profile's weekly goal (Edit, rides a week, default 3) with a dot per day,
+the streak of weeks in a row that met it, time each week for 12 weeks
+(starred when the goal was met), and for adults fitness (42-day load),
+fatigue (7-day load) and form (the difference) with their trend. Tab
+switches to the list of rides. Riders under 14 see the goal, streak, time
+and distance but no load numbers. The results screen shows the ride's load
+(adults) and how the week is going. See `src/training.h`.
 
 **To Strava:** for a profile connected to Strava with uploads on, the FIT
 file waits in `rides/<profile id>/pending/` and goes up in the background
@@ -263,6 +274,19 @@ treat it as untried. In particular the resistance level's encoding differs
 between trainers (the spec's one byte tops out at 25.5); the test shows
 whether the Hub accepts it.
 
+**Wahoo KICKR.** A KICKR, KICKR CORE or KICKR SNAP on current firmware
+has FTMS (Wahoo added it in 2021) and rides exactly like the Hub. Older
+ones don't: they speak Wahoo's own protocol, an extension to the Cycling
+Power service. The game falls back to it when a trainer has no FTMS:
+power (and cadence, if it has a sensor) from Cycling Power Measurement,
+and grade, ERG and resistance through Wahoo's control characteristic.
+Wahoo doesn't publish that protocol; the encodings in `src/ftms.cpp`
+(namespace `wahoo`) are the ones open trainer apps use, and have not met a
+real KICKR here. Power meters offer Cycling Power too, so the game
+connects to each such device once to see whether it's a trainer, and
+passes over the ones that aren't. `--ble-scan` marks them, and
+`--ble-test`'s summary says which protocol the trainer was ridden over.
+
 ### Hills, ERG or a fixed resistance
 
 The ride screen's **Trainer** setting picks how a ride uses the trainer
@@ -380,7 +404,7 @@ crowd and every cue.
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
-| `src/ftms.*`, `src/ble*` | The real trainer: FTMS over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
@@ -482,7 +506,8 @@ level on the pedal whatever the shin is doing.
 
 ## Not done yet
 
-- Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell).
+- Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell), and the
+  Wahoo fallback on an older KICKR.
 - A real upload to Strava (tested only against a stand-in; the FIT file
   decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's

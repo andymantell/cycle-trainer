@@ -82,6 +82,7 @@ void Profiles::load() {
         pr.age = p.value("age", 0);
         pr.jersey = p.value("jersey", 0) % kJerseyCount;
         pr.gears = p.value("gears", false);
+        pr.weeklyGoal = std::clamp(p.value("weekly_goal", pr.weeklyGoal), 0, 14);
         pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
         auto rides = p.value("rides", json::array());
         for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
@@ -140,6 +141,7 @@ void Profiles::save() {
                              {"age", p.age},
                              {"jersey", p.jersey},
                              {"gears", p.gears},
+                             {"weekly_goal", p.weeklyGoal},
                              {"strava",
                               {{"enabled", p.strava.enabled},
                                {"athlete", p.strava.athlete},
