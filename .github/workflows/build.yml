@@ -153,7 +153,9 @@ jobs:
         run: |
           home=/home/rider/cycle-trainer
           mkdir -p "$home/versions/ci"
-          tar -xzf dl/cycle-trainer-linux-x86_64.tar.gz -C "$home/versions/ci"
+          # The artifact keeps the paths it was uploaded from, so look for it.
+          tarball=$(find dl -name cycle-trainer-linux-x86_64.tar.gz | head -n1)
+          tar -xzf "$tarball" -C "$home/versions/ci"
           ln -sfn versions/ci "$home/current"
           cp "$home/versions/ci/run.sh" "$home/run.sh"
           chown -R rider: "$home"
