@@ -42,8 +42,10 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
         DrawMesh(*m, mat, MatrixIdentity());
       }
   };
+  // Land built smooth brings its own normals; the shader is told while it draws.
+  const bool smoothLand = pass == Pass::Scene && st.terrain->smooth;
+  if (smoothLand) r.setSmooth(true);
   draw(st.terrain->tiles, false);
-  draw(st.scenery.tiles, true);
   if (pass == Pass::Scene) {
     // The land out to the horizon: only in view of the camera (no shadows
     // out there), however far away.
@@ -52,6 +54,10 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
         gDrawn[1] += tile.mesh.triangleCount;
         DrawMesh(tile.mesh, mat, MatrixIdentity());
       }
+  }
+  if (smoothLand) r.setSmooth(false);
+  draw(st.scenery.tiles, true);
+  if (pass == Pass::Scene) {
     r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
     r.setWater(false);

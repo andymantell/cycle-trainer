@@ -8,6 +8,7 @@ struct Args {
   float secs = 0, zoom = 1, bench = 0, at = -1;
   int difficulty = 100;
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
+  std::string shading;                // --shading flat|smooth: the land's, over the setting
   unsigned seed = 0;
   int w = 0, h = 0;
   std::string quality;  // --quality: the saved one if not given (Medium for --shot)

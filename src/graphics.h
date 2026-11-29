@@ -26,6 +26,14 @@ const char* qualityName(Quality q);  // "Low", "Medium", "High"
 // "low", "medium" or "high" (any case); false for anything else.
 bool parseQuality(const std::string& s, Quality& out);
 
-// Medium if there's no file or it can't be read.
-Quality loadGraphicsSettings(const std::string& dir);
-bool saveGraphicsSettings(const std::string& dir, Quality q);
+// What the Graphics screen sets, kept in graphics.json.
+struct GraphicsSettings {
+  Quality quality = Quality::Medium;
+  // The land's shading: smooth rolling hills, or (false) the flat low-poly
+  // facets the game was made with. From the next stage built; see Terrain.
+  bool smooth = false;
+};
+
+// The defaults (Medium, flat) for anything missing or unreadable.
+GraphicsSettings loadGraphicsSettings(const std::string& dir);
+bool saveGraphicsSettings(const std::string& dir, const GraphicsSettings& g);

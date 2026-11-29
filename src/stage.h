@@ -59,9 +59,9 @@ struct Journey {
 };
 
 // CPU only; call preloadParts() first.
-// trim, density: see buildScenery.
-std::unique_ptr<Stage> buildStage(Course course, int index, bool trim = true, float density = 1);
-std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density = 1);
+// trim, density: see buildScenery; smooth: the land's shading (see Terrain).
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim = true, float density = 1, bool smooth = false);
+std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density = 1, bool smooth = false);
 
 // A made-up col name for a climb, from its seed.
 std::string colName(unsigned seed);
