@@ -125,6 +125,47 @@ void testRainforest() {
   CHECK(alps->scenery.falls.empty() && count(alps->scenery, "mist") == 0, "no waterfalls in the Alps");
 }
 
+void testSavanna() {
+  int herds = 0, animals = 0, mounds = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Savanna, bike, seed);
+      auto alps = stageIn(BiomeId::Alpine, bike, seed);
+      const Terrain& t = *st->terrain;
+      const Scenery& s = st->scenery;
+      // A plain: the land off the road stands far less above and below it than in the Alps.
+      auto rough = [](const Stage& g) {
+        float sum = 0;
+        int n = 0;
+        for (float d = 100; d < g.course.length - 100; d += 40) {
+          RoadPoint rp = g.road.at(d);
+          for (float off : {-90.0f, 90.0f}) {
+            Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
+            if (!g.terrain->inside(q.x, q.z, 5)) continue;
+            sum += std::fabs(g.terrain->heightAt(q.x, q.z) - rp.pos.y), n++;
+          }
+        }
+        return n ? sum / float(n) : 0.0f;
+      };
+      float flat = rough(*st), steep = rough(*alps);
+      CHECK(flat < 0.75f * steep, "the plain is %.1f m off the road's height at 90 m out, the Alps %.1f", flat, steep);
+      // Open country: acacias dotted about, not a forest; tall grass everywhere.
+      int trees = count(s, "acacia_");
+      CHECK(trees > 40 && trees < count(alps->scenery, "pine_") + count(alps->scenery, "tree_"), "%d acacias", trees);
+      CHECK(count(s, "savgrass_") > 300, "%d stands of grass", count(s, "savgrass_"));
+      CHECK(count(s, "pine") + count(s, "chalet") + count(s, "cow") == 0, "nothing from the Alps");
+      // The herds keep their distance.
+      for (auto& h : s.herds) CHECK(t.roadDistAt(h.x, h.z) > 30, "a herd %.0f m from the road", t.roadDistAt(h.x, h.z));
+      herds += int(s.herds.size());
+      animals += count(s, "zebra") + count(s, "gazelle") + count(s, "giraffe") + count(s, "elephant");
+      mounds += count(s, "termite");
+    }
+  CHECK(herds >= 8 && animals >= 5 * herds / 2, "%d animals in %d herds over four stages", animals, herds);
+  CHECK(mounds >= 8, "%d termite mounds", mounds);
+  auto alps = stageIn(BiomeId::Alpine, Bike::Road, 5);
+  CHECK(alps->scenery.herds.empty() && count(alps->scenery, "zebra") == 0, "no zebra in the Alps");
+}
+
 void testVolcano() {
   // The cone: nothing outside its foot, rising all the way to the rim,
   // a crater inside it; bare lava high up, molten in the crater.
@@ -190,6 +231,7 @@ int main() {
   testDunes();
   testVolcano();
   testRainforest();
+  testSavanna();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

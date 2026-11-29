@@ -176,7 +176,8 @@ void roadSurface(const Road& road, const Terrain& t, TiledSoup& out) {
 
 
 // The things that make each biome itself, beyond its trees and houses.
-void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
+void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
+                 std::vector<Vector3>& herds) {
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -394,6 +395,58 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 0.6f) continue;
         put("macaw", place({p.x, p.y - 0.1f, p.z}, faceYaw(Vector3Scale(road.at(s).right, -side)) + (u(rng) - 0.5f) * 1.2f, 1.0f + 0.3f * u(rng)), p);
+      }
+      break;
+    }
+    case BiomeId::Savanna: {
+      // Herds grazing well back from the road: zebra and gazelle in
+      // numbers, a few giraffes, a family of elephants.
+      struct Kind {
+        const char* name;
+        int least, most;
+        float spread;
+      };
+      const Kind kinds[] = {{"zebra", 5, 9, 11}, {"gazelle", 6, 11, 12}, {"giraffe", 2, 4, 14},
+                            {"zebra", 4, 8, 10}, {"elephant", 2, 5, 13}, {"gazelle", 5, 9, 12}};
+      int which = int(u(rng) * 6);
+      for (float s = 120 + 200 * u(rng); s < c.length - 60; s += 260 + 320 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        for (int tries = 0; tries < 5; tries++) {
+          Vector3 q = beside(s + 30 * float(tries), side, hw + 34 + 105 * u(rng));
+          if (!t.inside(q.x, q.z, 20) || !clear(q.x, q.z, 30) || !flat(q.x, q.z, 0.93f)) continue;
+          if (t.heightAt(q.x, q.z) < t.waterY + 0.8f) continue;
+          const Kind& kd = kinds[which++ % 6];
+          int n = kd.least + int(u(rng) * float(kd.most - kd.least + 1)), made = 0;
+          float heading = u(rng) * 6.283f;
+          for (int k = 0; k < n; k++) {
+            float a = u(rng) * 6.283f, r = kd.spread * std::sqrt(u(rng));
+            Vector3 g = ground(q.x + r * std::cos(a), q.z + r * std::sin(a));
+            if (!t.inside(g.x, g.z, 3) || !clear(g.x, g.z, 20) || !flat(g.x, g.z, 0.9f) || g.y < t.waterY + 0.5f) continue;
+            // The young ones are smaller.
+            float sc = u(rng) < 0.22f ? 0.62f : 0.92f + 0.16f * u(rng);
+            put(kd.name, place(g, heading + (u(rng) - 0.5f) * 1.6f + (u(rng) < 0.2f ? 3.14f : 0.0f), sc), g);
+            made++;
+          }
+          if (made) herds.push_back(ground(q.x, q.z));
+          break;
+        }
+      }
+      // Termite mounds in the grass by the road, and now and then a baobab.
+      for (float s = 50 + 90 * u(rng); s < c.length - 20; s += 110 + 170 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        Vector3 q = beside(s, side, hw + 4 + 14 * u(rng));
+        if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 3) || !flat(q.x, q.z, 0.85f) || t.form.bridgeAt(s, 8)) continue;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < t.waterY + 0.6f) continue;
+        put("termite", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.7f + 0.7f * u(rng)), p);
+      }
+      for (float s = 200 + 400 * u(rng); s < c.length - 40; s += 550 + 600 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        Vector3 q = beside(s, side, hw + 14 + 22 * u(rng));
+        if (!t.inside(q.x, q.z, 8) || !clear(q.x, q.z, 9) || !flat(q.x, q.z, 0.9f) || t.form.bridgeAt(s, 15)) continue;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < t.waterY + 1) continue;
+        put("baobab", place({p.x, p.y - 0.2f, p.z}, u(rng) * 6.283f, 0.85f + 0.4f * u(rng)), p);
       }
       break;
     }
@@ -962,7 +1015,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // Other biomes: their own ground cover, thicker for heather and scrub,
       // sparse for the odd things (toadstools, sledges, hay bales).
       const bool ferns = B.cover.name == "junglefern";
-      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns;
+      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
       if (r < want) {
@@ -1089,7 +1142,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     put("summit_arch", place(rp.pos, faceYaw(rp.right)), rp.pos);
   }
 
-  biomeExtras(c, road, t, B, soup, seed);
+  biomeExtras(c, road, t, B, soup, seed, out.herds);
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
