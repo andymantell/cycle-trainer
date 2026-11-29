@@ -6,7 +6,8 @@
 #include <vector>
 
 // Where a stage is (see biome.h) and what it's ridden on.
-enum class BiomeId { Alpine, Autumn, Canyon, Winter, Coast, Tuscany, Moor };
+// (New ones go on the end: a profile keeps its scenery choice as this number.)
+enum class BiomeId { Alpine, Autumn, Canyon, Winter, Coast, Tuscany, Moor, Dunes };
 enum class Bike { Road, Mtb };
 // Rolling resistance, drag area and track width for each bike: a road bike
 // on tarmac; a mountain bike, upright, on knobbly tyres on a dirt trail.

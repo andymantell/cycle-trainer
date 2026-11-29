@@ -234,6 +234,7 @@ const Bed kBeds[] = {
     {0.45f, 550, 0.5f, 0.0f, 600, 0, 0.9f, 0, 0, 0, 0},           // Coast: waves
     {0.30f, 500, 0.4f, 0.0f, 600, 0, 0, 0.45f, 0, 0, 0.12f},      // Tuscany: cicadas
     {0.80f, 520, 0.75f, 0.12f, 700, 0, 0, 0, 0, 0, 0},            // Moor: open wind
+    {0.70f, 600, 0.85f, 0.18f, 820, 0, 0, 0, 0.12f, 0.22f, 0.08f},  // Dunes: a hot wind, sand hissing over the crests
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
@@ -254,6 +255,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Gull, 6}, {Call::BoatHorn, 75}},                                            // Coast
     {{Call::Swallow, 6}, {Call::Songbird, 12}, {Call::ChurchBell, 55}},                 // Tuscany
     {{Call::Skylark, 14}, {Call::Curlew, 20}, {Call::Grouse, 26}, {Call::Sheep, 13}},  // Moor
+    {{Call::Hawk, 34}, {Call::Raven, 48}},                                              // Dunes: next to nothing
 };
 
 }  // namespace

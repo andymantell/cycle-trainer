@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 
+#include "biome.h"
 #include "noise.h"
 #include "raymath.h"
 
@@ -20,7 +21,7 @@ const char* settingName(Setting s) {
 
 float settingWeight(BiomeId biome, Setting s) {
   //                                   open balcony gorge ridge woods village
-  static const float kW[7][kSettings] = {
+  static const float kW[kBiomeCount][kSettings] = {
       /* Alpine  */ {0, 3.0f, 1.5f, 1.0f, 2.0f, 1.5f},
       /* Autumn  */ {0, 1.5f, 1.0f, 1.0f, 3.0f, 2.0f},
       /* Canyon  */ {0, 2.0f, 4.0f, 1.5f, 0.0f, 0.7f},
@@ -28,8 +29,9 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Coast   */ {0, 3.0f, 0.0f, 1.5f, 1.5f, 2.5f},  // corniches, and causeways out over the sea
       /* Tuscany */ {0, 1.5f, 0.5f, 3.0f, 1.0f, 2.5f},  // roads along the crests, hill towns
       /* Moor    */ {0, 2.0f, 1.5f, 2.0f, 0.5f, 1.0f},
+      /* Dunes   */ {0, 1.5f, 0.8f, 3.0f, 0.0f, 1.2f},  // along the crests; a wadi now and then
   };
-  return kW[std::clamp(int(biome), 0, 6)][std::clamp(int(s), 0, kSettings - 1)];
+  return kW[std::clamp(int(biome), 0, kBiomeCount - 1)][std::clamp(int(s), 0, kSettings - 1)];
 }
 
 void Bridge::locate(float x, float z, float* along, float* across) const {

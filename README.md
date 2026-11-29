@@ -47,9 +47,9 @@ to license or download.
   grade, scaled by a difficulty from 0 to 150%), ERG (it holds the target
   power) or a fixed resistance, like a turbo's lever. Optional **virtual
   gears** on hills rides: twelve gears on Up and Down.
-- **Seven biomes and two bikes.** Alpine, autumn woods, red rock canyon,
-  winter, coast, Tuscan hills and highland moor, or Mixed for a new one
-  each stage. A mountain bike rides dirt singletrack with switchbacks,
+- **Eight biomes and two bikes.** Alpine, autumn woods, red rock canyon,
+  winter, coast, Tuscan hills, highland moor and desert dunes, or Mixed
+  for a new one each stage. Every biome can be ridden on either bike. A mountain bike rides dirt singletrack with switchbacks,
   berms, waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
   rider, and first person.
@@ -287,6 +287,9 @@ used, and it can be set on the profile's edit screen.
 | Coast | An island sloping to beaches and the sea | Palms, beach huts, parasols, sailing boats, a lighthouse, sheep |
 | Tuscan hills | Gentle hills, a patchwork of wheat, plough, sunflowers and lavender | Cypress avenues, olive groves, vineyards, hay bales, stone farmhouses |
 | Highland moor | Rough upland, heather, peat and tarns | Dry-stone walls, a stone circle, windswept hawthorns, crofts, sheep |
+| Desert dunes | A sea of sand in long crests, hot hazy air, green only round the water of an oasis | Date palms at the oases and round wells by the road, Bedouin tents, camel caravans, mud-brick kasbahs, wind-cut sandstone |
+
+![Desert dunes: the road, the trail, a kasbah village and the models](docs/shots/dunes.jpg)
 
 *Mixed* puts each stage somewhere new: every biome once before any comes
 round again. A climb outside the Alps gets a name to match (Lizard Butte,
@@ -613,7 +616,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom
 #   --seed S   --secs N (ride that long first)   --size WxH   --zoom Z
 #   --at METRES (put the rider that far along the stage; TRAINER_LAND=1 prints what the stage's road passes through)
-#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
+#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes
 #   --view follow|overview|menu|results|models   --screen 0-7 (which menu; 4 ride history, 5 sound, 6 calibrate, 7 graphics)
 #   --quality low|medium|high (screenshots are Medium otherwise)
 #   --camera diorama|chase|cockpit   --difficulty PCT   --trainer-mode hills|erg|resistance   --ghost

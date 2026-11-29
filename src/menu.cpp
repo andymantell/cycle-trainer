@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <cstdlib>
 
+#include "biome.h"
 #include "camera.h"
 #include "ftp.h"
 #include "qrcodegen.hpp"
@@ -1238,10 +1239,10 @@ MenuResult Menu::workoutScreen() {
     opts.push_back(num("Cool-down", &w.coolMin, 0, 20, 1, "min"));
   }
   static const char* const kBikes[] = {"Road", "Mountain bike"};
-  static const char* const kScenery[] = {"Mixed", "Alpine", "Autumn woods", "Red rock canyon", "Winter",
-                                         "Coast", "Tuscan hills", "Highland moor"};
+  static const char* kScenery[kBiomeCount + 1] = {"Mixed"};  // then every biome by its name
+  for (int k = 0; k < kBiomeCount; k++) kScenery[k + 1] = biome(BiomeId(k)).name;
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
-  opts.push_back({"Scenery", nullptr, &w.scenery, 0, 7, 1, "", kScenery});
+  opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(kBiomeCount), 1, "", kScenery});
   // How the trainer is used (control.h): hills for everyone; ERG where the
   // ride has target powers; a fixed resistance on any adult ride.
   static const char* const kControlAll[] = {"Hills", "ERG: holds the power", "Fixed resistance"};

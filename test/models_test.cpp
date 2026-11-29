@@ -102,15 +102,15 @@ int budget(const std::string& n) {
   bool far = n.size() > 4 && n.compare(n.size() - 4, 4, "_far") == 0;
   if (far) return 30;
   // Trees: a forest of them near the road.
-  if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_"}))
+  if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_"}))
     return 240;
   // Rocks and ground cover, scattered in thousands.
-  if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool"}))
+  if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool", "sandrock_", "drygrass_"}))
     return 190;
   if (starts("fan_")) return 400;
   if (starts("barrier") || starts("bermboard") || starts("trailpost_")) return 130;
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_"})) return 260;
-  if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead"})) return 600;
+  if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent"})) return 600;
   return 2500;  // houses, the camper, the summit arch, bike and rider parts: a handful to a stage
 }
 

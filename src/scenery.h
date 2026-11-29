@@ -5,6 +5,8 @@
 // Building is CPU only (worker thread safe once parts are preloaded);
 // upload() needs the GL context.
 #pragma once
+#include <map>
+#include <string>
 #include <vector>
 
 #include "course.h"
@@ -23,6 +25,7 @@ struct Scenery {
   std::vector<Cloud> cloudList;
   TiledSoup soup{64, true};  // full detail and far stand-ins
   float nearReach = 0;       // full detail kept this far from the road (metres)
+  std::map<std::string, int> placed;  // how many of each model stand on the stage (a "_far" twin counts as its own)
 
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time

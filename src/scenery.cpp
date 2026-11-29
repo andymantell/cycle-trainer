@@ -30,7 +30,11 @@ Matrix place(Vector3 p, float yaw, float scale = 1) {
 // too small to see from where the far layer is drawn. Swaying models are
 // the trees and bushes, which get the cheaper foliage stand-in (see
 // foliageStandIn in meshes.h).
+// Where buildScenery is counting what it places (a stage is built on one thread).
+thread_local std::map<std::string, int>* gPlaced = nullptr;
+
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  if (gPlaced) (*gPlaced)[name]++;
   soup.at(p).append(part(name), m, tint, sway);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
@@ -52,8 +56,7 @@ float alongYaw(Vector3 dir) { return std::atan2(-dir.z, dir.x); }
 // of each switchback banked up into a berm.
 void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
   const float hw = road.width / 2;
-  Color dirt = b.snowy ? hex(0x9c8f80) : (b.terraces ? hex(0xb86a42) : hex(0x8a6646));
-  Color worn = b.snowy ? hex(0xb8ab9a) : (b.terraces ? hex(0xd08a5a) : hex(0xa98560));
+  Color dirt = b.trailDirt, worn = b.trailWorn;
   auto lift = [](Vector3 p, float y) { return Vector3{p.x, p.y + y, p.z}; };
   for (size_t i = 0; i + 2 < road.pts.size(); i += 2) {
     const RoadPoint &a = road.pts[i], &c = road.pts[i + 2];
@@ -256,6 +259,53 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       }
       break;
     }
+    case BiomeId::Dunes: {
+      // Wells by the road, each with its grove of date palms and a tent or
+      // two: the only shade there is.
+      for (float s = 180 + 300 * u(rng); s < c.length - 80; s += 800 + 700 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        for (int tries = 0; tries < 6; tries++) {
+          float at = s + 40 * tries;
+          Vector3 q = beside(at, side, hw + 15 + 8 * u(rng));
+          if (!t.inside(q.x, q.z, 16) || !clear(q.x, q.z, 10) || !flat(q.x, q.z, 0.93f) || t.form.bridgeAt(at, 20)) continue;
+          Vector3 p = ground(q.x, q.z);
+          if (p.y < t.waterY + 1) continue;
+          RoadPoint rp = road.at(at);
+          put("well", place({p.x, p.y - 0.1f, p.z}, faceYaw(Vector3Scale(rp.right, -side))), p);
+          int palms = 6 + int(u(rng) * 4);
+          for (int k = 0; k < palms; k++) {
+            float a = (float(k) + u(rng)) * 6.283f / float(palms), r = 4.5f + 7 * u(rng);
+            Vector3 g = ground(p.x + r * std::cos(a), p.z + r * std::sin(a));
+            if (!clear(g.x, g.z, 2.5f) || !t.inside(g.x, g.z, 2)) continue;
+            put("datepalm_" + std::to_string(k % 2), place({g.x, g.y - 0.15f, g.z}, u(rng) * 6.283f, 0.85f + 0.35f * u(rng)), g, true);
+          }
+          for (float along : {-15.0f, 16.0f}) {
+            if (u(rng) < 0.3f) continue;
+            Vector3 g = Vector3Add(q, Vector3Scale(rp.forward, along));
+            if (!clear(g.x, g.z, 8) || !t.inside(g.x, g.z, 6) || !flat(g.x, g.z, 0.94f)) continue;
+            float y = 1e9f;
+            for (float dx : {-3.0f, 3.0f})
+              for (float dz : {-2.0f, 2.0f}) y = std::min(y, t.heightAt(g.x + dx, g.z + dz));
+            put("tent", place({g.x, y - 0.05f, g.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.4f), g);
+          }
+          break;
+        }
+      }
+      // A caravan: camels in line astern, crossing the sand beside the road.
+      for (float s = 500 + 600 * u(rng); s < c.length - 150; s += 1500 + 1500 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f, off = hw + 22 + 22 * u(rng);
+        int n = 4 + int(u(rng) * 3);
+        for (int k = 0; k < n; k++) {
+          float at = s + 3.4f * float(k);
+          Vector3 q = beside(at, side, off + 1.5f * std::sin(0.6f * float(k)));
+          if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 12) || !flat(q.x, q.z, 0.86f)) continue;
+          Vector3 p = ground(q.x, q.z);
+          if (p.y < t.waterY + 0.6f) continue;
+          put("camel", place(p, alongYaw(road.at(at).forward), 1.0f), p);
+        }
+      }
+      break;
+    }
   }
 }
 
@@ -450,6 +500,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const Biome& B = biome(c.biome);
   const Landform& F = t.form;
   const bool trail = c.bike == Bike::Mtb;
+  gPlaced = &out.placed;
   if (trail) trailSurface(road, t, B, soup);
   else roadSurface(road, t, soup);
 
@@ -479,11 +530,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
       float density = B.forest * (trail ? 1.25f : 1.0f);
       float want = std::min(1.0f, (forest * 0.85f + 0.02f) * density);
+      // In the desert, trees only where their roots reach water: thick round an oasis, none on the sand.
+      const bool oasis = B.oasis > 0;
+      if (oasis) want = 0.5f * smoothstep(t.waterY + B.oasis, t.waterY + B.oasis * 0.5f, p.y);
       // The road's setting here: woods close in on it whatever the
       // patches say; a ridge, a village street and the drop below a
       // balcony road are kept open for the view.
       float rd = t.roadDistAt(px, pz);
-      if (rd < 170) {
+      if (rd < 170 && !oasis) {
         const Stretch* st = nullptr;
         float rs = t.roadSAt(px, pz), near = 1 - smoothstep(100, 170, rd);
         if (float w = F.weight(Setting::Woods, rs)) want = std::max(want, 0.78f * w * near);
@@ -548,7 +602,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
-      } else if (r > 0.985f && !B.snowy && !B.terraces) {
+      } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes) {
         put(lod("bush_" + std::to_string(int(r * 1000) % 2), px, pz), place(p, r * 40, 0.8f + r), p, 1, true);
       }
     }
@@ -684,5 +738,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
   (void)hex;
+  gPlaced = nullptr;
   return out;
 }
