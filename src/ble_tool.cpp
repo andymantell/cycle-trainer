@@ -64,22 +64,25 @@ int bleScan(int secs) {
       seen[d.address] = d;
       if (fresh)
         say("  %s  %-24s %4d dBm%s\n", d.address.c_str(), d.name.empty() ? "(no name)" : d.name.c_str(), d.rssi,
-            looksLikeTrainer(d) ? "  <- FTMS trainer" : "");
+            looksLikeTrainer(d) ? "  <- FTMS trainer"
+            : mightBeWahoo(d)   ? "  <- cycling power: an older Wahoo KICKR/SNAP, or a power meter"
+                                : "");
     });
   });
   sleepS(secs);
   ble->post([&] { ble->scan(false, nullptr); });
   sleepS(0.3);
   ble->stop();
-  int trainers = 0;
-  for (auto& [a, d] : seen) trainers += looksLikeTrainer(d);
-  say("Saw %zu devices, %d of them FTMS trainers.\n", seen.size(), trainers);
-  if (trainers == 0)
-    say("No trainer seen. Is the Hub powered (light on), and not connected to Zwift on another device?\n");
+  int trainers = 0, power = 0;
+  for (auto& [a, d] : seen) trainers += looksLikeTrainer(d), power += !looksLikeTrainer(d) && mightBeWahoo(d);
+  say("Saw %zu devices: %d FTMS trainers, %d more with cycling power.\n", seen.size(), trainers, power);
+  if (power > 0) say("(--ble-test tells an older KICKR from a power meter by connecting.)\n");
+  if (trainers + power == 0)
+    say("No trainer seen. Is it powered (light on), and not connected to Zwift or another app on another device?\n");
   else
     say("Next: trainer --ble-test\n");
   say("(Saved to %s)\n", say.path.c_str());
-  return trainers > 0 ? 0 : 2;
+  return trainers + power > 0 ? 0 : 2;
 }
 
 int bleTest(const std::string& address) {
@@ -99,7 +102,7 @@ int bleTest(const std::string& address) {
   flush();
   if (t.state() != FtmsTrainer::State::Ready) {
     say("FAIL: didn't get a trainer ready (%s).\n", t.status().c_str());
-    say("Try: trainer --ble-scan, and check the Hub isn't paired to Zwift on a phone or tablet.\n");
+    say("Try: trainer --ble-scan, and check the trainer isn't connected to Zwift or another app on a phone or tablet.\n");
     say("(Saved to %s)\n", say.path.c_str());
     return 1;
   }
@@ -138,7 +141,8 @@ int bleTest(const std::string& address) {
     }
   }
   flush();
-  say("\nSummary: %s at %s\n", t.name().c_str(), t.address().c_str());
+  say("\nSummary: %s at %s, %s\n", t.name().c_str(), t.address().c_str(),
+      t.protocol() == FtmsTrainer::Protocol::Wahoo ? "over Wahoo's own protocol (an older KICKR or SNAP)" : "over FTMS");
   say("  power in %d of %d seconds (max %.0f W)\n", withPower, samples, maxPower);
   say("  cadence in %d of %d seconds (max %.0f rpm)\n", withCadence, samples, maxCad);
   say("  Did it get harder at 5%% and 10%%, and at 60%% resistance? That's the control working.\n");
