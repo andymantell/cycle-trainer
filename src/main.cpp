@@ -56,6 +56,7 @@
 #include "results.h"
 #include "training.h"
 #include "strava_queue.h"
+#include "ride_keep.h"
 #include "ride_log.h"
 #include "ride.h"
 #include "rider.h"
@@ -367,6 +368,12 @@ int main(int argc, char** argv) {
   profiles.load();
   if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);
   sfx::Mix mix = loadSoundSettings(profiles.dir());
+  // A ride the last run never ended (it crashed, the power went, or the
+  // window was closed mid-ride): file it now, from its journal.
+  if (!shotMode && !bench) {
+    int n = recoverRides(profiles);
+    if (n > 0) hud.toast(n == 1 ? "Ride recovered" : "Rides recovered", "The game stopped mid-ride last time: what was ridden is saved", 10);
+  }
   if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
   update::Updater updater;
@@ -497,6 +504,12 @@ int main(int argc, char** argv) {
     ftpChange = {};
     confirmEnd = false;
     log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : rideName(m.spec), p.ftp);
+    // Written to disk as it's ridden, in case the game never gets to end it
+    // (see recoverRides).
+    if (!shotMode && !bench) {
+      if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
+      log.journal(journalPath(profiles, p));
+    }
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -620,6 +633,7 @@ int main(int argc, char** argv) {
       results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
       if (!p.young()) results.load = rideLoad(sum, p.ftp);
     }
+    log.finish();  // filed (or too short to keep): the journal has done its job
     results.bests = said;
     results.newBests = newBests;
     sound::cue(sfx::Cue::RideEnd);
@@ -819,7 +833,7 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_Y)) endRide();
         else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_N)) confirmEnd = false;
       } else if (IsKeyPressed(KEY_ESCAPE)) {
-        if (ride.distance < 50) state = State::Menu;  // barely started: nothing to keep
+        if (ride.distance < 50) state = State::Menu, log.finish();  // barely started: nothing to keep
         else confirmEnd = true;
       }
     }
@@ -827,7 +841,7 @@ int main(int argc, char** argv) {
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
       if (!paused && !confirmEnd && !shotMode) {
         ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
-        if (source == PowerSource::Fake) fakeSeconds += dt;
+        if (source == PowerSource::Fake) fakeSeconds += dt, log.markFake();
       }
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       timeClimb();

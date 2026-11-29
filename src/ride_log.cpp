@@ -1,5 +1,8 @@
 #include "ride_log.h"
 
+#include <unistd.h>
+
+#include <cstdio>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -22,7 +25,50 @@ int nextDifficulty(int difficulty, Feel feel) {
   return std::clamp(d, 0, 150);
 }
 
+namespace {
+void writeSample(std::FILE* f, const RideSample& s) {
+  std::fprintf(f, "%.0f %.2f %.2f %.1f %.1f %.3f\n", double(s.t), double(s.distance), double(s.elevation), double(s.power),
+               double(s.cadence), double(s.speed));
+}
+}  // namespace
+
+RideLog::~RideLog() { closeJournal(); }
+
+void RideLog::closeJournal() {
+  if (file_) std::fclose(file_);
+  file_ = nullptr;
+}
+
+void RideLog::journal(const std::string& path) {
+  closeJournal();
+  path_ = path;
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+  file_ = std::fopen(path.c_str(), "w");
+  if (!file_) return;
+  std::fprintf(file_, "ride 1 %ld %.1f %s\n", start_, double(ftp_), workout_.c_str());
+  if (fake_) std::fputs("fake\n", file_);
+  for (auto& s : samples_) writeSample(file_, s);
+  std::fflush(file_);
+}
+
+void RideLog::markFake() {
+  if (fake_) return;
+  fake_ = true;
+  if (file_) std::fputs("fake\n", file_), std::fflush(file_);
+}
+
+void RideLog::finish() {
+  closeJournal();
+  std::error_code ec;
+  if (!path_.empty()) std::filesystem::remove(path_, ec);
+  path_.clear();
+}
+
 void RideLog::start(long unixTime, std::string workout, float ftp) {
+  closeJournal();
+  path_.clear();
+  fake_ = false;
   samples_.clear();
   ftp_ = ftp;
   start_ = unixTime;
@@ -34,10 +80,19 @@ void RideLog::update(const Ride& r, float elevation) {
   // was long), each taking the ride as it is now.
   while (float(samples_.size()) <= r.time) {
     samples_.push_back({float(samples_.size()), r.distance, elevation, r.power, r.cadence, r.v});
+    if (file_) {
+      // To the file each second, and through to the disk every 15, so a
+      // power cut costs a quarter of a minute at most.
+      writeSample(file_, samples_.back());
+      std::fflush(file_);
+      if (samples_.size() % 15 == 0) fsync(fileno(file_));
+    }
   }
 }
 
-float RideLog::normalisedPower() const {
+float RideLog::normalisedPower() const { return ::normalisedPower(samples_); }
+
+float normalisedPower(const std::vector<RideSample>& samples_) {
   const size_t n = samples_.size();
   if (n == 0) return 0;
   if (n < 30) {
@@ -79,6 +134,51 @@ RideSummary RideLog::summary(const Ride& r) const {
   for (auto& x : samples_) s.maxPower = std::max(s.maxPower, x.power);
   s.best20 = bestPower(samples_, 20 * 60);
   return s;
+}
+
+RideSummary summarise(long start, const std::string& workout, float ftp, const std::vector<RideSample>& samples) {
+  RideSummary s;
+  s.start = start;
+  s.workout = workout;
+  s.ftp = ftp;
+  if (samples.empty()) return s;
+  s.seconds = samples.back().t;
+  s.distance = samples.back().distance;
+  double sum = 0;
+  for (size_t i = 0; i < samples.size(); i++) {
+    sum += samples[i].power;
+    s.maxPower = std::max(s.maxPower, samples[i].power);
+    if (i > 0) s.climbed += std::max(0.0f, samples[i].elevation - samples[i - 1].elevation);
+  }
+  s.avgPower = float(sum / double(samples.size()));
+  s.normPower = normalisedPower(samples);
+  s.best20 = bestPower(samples, 20 * 60);
+  return s;
+}
+
+bool readJournal(const std::string& path, JournalRide& out) {
+  std::ifstream in(path);
+  std::string line;
+  if (!in || !std::getline(in, line)) return false;
+  long start = 0;
+  float ftp = 0;
+  int version = 0, used = 0;
+  if (std::sscanf(line.c_str(), "ride %d %ld %f %n", &version, &start, &ftp, &used) < 3 || version != 1) return false;
+  JournalRide r;
+  std::string workout = used > 0 && size_t(used) <= line.size() ? line.substr(size_t(used)) : "";
+  while (std::getline(in, line)) {
+    if (in.eof()) break;  // no newline after it: a line cut short
+    if (line == "fake") {
+      r.fake = true;
+      continue;
+    }
+    RideSample s;
+    if (std::sscanf(line.c_str(), "%f %f %f %f %f %f", &s.t, &s.distance, &s.elevation, &s.power, &s.cadence, &s.speed) == 6)
+      r.samples.push_back(s);
+  }
+  r.summary = summarise(start, workout, ftp, r.samples);
+  out = std::move(r);
+  return true;
 }
 
 namespace {
