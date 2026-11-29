@@ -61,6 +61,28 @@ int main() {
   CHECK(nextDifficulty(150, Feel::TooEasy) == 150);
   CHECK(nextDifficulty(0, Feel::TooHard) == 0);
 
+  // Sessions with targets: 5% either way, within 70 to 130%, from the
+  // nearest step (a ride with ERG nudged to 105% of 95% lands on 100).
+  CHECK(nextIntensity(100, Feel::TooEasy) == 105);
+  CHECK(nextIntensity(100, Feel::TooHard) == 95);
+  CHECK(nextIntensity(100, Feel::AboutRight) == 100);
+  CHECK(nextIntensity(130, Feel::TooEasy) == 130);
+  CHECK(nextIntensity(70, Feel::TooHard) == 70);
+  CHECK(nextIntensity(99, Feel::AboutRight) == 100);
+  CHECK(nextIntensity(200, Feel::AboutRight) == 130);
+
+  // The line under the answers says what will change.
+  CHECK(nextTimeNote(Adjust::Intensity, 100, Feel::Unsaid).empty());
+  CHECK(nextTimeNote(Adjust::Nothing, 100, Feel::TooEasy).empty());
+  CHECK(nextTimeNote(Adjust::Intensity, 100, Feel::TooEasy) ==
+        "Next time this session's efforts will be harder (intensity 105%)");
+  CHECK(nextTimeNote(Adjust::Intensity, 100, Feel::TooHard) ==
+        "Next time this session's efforts will be easier (intensity 95%)");
+  CHECK(nextTimeNote(Adjust::Difficulty, 100, Feel::TooHard) ==
+        "Next time this ride's hills will feel easier (difficulty 90%)");
+  CHECK(nextTimeNote(Adjust::Difficulty, 100, Feel::AboutRight) == "Next time: the same");
+  CHECK(nextTimeNote(Adjust::Intensity, 130, Feel::TooEasy) == "Next time: the same (that's the limit)");
+
   // Too short a ride isn't kept.
   {
     RideSummary s;

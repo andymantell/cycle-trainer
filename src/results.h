@@ -1,5 +1,6 @@
 // The screen after a ride: what it added up to, the road's profile, and
-// "how did that feel?", whose answer nudges the difficulty for next time.
+// "how did that feel?", whose answer nudges the difficulty (hills) or the
+// intensity (sessions with target powers) for next time.
 #pragma once
 #include <string>
 #include <vector>
@@ -10,7 +11,7 @@
 class ResultsScreen {
  public:
   explicit ResultsScreen(Hud& hud) : hud_(hud) {}
-  void open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, int difficulty, bool saved);
+  void open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, Adjust adjust, int now, bool saved);
   // Call between BeginDrawing/EndDrawing. True once the rider is done.
   bool frame();
   Feel feel() const { return feel_; }
@@ -26,7 +27,8 @@ class ResultsScreen {
   RideSummary s_;
   std::vector<RideSample> samples_;
   std::string rider_;
-  int difficulty_ = 100;
+  Adjust adjust_ = Adjust::Difficulty;
+  int now_ = 100;  // the difficulty or intensity this ride had
   bool saved_ = false;
   int choice_ = 1;  // highlighted answer: 0 too easy, 1 about right, 2 too hard
   Feel feel_ = Feel::Unsaid;
