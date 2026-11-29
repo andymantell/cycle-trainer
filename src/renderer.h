@@ -4,6 +4,7 @@
 #pragma once
 #include <functional>
 
+#include "camera.h"
 #include "raylib.h"
 
 struct Light {
@@ -19,6 +20,9 @@ struct Lens {
   float bandHalf = 0.07f;
   float radius = 7.0f;  // blur radius in pixels at 1080p
   float fade = 0;       // white-out for stage changes
+  // The clip planes and haze; fogEnd 0 takes them from how far the camera
+  // is from its target (the diorama's, see dioramaDepth).
+  DepthRange depth{1, 60000, 0, 0};
 };
 
 enum class Pass { Shadow, Scene };

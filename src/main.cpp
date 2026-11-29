@@ -4,7 +4,7 @@
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
 //           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
-//           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
+//           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
@@ -20,8 +20,8 @@
 // The game rides with the first FTMS trainer (a Zwift Hub) it finds over
 // Bluetooth, and the fake trainer until then; if the real one drops out the
 // rider has no power until it's back.
-// Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
-// wheel zoom, Space pause, M mute, F1 frame rate, Esc back to the menus.
+// Riding keys: Up/Down fake-trainer power, +/- difficulty, C camera, O overview,
+// mouse wheel zoom, Space pause, M mute, F1 frame rate, Esc back to the menus.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -35,6 +35,7 @@
 #include "ble.h"
 #include "ble_tool.h"
 #include "biome.h"
+#include "camera.h"
 #include "course.h"
 #include "control.h"
 #include "ftms.h"
@@ -76,6 +77,7 @@ float msSince(Clock::time_point t) { return std::chrono::duration<float, std::mi
 
 struct Args {
   std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed", lod = "auto";
+  std::string camera;  // --camera: the profile's if not given
   float secs = 0, zoom = 1, bench = 0;
   int difficulty = 100;
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
@@ -99,6 +101,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--bike") a.bike = next();
     else if (s == "--biome") a.biome = next();
     else if (s == "--view") a.view = next();
+    else if (s == "--camera") a.camera = next();
     else if (s == "--zoom") a.zoom = std::stof(next());
     else if (s == "--size") std::sscanf(next().c_str(), "%dx%d", &a.w, &a.h);
     else if (s == "--windowed") a.windowed = true;
@@ -170,11 +173,17 @@ BlockView blockOf(const Stage& st) {
           std::max(t.maxX - t.minX, t.maxZ - t.minZ)};
 }
 
+// What the camera changes about what a frame draws.
+struct ViewTuning {
+  float lodDistance = kLodDistance, sceneryReach = 1e9f;
+  bool drawRider = true;
+};
+
 // Triangles sent to the GPU, per pass, since the last reset (for --bench).
 long gDrawn[2] = {0, 0};
 
 void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D& cam, float viewRadius, float clock,
-               const Rider* rider, const Ride* ride, Matrix bike, const std::string& lod) {
+               const Rider* rider, const Ride* ride, Matrix bike, const std::string& lod, const ViewTuning& tune) {
   // A tile is drawn if it is near enough and some of it is inside this
   // pass's view (the camera's, or the box the sun's shadow map covers);
   // close to the camera in full, further off as its far stand-ins.
@@ -185,6 +194,8 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
   v.target = cam.target;
   v.viewRadius = viewRadius;
   v.eye = cam.position;
+  v.lodDistance = tune.lodDistance;
+  v.sceneryReach = tune.sceneryReach;
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
   auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
@@ -216,7 +227,9 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
                               MatrixTranslate(x, cl.pos.y, cl.pos.z));
     DrawMesh(st.scenery.clouds[cl.kind], mat, m);
   }
-  if (rider && ride) rider->draw(mat, bike, *ride);
+  // First person: the rider's shadow on the road, but not the rider (the
+  // camera is in their head).
+  if (rider && ride && (pass == Pass::Shadow || tune.drawRider)) rider->draw(mat, bike, *ride);
 }
 
 // How thick the summit crowd is at s: building over the last 450 m, where
@@ -293,6 +306,7 @@ int main(int argc, char** argv) {
   renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
   Profiles profiles;
   profiles.load();
+  if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);
   sfx::Mix mix = loadSoundSettings(profiles.dir());
   if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
@@ -364,6 +378,8 @@ int main(int argc, char** argv) {
   FakeTrainer fake;
   RideParams params;
   CameraRig rig;
+  CamMode camMode = CamMode::Diorama;  // the profile's, or --camera's
+  RoadRig roadRig;                     // chase and first person
   Camera3D cam{};
   cam.up = {0, 1, 0};
   cam.fovy = 18;
@@ -397,6 +413,8 @@ int main(int argc, char** argv) {
     tmode = young ? TrainerMode::Hills : TrainerMode(std::clamp(m.spec.control, 0, 2));
     if (tmode == TrainerMode::Erg && !hasTargets(m.spec.mode)) tmode = TrainerMode::Hills;
     gear = p.gears && tmode == TrainerMode::Hills ? kNeutralGear : 0;
+    camMode = CamMode(std::clamp(p.camera, 0, kCamModes - 1));
+    if (!args.camera.empty() && !camFromKey(args.camera, &camMode)) std::printf("--camera: no such camera %s\n", args.camera.c_str());
     resistancePct = std::clamp(m.spec.resistance, 0, 100);
     ergPct = 100;
     // The difficulty scales the hills the trainer makes; in the other modes
@@ -425,7 +443,7 @@ int main(int argc, char** argv) {
     tLoad = Clock::now();
     state = State::Loading;
     intro = 0;
-    rig.snapped = false;
+    rig.snapped = roadRig.snapped = false;
     lastSeg = -1;
     summitShown = false;
     power3s.reset();
@@ -596,6 +614,17 @@ int main(int argc, char** argv) {
       if (du > 0) fake.target += 10;
       if (du < 0) fake.target = std::max(0.0f, fake.target - 10);
       if (IsKeyPressed(KEY_O)) overview = !overview;
+      // C: the next camera (diorama, chase, first person), kept for this
+      // profile's next ride.
+      if (IsKeyPressed(KEY_C) && !shotMode) {
+        camMode = nextCam(camMode);
+        roadRig.snapped = false;
+        sound::cue(sfx::Cue::UiToggle);
+        hud.toast(std::string("Camera: ") + camName(camMode), "C for the next one", 2);
+        Profile& p = profiles.list[size_t(profiles.last)];
+        p.camera = int(camMode);
+        profiles.save();
+      }
       // + and -, any time: the difficulty in steps of 10%, kept for this
       // profile's next ride of the same kind; in ERG every target power, 5%
       // at a time, for this ride; in resistance mode the resistance, kept.
@@ -667,7 +696,7 @@ int main(int argc, char** argv) {
       if (trans >= 0) {
         float before = trans;
         trans += dt / 3.2f;
-        if (before < 0.5f && trans >= 0.5f) adoptNext(), rig.snapped = false;
+        if (before < 0.5f && trans >= 0.5f) adoptNext(), rig.snapped = roadRig.snapped = false;
         if (trans >= 1) trans = -1;
       }
       // Passing messages: a new part of the workout, a summit.
@@ -722,11 +751,27 @@ int main(int argc, char** argv) {
       }
       cam.target = target;
       cam.position = Vector3Add(target, cameraOffset(dist, yaw, pitch));
+      cam.fovy = kDioramaFov;
+      lens.depth = DepthRange{1, 60000, 0, 0};  // the diorama's, from the camera's distance
+      bool road = state == State::Riding && onTheRoad(camMode);
+      if (road) {
+        // Chase or first person: from the whole block (the overview, the
+        // fly-in, a stage change) down to the road.
+        roadRig.follow(roadShot(camMode, stage->road, ride.s, riderPos, zoom,
+                                [&](float x, float z) { return stage->terrain->heightAt(x, z); }),
+                       camMode, (frames == 0 || shotMode) ? 10.0f : dt);
+        Vector3 overEye = Vector3Add(bv.centre, cameraOffset(far, 25, 42));
+        cam.position = Vector3Lerp(overEye, roadRig.shot.eye, blend);
+        cam.target = Vector3Lerp(bv.centre, roadRig.shot.target, blend);
+        cam.fovy = Lerp(kDioramaFov, roadRig.shot.fovy, blend);
+        lens.depth = lerpDepth(dioramaDepth(Vector3Distance(cam.position, cam.target)), roadDepth(camMode), blend);
+      }
       int sw = GetScreenWidth(), sh = GetScreenHeight();
       Vector2 sp = state == State::Riding ? GetWorldToScreenEx(riderPos, cam, sw, sh) : Vector2{0, sh * 0.55f};
       lens.focusY = Clamp(Lerp(0.55f, sp.y / float(sh), blend), 0.15f, 0.85f);
-      lens.bandHalf = Lerp(0.16f, 0.06f, blend);
-      lens.radius = Lerp(7.0f, 9.0f, blend);
+      // No tilt-shift from the road: the lens opens out to nothing.
+      lens.bandHalf = Lerp(0.16f, road ? 1.2f : 0.06f, blend);
+      lens.radius = Lerp(7.0f, road ? 0.0f : 9.0f, blend);
       lens.fade = trans >= 0 ? smoothstep(0.3f, 0.5f, 0.5f - std::fabs(trans - 0.5f)) : 0.0f;
     }
 
@@ -764,10 +809,27 @@ int main(int argc, char** argv) {
     if (view) {
       float viewRadius = Vector3Distance(cam.position, cam.target) * 0.55f + 120;
       float shadowExtent = Lerp(blockOf(*view).size * 1.4f, 180.0f * zoom, blend);
+      Vector3 shadowCentre = cam.target;
       bool withRider = state == State::Riding;
-      renderer.frame(cam, cam.target, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
+      ViewTuning tune;
+      if (withRider && onTheRoad(camMode)) {
+        // From the road the camera sees to the horizon: the land all the
+        // way (no view radius), the scenery to where the haze has it, full
+        // detail only as far as a wide lens needs it, and shadows round
+        // the road ahead.
+        viewRadius = 1e9f;
+        tune.lodDistance = lodDistanceFor(cam.fovy);
+        tune.sceneryReach = Lerp(1e9f, kRoadSceneryReach, blend);
+        tune.drawRider = !(camMode == CamMode::Cockpit && blend > 0.9f);
+        Vector3 fwd = Vector3Subtract(cam.target, cam.position);
+        fwd.y = 0;
+        Vector3 ahead = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), 70));
+        shadowCentre = Vector3Lerp(cam.target, ahead, blend);
+        shadowExtent = Lerp(blockOf(*view).size * 1.4f, 220.0f, blend);
+      }
+      renderer.frame(cam, shadowCentre, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
         drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock,
-                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike, args.lod);
+                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike, args.lod, tune);
       });
     } else {
       DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), light.skyTop, light.skyHorizon);

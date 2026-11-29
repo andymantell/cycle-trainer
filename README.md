@@ -31,9 +31,16 @@ cmake --build build
 ```
 
 **Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
-the difficulty by 10% (in ERG every target power by 5%, with a fixed resistance the resistance by 5%; see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
+the difficulty by 10% (in ERG every target power by 5%, with a fixed resistance the resistance by 5%; see below), C changes the camera (see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
 asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 50 m just goes back to the menus).
+
+**Cameras:** C goes round three: the tilt-shift diorama (the default),
+chase (a few bike lengths behind the rider, with the mouse wheel moving it
+nearer or further) and first person (from the rider's eyes, looking down
+the road). Each profile keeps the camera it last used, and it can also be
+set on the profile's edit screen. `--camera diorama|chase|cockpit` picks
+one for `--shot` and `--bench`.
 
 **After a ride:** the results screen shows the time, distance, climbing,
 average, normalised and maximum power and the road's profile, then asks
@@ -71,6 +78,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
+#   --camera diorama|chase|cockpit
 #   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
 ```
 
@@ -149,6 +157,20 @@ the free-form rides (Rolling hills, Random and the Col des Marmottes) with
 just length, steepest hill, difficulty and route, rides up to 90 minutes.
 British Cycling advises no set training sessions until about that age.
 Leaving the age blank counts as an adult.
+
+**Today's ride:** the top of the ride screen suggests what to ride today
+from the profile's saved rides, and T (or a click on it) picks that card.
+An easy day follows a hard ride yesterday (a Recovery ride), the first
+ride or a week off (an Endurance ride); under 14 it's 30 minutes of
+Rolling hills at 60% difficulty. A Recovery ride is also the suggestion when
+the last few days' load has run well ahead of fitness (form below -30;
+see training load). A
+rest day follows three days riding in a row, or a ride already today.
+Otherwise it's a hard day: the harder card ridden longest ago, from Sweet
+spot, Over-unders, Intervals, 30/30s, Big climb and Pyramid, or for under
+14s Random and the Col des Marmottes. A ride counts as hard at 85% of FTP
+or more (normalised power, against the FTP kept with the ride), a
+training load of 75 or more, or when it felt too hard.
 
 ### FTP
 
@@ -447,7 +469,9 @@ crowd and every cue.
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
+| `src/suggest.*` | Today's ride, from the rides a profile has done |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
+| `src/camera.*` | The chase and first-person cameras: where they sit on the road, their lens, depth range and level of detail |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
 | `src/guidance.*` | Mid-workout guidance: 3 s power, zones, time left and what's next, ERG cadence hint, drink reminders |
@@ -538,6 +562,29 @@ the stats tool, 56 stages (vertices; a triangle is three):
 
 The riding frame was already lean (view culling); the win is in the
 zoomed-out views, which were what made the fly-out slow.
+
+The chase and first-person cameras (`src/camera.*`) sit on the road and
+see to the horizon through a wide lens (55 and 68 degrees against the
+diorama's 18), so they draw more: the land all the way out, and the
+scenery's far layer up to 2.5 km off (`kRoadSceneryReach`), past which
+the haze has it. A tree the same size on screen as at 800 m through the
+long lens is much nearer through a wide one, so full detail gives way to
+the far layer from 300 m (`lodDistanceFor`; full detail is streamed in to
+420 m). The tilt-shift blur is off from the road, which saves its two
+half-resolution passes, and the near clip plane comes in to 0.3-0.5 m
+with the far plane at 30 km. Shadows cover 220 m round a point 70 m
+ahead of the camera. `test/lod_test.cpp` counts what each camera draws
+along the big rolling stages (vertices, scene and shadow passes, worst
+frame per biome):
+
+| | diorama | chase | first person |
+|---|---|---|---|
+| worst riding frame | 0.18-0.79M | 1.07-2.33M | 1.22-2.59M |
+
+That's three to five times the diorama's riding frame, but under the
+zoomed-out frame the fly-out already draws (up to 3.6M). Whether the
+HD 4000 holds 60 fps on the road cameras is still to be measured:
+`--bench 60 --camera cockpit` on the laptop.
 
 The bikes and riders are exported in parts (frame, wheel, crank, pedal,
 body, thigh, shin, foot), each with its origin at its pivot;

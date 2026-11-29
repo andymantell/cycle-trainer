@@ -49,12 +49,14 @@ add_executable(trainer
   src/stage.cpp
   src/sheet.cpp
   src/view.cpp
+  src/camera.cpp
   src/biome.cpp
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
   src/menu.cpp
   src/ride_log.cpp
+  src/suggest.cpp
   src/ftp.cpp
   src/training.cpp
   src/results.cpp
@@ -134,6 +136,11 @@ target_link_libraries(ride_log_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(ride_log_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME ride_log COMMAND ride_log_test)
 
+add_executable(suggest_test test/suggest_test.cpp src/suggest.cpp src/training.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp src/workout.cpp)
+target_include_directories(suggest_test PRIVATE src)
+target_link_libraries(suggest_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME suggest COMMAND suggest_test)
+
 add_executable(ftp_test test/ftp_test.cpp src/ftp.cpp src/ride_log.cpp src/workout.cpp src/ride.cpp src/course.cpp src/profile.cpp)
 target_include_directories(ftp_test PRIVATE src)
 target_link_libraries(ftp_test PRIVATE raylib nlohmann_json::nlohmann_json)
@@ -187,9 +194,17 @@ target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Th
 target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Level of detail and the per-stage GPU budget, on real stages (no window).
-add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp
+add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(lod_test PRIVATE src)
 target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(lod_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME lod COMMAND lod_test)
+
+# The chase and first-person cameras on a real road (no window).
+add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp
+               src/terrain.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(camera_test PRIVATE src)
+target_link_libraries(camera_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(camera_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME camera COMMAND camera_test)
