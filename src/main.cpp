@@ -378,10 +378,14 @@ int main(int argc, char** argv) {
   if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
   update::Updater updater;
-  if (!shotMode && !bench && !args.noUpdate) {
+  const bool lookForUpdates = !shotMode && !bench && !args.noUpdate;
+  double lookedAt = 0;  // GetTime() when the last look began
+  auto lookForUpdate = [&] {
     const char* api = std::getenv("CYCLE_TRAINER_API");  // a stand-in GitHub, for testing
     updater.start(trainerVersion(), exePath(), api ? api : "");
-  }
+    lookedAt = GetTime();
+  };
+  if (lookForUpdates) lookForUpdate();
   bool restart = false;
   // The real trainer, found and connected in the background.
   std::unique_ptr<FtmsTrainer> hub;
@@ -1079,6 +1083,8 @@ int main(int argc, char** argv) {
       MenuResult m = menu.frame();
       if (m.start) startRide(m);
       float k = GetScreenHeight() / 1080.0f;
+      // Look again now and then: only here, never during a ride.
+      if (lookForUpdates && update::checkAgain(updater.state(), GetTime() - lookedAt)) lookForUpdate();
       std::string note = updater.message();  // top left, clear of the menus' key hints
       hud.text(note.empty() ? trainerVersion() : std::string(trainerVersion()) + "  \xC2\xB7  " + note, 24 * k,
                20 * k, 24 * k, kSoft);
