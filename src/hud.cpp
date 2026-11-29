@@ -77,6 +77,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   char buf[96];
   const bool young = guide && guide->young;
   const float power = guide && guide->power >= 0 ? guide->power : r.power;
+  float belowTarget = 0;  // where the target panel ends, when there is one
 
   // Stage and what part of the workout this is, top left.
   float into = 0, left = 0;
@@ -97,6 +98,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
     const StepInfo* st = guide && guide->step.valid ? &guide->step : nullptr;
     Rectangle tp{W - 28 * k - 600 * k, 186 * k, 300 * k, st ? (st->hasNext ? 178 * k : 116 * k) : 64 * k};
     panel(tp);
+    belowTarget = tp.y + tp.height + 14 * k;
     if (seg->target < 0) {
       text("FLAT OUT!", tp.x + tp.width / 2, tp.y + 12 * k, 38 * k, Color{200, 60, 50, 255}, 1);
     } else {
@@ -120,7 +122,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
         std::string nx = "Next: " + (st->nextLabel.empty() ? std::string("free ride") : st->nextLabel), how;
         if (st->nextTarget > 0 && ftp > 0 && !young) {
           std::snprintf(buf, sizeof buf, "%d W", int(std::lround(ftp * st->nextTarget / 100 / 5) * 5));
-          how = buf;
+          if (st->nextLabel.find(buf) == std::string::npos) how = buf;  // a ramp step names its own
         } else if (st->nextTarget < 0) {
           how = "flat out";
         }
@@ -182,7 +184,11 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   text("GRADE", chip.x + 20 * k, chip.y + 30 * k, 22 * k, {255, 255, 255, 220});
   // What the trainer is doing, when it isn't simply making the hills.
   if (!trainerNote.empty()) {
-    Rectangle d{chip.x - 40 * k, chip.y + chip.height + 12 * k, chip.width + 40 * k, 44 * k};
+    // As wide as the note needs, growing leftwards from the grade chip's edge.
+    const float w = std::max(chip.width + 40 * k, measure(trainerNote, 24 * k) + 40 * k);
+    Rectangle d{chip.x + chip.width - w, chip.y + chip.height + 12 * k, w, 44 * k};
+    // Too wide to sit beside the target panel: under it instead.
+    if (belowTarget > 0 && w > chip.width + 40 * k) d.y = belowTarget, belowTarget += d.height + 14 * k;
     panel(d);
     text(trainerNote, d.x + d.width / 2, d.y + 9 * k, 24 * k, kSoft, 1);
   } else if (std::fabs(difficulty - 1) > 0.01f) {
@@ -196,7 +202,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
 
   // ERG and a low cadence: spin up before the trainer bogs the legs down.
   if (guide && guide->cadenceHint) {
-    Rectangle d{px, 378 * k, 600 * k, 52 * k};
+    Rectangle d{px, std::max(378 * k, belowTarget), 600 * k, 52 * k};
     panel(d, {255, 226, 160, 235});
     std::snprintf(buf, sizeof buf, "Cadence %d: spin a little faster, 85 to 95 rpm", int(std::lround(r.cadence)));
     textFit(buf, d.x + d.width / 2, d.y + 11 * k, 28 * k, d.width - 30 * k, kInk, 1);

@@ -55,6 +55,7 @@ add_executable(trainer
   src/strava_login.cpp
   src/menu.cpp
   src/ride_log.cpp
+  src/ftp.cpp
   src/training.cpp
   src/results.cpp
   src/fit.cpp
@@ -132,6 +133,12 @@ target_include_directories(ride_log_test PRIVATE src)
 target_link_libraries(ride_log_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(ride_log_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME ride_log COMMAND ride_log_test)
+
+add_executable(ftp_test test/ftp_test.cpp src/ftp.cpp src/ride_log.cpp src/workout.cpp src/ride.cpp src/course.cpp src/profile.cpp)
+target_include_directories(ftp_test PRIVATE src)
+target_link_libraries(ftp_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_compile_definitions(ftp_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME ftp COMMAND ftp_test)
 
 add_executable(training_test test/training_test.cpp src/training.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)
 target_include_directories(training_test PRIVATE src)
