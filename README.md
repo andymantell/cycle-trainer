@@ -408,7 +408,8 @@ until about that age:
 **Zwift Hub and other FTMS trainers.** The game rides with a trainer that
 offers Bluetooth's Fitness Machine Service (FTMS), as the Zwift Hub and
 Wahoo KICKRs on 2021 or later firmware do. It looks in the background from
-start-up. Once connected, power and cadence come from the trainer, and the
+start-up, and remembers the trainer it rode last: with more than one in
+range it waits up to 15 seconds for that one before taking another. Once connected, power and cadence come from the trainer, and the
 game sends the grade (or ERG target, or resistance) about once a second.
 If the trainer drops out mid-ride, the rider coasts until it's back, and
 the game keeps looking. When the game quits it lets go of the trainer, so
@@ -479,7 +480,7 @@ Everything the game saves is in `~/.config/cycle-trainer/` (or
 
 | File | What it holds |
 |---|---|
-| `profiles.json` | Profiles, their ride settings and Strava connections (a `.bak` copy is kept, and a damaged file is set aside) |
+| `profiles.json` | Profiles, their ride settings and Strava connections, and the trainer ridden last (a `.bak` copy is kept, and a damaged file is set aside) |
 | `config.json` | Your Strava API app, and optionally `"browser"` |
 | `sound.json` | Volume and sound levels |
 | `workouts/` | Your own workout files |
@@ -511,6 +512,7 @@ without the game's window and saves what it prints in
 | Problem | Try |
 |---|---|
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
+| The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
 | No heart rate | `--ble-test` prints any heart rate the Hub passes on, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
 | Low frame rate | `--low` uses a smaller shadow map. `--bench 60` measures it; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
