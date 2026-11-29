@@ -3,6 +3,7 @@
 // and the grade onto the screen.
 #pragma once
 #include <functional>
+#include <string>
 
 #include "raylib.h"
 
@@ -25,8 +26,12 @@ enum class Pass { Shadow, Scene };
 
 class Renderer {
  public:
-  // quality 0: 1024 shadow map; 1: 2048.
-  void init(int width, int height, int quality = 1);
+  // quality 0: 1024 shadow map; 1: 2048. False if this graphics driver
+  // wouldn't take a shader or a render target: the game can't draw then,
+  // and should say so and stop rather than run with a broken picture.
+  bool init(int width, int height, int quality = 1);
+  // What init() couldn't set up, for the log.
+  const std::string& problem() const { return problem_; }
   void unload();
   void resize(int width, int height);
   // draw(material, pass) draws everything, once per pass.
@@ -41,6 +46,7 @@ class Renderer {
 
  private:
   int w_ = 0, h_ = 0;
+  std::string problem_;
   Shader worldShader_{}, depthShader_{}, blur_{}, comp_{};
   Material depth_{};
   RenderTexture2D shadow_{}, scene_{}, halfA_{}, halfB_{};

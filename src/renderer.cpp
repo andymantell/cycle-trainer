@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 #include "paths.h"
 #include "raymath.h"
@@ -43,9 +44,20 @@ void setMatrixLocs(Shader& s) {
 }
 }  // namespace
 
-void Renderer::init(int width, int height, int quality) {
+bool Renderer::init(int width, int height, int quality) {
+  problem_.clear();
   shadowSize_ = quality > 0 ? 2048 : 1024;
   worldShader_ = LoadShader(shaderPath("world.vs").c_str(), shaderPath("world.fs").c_str());
+  depthShader_ = LoadShader(shaderPath("depth.vs").c_str(), shaderPath("depth.fs").c_str());
+  blur_ = LoadShader(nullptr, shaderPath("blur.fs").c_str());
+  comp_ = LoadShader(nullptr, shaderPath("composite.fs").c_str());
+  // raylib hands back its own plain shader when one of ours won't compile
+  // or link, and carries on; so would we, drawing nonsense.
+  const std::pair<const char*, Shader> shaders[] = {
+      {"world", worldShader_}, {"depth", depthShader_}, {"blur", blur_}, {"composite", comp_}};
+  for (auto& [name, s] : shaders)
+    if (s.id == 0 || s.id == rlGetShaderIdDefault()) problem_ += std::string(problem_.empty() ? "" : ", ") + "the " + name + " shader";
+  if (!problem_.empty()) return false;
   setMatrixLocs(worldShader_);
   locLightVP_ = GetShaderLocation(worldShader_, "lightVP");
   locSunDir_ = GetShaderLocation(worldShader_, "sunDir");
@@ -62,12 +74,9 @@ void Renderer::init(int width, int height, int quality) {
   locTime_ = GetShaderLocation(worldShader_, "time");
   locHorizon_ = GetShaderLocation(worldShader_, "horizon");
   setHorizon({0, 0}, 1e9f, 2e9f);
-  depthShader_ = LoadShader(shaderPath("depth.vs").c_str(), shaderPath("depth.fs").c_str());
   setMatrixLocs(depthShader_);
   locDepthTime_ = GetShaderLocation(depthShader_, "time");
-  blur_ = LoadShader(nullptr, shaderPath("blur.fs").c_str());
   locStep_ = GetShaderLocation(blur_, "step");
-  comp_ = LoadShader(nullptr, shaderPath("composite.fs").c_str());
   locTexel_ = GetShaderLocation(comp_, "texel");
   locFocus_ = GetShaderLocation(comp_, "focusY");
   locBand_ = GetShaderLocation(comp_, "bandHalf");
@@ -82,6 +91,13 @@ void Renderer::init(int width, int height, int quality) {
   int slot = 10;
   SetShaderValue(worldShader_, GetShaderLocation(worldShader_, "shadowMap"), &slot, SHADER_UNIFORM_INT);
   resize(width, height);
+
+  rlEnableFramebuffer(shadow_.id);
+  bool shadowOk = shadow_.id != 0 && rlFramebufferComplete(shadow_.id);
+  rlDisableFramebuffer();
+  if (!shadowOk) problem_ += std::string(problem_.empty() ? "" : ", ") + "the shadow map";
+  if (scene_.id == 0 || halfA_.id == 0 || halfB_.id == 0) problem_ += std::string(problem_.empty() ? "" : ", ") + "the off-screen picture";
+  return problem_.empty();
 }
 
 void Renderer::resize(int width, int height) {
