@@ -2,15 +2,18 @@
 // connect it to Strava), then pick a workout. Keyboard first, since the
 // laptop sits in front of a bike; the mouse works too.
 #pragma once
+#include <cstdio>
 #include <future>
 #include <string>
 
+#include "calibrate.h"
 #include "hud.h"
 #include "profile.h"
 #include "ride_log.h"
 #include "strava_login.h"
 #include "synth.h"
 #include "workout.h"
+#include "workout_file.h"
 
 struct MenuResult {
   bool start = false;
@@ -27,12 +30,14 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 calibrate
   // The sound levels the sound screen changes, and where they're kept.
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
+  // The real trainer, for calibrating it; null with --fake.
+  void setTrainer(FtmsTrainer* t) { trainer_ = t; }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Calibrate } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -42,6 +47,8 @@ class Menu {
   int editing_ = -1;        // its index, -1 for a new one
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
+  WorkoutList workouts_;          // the "My workouts" card's files, read on coming to the ride screen
+  bool workoutsRead_ = false;
   std::string code_, stravaMsg_;
   std::future<bool> exchange_;
   StravaLink pending_;
@@ -53,6 +60,12 @@ class Menu {
   void profilesScreen();
   void historyScreen();
   void soundScreen();
+  void calibrateScreen();
+  void startCalibration();
+  FtmsTrainer* trainer_ = nullptr;
+  Calibration cal_;
+  FILE* calLog_ = nullptr;  // calibrate.txt in the profiles' folder, to send on
+  Calibration::Step calLogged_ = Calibration::Step::Failed;
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first

@@ -10,7 +10,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 cp "$BUILD/trainer" "$STAGE/"
 strip "$STAGE/trainer"
-cp -r "$SRC/assets" "$SRC/shaders" "$SRC/courses" "$STAGE/"
+cp -r "$SRC/assets" "$SRC/shaders" "$SRC/courses" "$SRC/workouts" "$STAGE/"
 cp "$SRC/packaging/run.sh" "$STAGE/"
 chmod +x "$STAGE/run.sh" "$STAGE/trainer"
 "$STAGE/trainer" --version > "$STAGE/VERSION"

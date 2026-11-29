@@ -10,6 +10,11 @@
 //   0x2ACC  Feature, read: what it can measure and be set to
 //   0x2AD6  Supported Resistance Level Range, read
 //
+// Calibration is the spec's spin-down (Spin Down Control, 0x13): the app
+// asks, the trainer answers with the speed range to reach, then says
+// through Machine Status (Spin Down Status, 0x14) when to stop pedalling
+// and whether it worked. Values from the FTMS spec as pyftms gives them.
+//
 // FtmsTrainer finds the trainer, connects, takes control and keeps the
 // latest grade or resistance sent, one command at a time as the protocol
 // asks, reconnecting if the trainer drops out.
@@ -43,8 +48,12 @@ enum Op : uint8_t {
   SetPower = 0x05,
   StartResume = 0x07,
   SetSimulation = 0x11,
+  SpinDownControl = 0x13,
   Response = 0x80,
 };
+// Machine Status op codes this game listens for, and Spin Down Status's values.
+enum StatusOp : uint8_t { SpinDownStatus = 0x14, ControlLost = 0xFF };
+enum SpinDownCode : uint8_t { SpinDownRequested = 1, SpinDownSuccess = 2, SpinDownError = 3, StopPedalling = 4 };
 enum Result : uint8_t { Success = 1, NotSupported = 2, InvalidParameter = 3, Failed = 4, NotPermitted = 5 };
 
 // One Indoor Bike Data notification. Fields the trainer didn't send are empty.
@@ -62,6 +71,7 @@ struct Features {
   bool resistanceTarget() const { return target & (1u << 2); }
   bool powerTarget() const { return target & (1u << 3); }
   bool simulation() const { return target & (1u << 13); }
+  bool spinDown() const { return target & (1u << 15); }
 };
 bool parseFeatures(const Bytes& b, Features* out);
 
@@ -88,12 +98,25 @@ Simulation gearedSimulation(float gradePct, float factor, float crr, float cw);
 // A resistance level in the trainer's own units (see ResistanceRange).
 Bytes resistance(float level);
 Bytes targetPower(int watts);
+// Spin Down Control: start (or ignore one the trainer asked for).
+Bytes spinDown(bool start);
 
 // A control point indication: 0x80, the op code it answers, the result.
 struct Reply {
   uint8_t op = 0, result = 0;
+  Bytes params;  // what follows, for the few commands that answer with more
 };
 bool parseReply(const Bytes& b, Reply* out);
+// A successful spin-down reply's params: the speed range to reach, km/h.
+bool parseSpinDownSpeeds(const Bytes& params, float* low, float* high);
+
+// Where a spin-down the game asked for has got to.
+struct SpinDown {
+  enum class Phase { Idle, Asking, SpeedUp, Coast, Done, Failed, Unsupported } phase = Phase::Idle;
+  float lowKmh = 0, highKmh = 0;  // the trainer's speed range, once it says
+  std::string why;                // Failed, Unsupported: what the trainer said
+  bool active() const { return phase == Phase::Asking || phase == Phase::SpeedUp || phase == Phase::Coast; }
+};
 const char* resultName(uint8_t result);
 
 }  // namespace ftms
@@ -128,7 +151,13 @@ class FtmsTrainer : public Trainer {
 
   // Also callable from any thread.
   void setTargetPower(int watts);
+  // Calibration: asks the trainer to run its spin-down. Grades wait
+  // until it's over or stopSpinDown is called.
+  void startSpinDown();
+  void stopSpinDown();
+  ftms::SpinDown spinDown() const;
   float power() const;
+  float speedKmh() const;  // below zero if the trainer hasn't said
   bool live() const { return state() == State::Ready && fresh(); }
   State state() const { return state_.load(); }
   std::string address() const;
@@ -141,7 +170,7 @@ class FtmsTrainer : public Trainer {
 
  private:
   struct Command {
-    enum Kind { Control, Start, Grade, Resistance, Power } kind;
+    enum Kind { Control, Start, Grade, Resistance, Power, SpinDown } kind;
     Bytes bytes;
   };
   // All of these run on the central's thread.
@@ -153,6 +182,8 @@ class FtmsTrainer : public Trainer {
   void tick();
   void pump();
   void reply(const Bytes& b);
+  void machineStatus(const Bytes& b);
+  void setSpinDown(ftms::SpinDown::Phase p, const std::string& why = "");
   void enqueue(Command c);
   void log(const std::string& s);
   bool fresh() const;
@@ -169,7 +200,8 @@ class FtmsTrainer : public Trainer {
 
   mutable std::mutex m_;  // guards what other threads read
   std::string name_, address_;
-  float power_ = 0, cadence_ = -1;
+  float power_ = 0, cadence_ = -1, speed_ = -1;
+  ftms::SpinDown spin_;
   double dataAt_ = -1e9;
   ftms::Features features_;
   ftms::ResistanceRange range_;
