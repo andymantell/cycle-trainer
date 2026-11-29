@@ -289,6 +289,31 @@ static void asksForControlAgain() {
   CHECK(r.ble->count(ftms::RequestControl) == 2);  // no more once it has answered
 }
 
+// With a trainer remembered from last time, that one is taken at once;
+// another is only taken after it has had a while to show.
+static void prefersTheTrainerUsedLastTime() {
+  {
+    FtmsTrainer::Options o;
+    o.prefer = "E0:11:22:33:44:55";  // the stand-in's own address
+    Rig r(o);
+    r.t->start();
+    r.ble->advance(1);
+    CHECK(r.t->state() == FtmsTrainer::State::Ready);
+  }
+  {
+    FtmsTrainer::Options o;
+    o.prefer = "AA:BB:CC:DD:EE:FF";  // one that isn't here
+    o.preferFor = 10;
+    Rig r(o);
+    r.t->start();
+    r.ble->advance(8);
+    CHECK(r.t->state() == FtmsTrainer::State::Scanning && r.ble->connects == 0);  // still waiting for it
+    r.ble->advance(4);
+    CHECK(r.t->state() == FtmsTrainer::State::Ready && r.ble->connects == 1);  // took the one that's here
+    CHECK(r.t->address() == "E0:11:22:33:44:55");
+  }
+}
+
 static void reconnects() {
   Rig r;
   r.ble->inRange = false;
@@ -590,6 +615,7 @@ int main() {
   resistanceUsesTheRange();
   resistanceTriesTheOtherSize();
   asksForControlAgain();
+  prefersTheTrainerUsedLastTime();
   reconnects();
   notATrainer();
   wahooBytes();
