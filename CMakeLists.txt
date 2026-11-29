@@ -6,7 +6,8 @@
 #
 # raylib 5.5 and nlohmann/json are fetched by CMake. Linux needs the X11 and
 # GL development headers for raylib (libx11-dev libxrandr-dev libxinerama-dev
-# libxcursor-dev libxi-dev libgl1-mesa-dev) and libcurl (libcurl4-openssl-dev).
+# libxcursor-dev libxi-dev libgl1-mesa-dev), libcurl (libcurl4-openssl-dev),
+# and GLib's GIO for talking to BlueZ over D-Bus (libglib2.0-dev).
 cmake_minimum_required(VERSION 3.20)
 project(cycle_trainer LANGUAGES C CXX)
 
@@ -42,9 +43,11 @@ add_executable(trainer
   src/renderer.cpp
   src/hud.cpp
   src/ride.cpp
+  src/control.cpp
   src/workout.cpp
   src/stage.cpp
   src/sheet.cpp
+  src/view.cpp
   src/biome.cpp
   src/profile.cpp
   src/strava.cpp
@@ -56,12 +59,23 @@ add_executable(trainer
   src/strava_queue.cpp
   src/paths.cpp
   src/updater.cpp
+  src/ftms.cpp
+  src/ble_bluez.cpp
+  src/ble_tool.cpp
+  src/synth.cpp
+  src/sound.cpp
+  src/sound_settings.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 target_include_directories(trainer PRIVATE src third_party/qrcodegen)
-target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
+target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads PkgConfig::GIO)
 target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+# meshes.cpp reads the models with raylib's copy of cgltf. Only that file
+# gets raylib's external headers: they include a Windows-only dirent.h.
+set_source_files_properties(src/meshes.cpp PROPERTIES INCLUDE_DIRECTORIES ${raylib_SOURCE_DIR}/src/external)
 set_source_files_properties(src/paths.cpp PROPERTIES COMPILE_DEFINITIONS TRAINER_VERSION="${TRAINER_VERSION}")
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(trainer PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -118,3 +132,44 @@ target_include_directories(strava_upload_test PRIVATE src)
 target_link_libraries(strava_upload_test PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
 target_compile_definitions(strava_upload_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME strava_upload COMMAND strava_upload_test)
+
+# The trainer's Bluetooth: FTMS against a stand-in central, then the BlueZ
+# code against a stand-in BlueZ on a private D-Bus.
+add_executable(ftms_test test/ftms_test.cpp src/ftms.cpp)
+target_include_directories(ftms_test PRIVATE src)
+target_link_libraries(ftms_test PRIVATE Threads::Threads)
+add_test(NAME ftms COMMAND ftms_test)
+
+# What each trainer mode (hills, ERG, resistance) asks of the trainer, and
+# FtmsTrainer carrying it out against the same stand-in central.
+add_executable(control_test test/control_test.cpp src/control.cpp src/ftms.cpp src/workout.cpp src/course.cpp src/ride.cpp src/profile.cpp)
+target_include_directories(control_test PRIVATE src)
+target_link_libraries(control_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(control_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME control COMMAND control_test)
+
+add_executable(bluez_test test/bluez_test.cpp test/fake_bluez.cpp src/ble_bluez.cpp src/ftms.cpp)
+target_include_directories(bluez_test PRIVATE src test)
+target_link_libraries(bluez_test PRIVATE Threads::Threads PkgConfig::GIO)
+add_test(NAME bluez COMMAND bluez_test)
+
+add_executable(sound_test test/sound_test.cpp src/synth.cpp src/sound_settings.cpp)
+target_include_directories(sound_test PRIVATE src)
+target_link_libraries(sound_test PRIVATE nlohmann_json::nlohmann_json)
+target_compile_definitions(sound_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME sound COMMAND sound_test)
+
+# How many vertices each kind of stage makes (no window needed).
+add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp
+               src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(stage_stats PRIVATE src)
+target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+
+# Level of detail and the per-stage GPU budget, on real stages (no window).
+add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp
+               src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(lod_test PRIVATE src)
+target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(lod_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME lod COMMAND lod_test)

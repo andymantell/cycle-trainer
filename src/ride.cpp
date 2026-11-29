@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-void Ride::step(const Course& c, float watts, float dt, const RideParams& p) {
+void Ride::step(const Course& c, float watts, float dt, const RideParams& p, float rpm) {
   power = watts;
   float g = feltGrade(c.gradeAt(s), p.difficulty) / 100.0f;
   float theta = std::atan(g);
@@ -22,12 +22,13 @@ void Ride::step(const Course& c, float watts, float dt, const RideParams& p) {
   // when there's no power.
   float target = watts > 5 ? std::clamp(92.0f - feltGrade(c.gradeAt(s), p.difficulty) * 1.6f, 62.0f, 98.0f) : 0.0f;
   if (v < 0.3f) target = 0;
-  cadence += (target - cadence) * std::min(1.0f, dt * 2.0f);
+  if (rpm >= 0) cadence = rpm;  // the trainer's own
+  else cadence += (target - cadence) * std::min(1.0f, dt * 2.0f);
   crank += cadence / 60.0f * 6.2831853f * dt;
   wheel += v / 0.34f * dt;
 }
 
-float FakeTrainer::watts(const Course& c, const Ride& r) const {
+float FakeTrainer::power(const Course& c, const Ride& r) const {
   float wobble0 = 8.0f * std::sin(r.time * 0.9f);
   if (const Segment* seg = ftp > 0 ? c.segmentAt(r.s) : nullptr; seg && seg->target != 0)
     return std::max(0.0f, (seg->target < 0 ? 2.5f : seg->target / 100) * ftp + wobble0);

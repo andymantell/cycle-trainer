@@ -1,4 +1,4 @@
-// A stage: one diorama block of the ride, about 4 km of road with its
+// A stage: one block of land of the ride, about 4 km of road with its
 // land and scenery. Stages are built on a worker thread from the workout
 // stream, one ahead of the rider, then sent to the GPU a slice per frame
 // while the rider is still on the stage before, so the swap itself
@@ -12,6 +12,7 @@
 #include "scenery.h"
 #include "terrain.h"
 #include "upload_queue.h"
+#include "workout.h"
 
 struct Stage {
   int index = 0;
@@ -32,6 +33,13 @@ struct Stage {
   bool uploadSome(long budget);
   void unload();  // also safe part way through an upload
 
+  // Full detail for the scenery tiles within kStreamIn of `focus`, nearest
+  // first, up to `budget` vertices this frame (0: all of them); tiles past
+  // kStreamOut are freed. Only once uploaded. Returns the vertices sent.
+  long streamNear(Vector3 focus, long budget);
+  long nearPending = -1;  // vertices of full detail in range still to send (-1: not looked yet)
+  long nearResident = 0;  // vertices of full detail on the GPU
+
  private:
   UploadQueue queue_;
   bool queued_ = false;
@@ -39,8 +47,18 @@ struct Stage {
 };
 
 
+// The ride's road, stage after stage: the courses the game rides, in order.
+struct Journey {
+  WorkoutStream stream;
+  bool classic = false;
+  int built = 0;           // stages handed out so far
+  float elevation = 1450;  // where the next stage starts
+  Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {}
+  Course nextCourse();
+};
+
 // CPU only; call preloadParts() first.
-std::unique_ptr<Stage> buildStage(Course course, int index);
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim = true);  // trim: see buildScenery
 std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index);
 
 // A made-up col name for a climb, from its seed.

@@ -8,6 +8,7 @@
 
 #include "qrcodegen.hpp"
 #include "results.h"
+#include "sound_settings.h"
 #include "strava.h"
 #include "strava_login.h"
 
@@ -48,6 +49,7 @@ MenuResult Menu::frame() {
     case Screen::Strava: stravaScreen(); break;
     case Screen::Workout: return workoutScreen();
     case Screen::History: historyScreen(); break;
+    case Screen::Sound: soundScreen(); break;
   }
   return {};
 }
@@ -104,6 +106,57 @@ void Menu::historyScreen() {
   }
 }
 
+void Menu::soundScreen() {
+  if (!mix_) {
+    screen_ = Screen::Profiles;
+    return;
+  }
+  float k = K(), W = float(GetScreenWidth());
+  title("Sound", "Every sound is made by the game itself as you ride");
+  sfx::Mix& m = *mix_;
+  enum { On, Master, Ambient, Bike, Game, Done, Count };
+  if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  float* levels[] = {nullptr, &m.master, &m.ambient, &m.bike, &m.game};
+  int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
+  if (cursor_ == On && (dir != 0 || IsKeyPressed(KEY_SPACE))) m.muted = !m.muted;
+  if (cursor_ >= Master && cursor_ <= Game && dir != 0) {
+    float& v = *levels[cursor_];
+    v = std::clamp(std::round(v * 10 + float(dir)) / 10, 0.0f, 1.0f);
+  }
+  const char* labels[] = {"Sound", "Volume", "Ambient", "Bike", "Game", ""};
+  const char* about[] = {"", "", "wind, water, birds, animals", "tyres, chain, freewheel, gears",
+                         "menus, interval beeps, summit, crowds", ""};
+  float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i < Count; i++) {
+    float y = y0 + float(i) * rh;
+    Rectangle row{x, y, cw, rh - 10 * k};
+    if (CheckCollisionPointRec(mouse, row) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i;
+    if (i == cursor_) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
+    hud_.text(labels[i], x + 24 * k, y + 12 * k, 34 * k, kInk);
+    hud_.text(about[i], x + 24 * k, y + 52 * k, 22 * k, kSoft);
+    if (i == On) {
+      hud_.text(m.muted ? "<  Off  >" : "<  On  >", x + 420 * k, y + 18 * k, 36 * k, m.muted ? kSoft : kInk);
+    } else if (i == Done) {
+      hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
+    } else {
+      float v = *levels[i];
+      Rectangle bar{x + 420 * k, y + 28 * k, 420 * k, 26 * k};
+      DrawRectangleRounded(bar, 0.5f, 8, {0, 0, 0, 30});
+      if (v > 0) DrawRectangleRounded({bar.x, bar.y, bar.width * v, bar.height}, 0.5f, 8, m.muted ? Color{150, 150, 150, 255} : kAccent);
+      hud_.text(std::to_string(int(std::lround(v * 100))) + "%", bar.x + bar.width + 30 * k, y + 16 * k, 34 * k, kInk);
+    }
+  }
+  hint("Up/Down: choose   Left/Right: change   M: mute while riding   Esc: done");
+  if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
+    saveSoundSettings(soundDir_, m);
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+  }
+}
+
 void Menu::profilesScreen() {
   auto& list = profiles_.list;
   float k = K(), W = float(GetScreenWidth());
@@ -137,7 +190,7 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   R: rides   E: edit   N: new   Delete: remove   Esc: quit");
+  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   Delete: remove   Esc: quit");
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
@@ -166,6 +219,10 @@ void Menu::profilesScreen() {
     show(4);
     return;
   }
+  if (IsKeyPressed(KEY_S) && mix_) {
+    show(5);
+    return;
+  }
   if (IsKeyPressed(KEY_E) && cursor_ < n) {
     draft_ = list[size_t(cursor_)];
     editing_ = cursor_;
@@ -190,7 +247,7 @@ void Menu::profilesScreen() {
 void Menu::editScreen() {
   float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
-  enum { Name, Age, Rider, Bike, Ftp, Kit, Strava, Done, Count };
+  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Strava, Done, Count };
   auto numberText = [](float v) {
     char b[16];
     std::snprintf(b, sizeof b, "%g", double(v));
@@ -225,12 +282,14 @@ void Menu::editScreen() {
     if (pressed(KEY_RIGHT)) draft_.jersey = (draft_.jersey + 1) % kJerseyCount;
     if (pressed(KEY_LEFT)) draft_.jersey = (draft_.jersey + kJerseyCount - 1) % kJerseyCount;
   }
+  if (cursor_ == Gears && (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
+    draft_.gears = !draft_.gears;
   if (cursor_ == Strava && draft_.strava.connected() &&
       (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
     draft_.strava.enabled = !draft_.strava.enabled;
   if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
 
-  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Strava", ""};
+  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Strava", ""};
   float cw = 900 * k, rh = 76 * k, x = W / 2 - cw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   for (int i = 0; i < Count; i++) {
@@ -254,6 +313,9 @@ void Menu::editScreen() {
         DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 9 * k, kJerseys[draft_.jersey].trim);
         break;
       }
+      case Gears:
+        value = draft_.gears ? "<  On  >   \xC2\xB7  Up/Down shift on hills rides" : "<  Off  >";
+        break;
       case Strava:
         if (!draft_.strava.connected()) value = "Not connected  (Enter to connect)";
         else value = draft_.strava.athlete + (draft_.strava.enabled ? "  \xC2\xB7  upload rides: on" : "  \xC2\xB7  upload rides: off");
@@ -567,7 +629,19 @@ MenuResult Menu::workoutScreen() {
                                          "Coast", "Tuscan hills", "Highland moor"};
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
   opts.push_back({"Scenery", nullptr, &w.scenery, 0, 7, 1, "", kScenery});
-  opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
+  // How the trainer is used (control.h): hills for everyone; ERG where the
+  // ride has target powers; a fixed resistance on any adult ride.
+  static const char* const kControlAll[] = {"Hills", "ERG: holds the power", "Fixed resistance"};
+  static const char* const kControlNoErg[] = {"Hills", "Fixed resistance"};
+  static int control;  // the setting as a step on the row shown
+  const bool ergHere = hasTargets(cardMode(mode_));
+  if (young) w.control = 0;
+  if (!ergHere && w.control == 1) w.control = 0;
+  control = ergHere ? w.control : (w.control == 2 ? 1 : 0);
+  if (!young) opts.push_back({"Trainer", nullptr, &control, 0, ergHere ? 2.0f : 1.0f, 1, "", ergHere ? kControlAll : kControlNoErg});
+  if (w.control == 2) opts.push_back(num("Resistance", &w.resistance, 0, 100, 5, "%"));
+  // Difficulty scales the hills, which only hills mode sends to the trainer.
+  if (w.control == 0) opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
   if (mode_ != kClassicCard) opts.push_back({"Route", nullptr, &sameRoute, 0, 1, 1, "", kRoute});
 
   const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
@@ -606,12 +680,15 @@ MenuResult Menu::workoutScreen() {
     hud_.text(std::string("<  ") + val + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
   }
   w.sameRoute = sameRoute == 1;
+  if (!young) w.control = ergHere ? control : (control == 1 ? 2 : 0);
   if (young) w.minutes = std::min(w.minutes, 90);
   // Keep a range a range.
   if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
   if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;
 
-  hint("Left/Right: choose   Up/Down: settings   +/-: difficulty while riding   Enter: start   Esc: back");
+  hint(std::string("Left/Right: choose   Up/Down: settings   +/-: ") +
+       (w.control == 1 ? "target power" : w.control == 2 ? "resistance" : "difficulty") +
+       " while riding   Enter: start   Esc: back");
   if (IsKeyPressed(KEY_ESCAPE)) {
     profiles_.save();
     screen_ = Screen::Profiles;

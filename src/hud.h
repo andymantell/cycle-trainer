@@ -11,7 +11,8 @@ class Hud {
  public:
   void load();
   void unload();
-  void draw(const Course& c, const Ride& r, int stage, float fps, float difficulty = 1, float ftp = 0);
+  void draw(const Course& c, const Ride& r, int stage, float fps, float difficulty = 1, float ftp = 0,
+            const std::string& trainerNote = "");
   void toast(const std::string& title, const std::string& sub, float secs = 5);
   static Color gradeColour(float grade);
 

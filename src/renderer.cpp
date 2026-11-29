@@ -60,6 +60,8 @@ void Renderer::init(int width, int height, int quality) {
   locBias_ = GetShaderLocation(worldShader_, "biasUnit");
   locWater_ = GetShaderLocation(worldShader_, "water");
   locTime_ = GetShaderLocation(worldShader_, "time");
+  locHorizon_ = GetShaderLocation(worldShader_, "horizon");
+  setHorizon({0, 0}, 1e9f, 2e9f);
   depthShader_ = LoadShader(shaderPath("depth.vs").c_str(), shaderPath("depth.fs").c_str());
   setMatrixLocs(depthShader_);
   locDepthTime_ = GetShaderLocation(depthShader_, "time");
@@ -112,6 +114,11 @@ void Renderer::unload() {
 
 void Renderer::setWater(bool on) { set1(worldShader_, locWater_, on ? 1.0f : 0.0f); }
 
+void Renderer::setHorizon(Vector2 centre, float start, float end) {
+  float v[4] = {centre.x, centre.y, start, end};
+  SetShaderValue(worldShader_, locHorizon_, v, SHADER_UNIFORM_VEC4);
+}
+
 void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Light& light, const Lens& lens,
                      float time, const std::function<void(Material&, Pass)>& draw) {
   rlDisableBackfaceCulling();
@@ -137,7 +144,10 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   draw(depth_, Pass::Shadow);
   EndMode3D();
   EndTextureMode();
-  rlSetClipPlanes(1.0, 20000.0);
+  // The near plane moves out with the camera, which keeps the depth buffer
+  // fine enough for the land and water many kilometres off.
+  float dist = Vector3Distance(cam.position, cam.target);
+  rlSetClipPlanes(std::clamp(dist * 0.03, 1.0, 400.0), 60000.0);
 
   // 2. The lit scene.
   SetShaderValueMatrix(worldShader_, locLightVP_, lightVP);
@@ -146,7 +156,6 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   set3(worldShader_, locSky_, light.skyColor);
   set3(worldShader_, locGround_, light.groundColor);
   set3(worldShader_, locFog_, rgb(light.skyHorizon));
-  float dist = Vector3Distance(cam.position, cam.target);
   set1(worldShader_, locFogStart_, dist * 1.1f);
   set1(worldShader_, locFogEnd_, dist * 4.0f + 600);
   set3(worldShader_, locCam_, cam.position);
@@ -155,8 +164,17 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   setWater(false);
 
   BeginTextureMode(scene_);
-  ClearBackground(light.skyHorizon);
-  DrawRectangleGradientV(0, 0, w_, h_, light.skyTop, light.skyHorizon);
+  // The sky: deepest overhead, pale at the true horizon (where the haze
+  // has the land), and the haze's colour below it.
+  ClearBackground(light.skyTop);
+  {
+    Vector3 fwd = Vector3Subtract(cam.target, cam.position);
+    Vector3 flat = Vector3Normalize({fwd.x, 0, fwd.z});
+    Vector3 far = Vector3Add(cam.position, Vector3Scale(flat, 1e5f));
+    float hy = std::clamp(GetWorldToScreenEx(far, cam, w_, h_).y, -float(h_), 2.0f * float(h_));
+    DrawRectangleGradientV(0, int(hy) - h_, w_, h_, light.skyTop, light.skyHorizon);
+    if (hy < float(h_)) DrawRectangle(0, int(hy), w_, h_ - int(hy) + 1, light.skyHorizon);
+  }
   BeginMode3D(cam);
   rlActiveTextureSlot(10);
   rlEnableTexture(shadow_.depth.id);

@@ -1,10 +1,13 @@
 // The rider's progress. Speed comes from power through the standard
 // cycling power equation (gravity, rolling resistance, air drag); the
-// trainer's own speed can replace it later. Power comes from a fake
-// trainer for now. Distance `s` is within the current stage; the totals
+// trainer's own speed can replace it later. Power comes from a Trainer:
+// the fake one below, or a real one over Bluetooth (ftms.h). Distance `s` is within the current stage; the totals
 // run across the whole ride.
 #pragma once
+#include <utility>
+
 #include "course.h"
+#include "trainer.h"
 
 struct RideParams {
   float mass = 82;     // rider and bike, kg
@@ -30,14 +33,17 @@ struct Ride {
   float distance = 0; // m, whole ride
   float climbed = 0;  // m, whole ride
 
-  void step(const Course& c, float watts, float dt, const RideParams& p);
+  // rpm < 0: make up a cadence from the grade (the fake trainer has none).
+  void step(const Course& c, float watts, float dt, const RideParams& p, float rpm = -1);
   float avgPower() const { return time > 0 ? work / time : 0; }
 };
 
 // A pretend rider on a pretend trainer: holds a target power, a little
 // above it on the steep bits and backing off on descents, with some wobble.
-struct FakeTrainer {
+struct FakeTrainer : Trainer {
   float target = 240;
   float ftp = 0;  // when set, it rides a structured workout's targets
-  float watts(const Course& c, const Ride& r) const;
+  std::string name() const override { return "Fake trainer"; }
+  float watts(const Course& c, const Ride& r) override { return std::as_const(*this).power(c, r); }
+  float power(const Course& c, const Ride& r) const;
 };

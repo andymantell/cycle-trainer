@@ -19,17 +19,19 @@ booting straight into the game. The design discussion is in the Claude Doc
 ## Building and running
 
 ```bash
-sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev
+sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/trainer                 # fullscreen: profiles, workout, ride
 ./build/trainer --windowed      # in a window
 ./build/trainer --low           # smaller shadow map, for a struggling GPU
 ./build/trainer --bench 60      # ride a climb unattended, print frame times and triangles drawn
+./build/stage_stats             # vertices per stage and per frame, before and after level of detail (no window)
+./build/trainer --no-sound      # leave the sound card alone
 ```
 
-**Riding:** Up/Down change the fake trainer's power by 10 W, + and - change
-the difficulty by 10% (see below), O toggles the overview, the mouse wheel zooms, Space pauses, F1 shows the frame rate, Esc
+**Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
+the difficulty by 10% (in ERG every target power by 5%, with a fixed resistance the resistance by 5%; see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
 asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 50 m just goes back to the menus).
 
@@ -57,8 +59,8 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu|results   --screen 0-4 (which menu; 4 the ride history)   --zoom Z   --size WxH
-#   --difficulty PCT (0-150)
+#   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
+#   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
 ```
 
 ## Workouts become road
@@ -134,7 +136,9 @@ where the road climbs above 5.5% for more than 700 m it folds into a stack
 of hairpins, each leg its own length and angle, each bend its own radius.
 The land is then built round the road: the road's heights smeared out,
 hills, lakes in the hollows, mountains towards the block's edges and peaks
-beside a summit.
+beside a summit. Past the block's edges the land carries on to the horizon
+in rings of ever bigger triangles (about 18k in all), into the biome's
+distant mountain ranges or the open sea, and a haze hides where it stops.
 
 ## Profiles and Strava
 
@@ -194,7 +198,7 @@ pre-releases are skipped by the game.
 **First install on the laptop** (into `~/cycle-trainer`):
 
 ```bash
-sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6
+sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 bluez
 curl -fsSL https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh | sh
 ~/cycle-trainer/run.sh
 ```
@@ -209,6 +213,65 @@ fails within 30 seconds of its first start, `run.sh` goes back to the one
 before and doesn't fetch that version again. `--no-update` skips the check.
 The build is made on Ubuntu 22.04, so it needs glibc 2.35 or later
 (Debian 12, Ubuntu 22.04 and newer).
+
+## The trainer over Bluetooth
+
+The game rides with the first trainer it finds that offers Bluetooth's
+Fitness Machine Service (FTMS), which the Zwift Hub does. It looks in the
+background from start-up, says "Zwift Hub connected" when it has it, and
+from then on power and cadence come from the trainer and the grade you
+feel (scaled by the difficulty) goes to it about once a second. Until then,
+or if it drops out, the fake trainer rides instead, and the game looks
+again every couple of seconds. `--fake` doesn't look at all. When the game
+quits it lets go of the trainer, so Zwift on a phone can have it.
+
+Two checks run without the game's window, and each saves what it prints to
+`~/.config/cycle-trainer/ble-scan.txt` or `ble-test.txt`:
+
+```bash
+~/cycle-trainer/current/trainer --ble-scan        # 15 s: what Bluetooth sees nearby
+~/cycle-trainer/current/trainer --ble-test        # about 90 s on the bike
+~/cycle-trainer/current/trainer --ble-test E0:11:22:33:44:55   # one trainer by address
+```
+
+`--ble-test` connects, takes control, then steps through flat, 5%, 10%,
+-3%, then plain resistance at 20% and 60%, printing power and cadence each
+second and the trainer's answer to every command. It needs BlueZ
+(`sudo apt install bluez`, and `systemctl status bluetooth` running) and
+the Hub not connected to anything else.
+
+The protocol and the trainer's state machine are in `src/ftms.*`; it talks
+to BlueZ over D-Bus in `src/ble_bluez.cpp` (with GLib's GDBus, which BlueZ
+itself needs, so it's on any machine with Bluetooth). `test/ftms_test.cpp`
+runs the protocol against a stand-in central, and `test/bluez_test.cpp` runs
+the BlueZ code against a stand-in BlueZ (`test/fake_bluez.cpp`) on a private
+D-Bus. Neither has met a real Hub: until `--ble-test` has run on the Dell,
+treat it as untried. In particular the resistance level's encoding differs
+between trainers (the spec's one byte tops out at 25.5); the test shows
+whether the Hub accepts it.
+
+### Hills, ERG or a fixed resistance
+
+The ride screen's **Trainer** setting picks how a ride uses the trainer
+(adults only: under 14 it is always hills):
+
+- **Hills** (the default): the trainer makes the road's grade, scaled by
+  the difficulty. + and - change the difficulty.
+- **ERG: holds the power**, on Intervals and the structured sessions: the
+  trainer holds each part's target power (warm-up, efforts, recoveries,
+  cool-down) whatever gear or cadence you ride. Sprints are flat out, which
+  ERG can't hold, so they ride as hills, as does the free ride after the
+  plan and any pause. + and - make every target 5% harder or easier for
+  that ride. A trainer that says it can't hold a power rides hills instead.
+- **Fixed resistance**, on any ride: one brake level, 0 to 100% of the
+  trainer's range, like a turbo's lever; the road's shape doesn't change
+  it. + and - move it 5%, kept for next time.
+
+Outside hills the difficulty isn't used, so it leaves the ride screen. The
+fake trainer rides the targets either way; the panel under the grade says
+what the trainer is being asked for. `src/control.*` decides what to send
+each frame; `test/control_test.cpp` follows a session through the stand-in
+Hub. ERG and resistance have only run against that stand-in so far.
 
 ## Biomes and bikes
 
@@ -256,6 +319,42 @@ against 254k on the coast, shadow and scene passes together), but none of
 this has been tried on the HD 4000 yet: `--bench` with `--biome` on the
 laptop will say.
 
+## Sound
+
+Every sound is made by the game as it plays (`src/synth.*`): filtered
+noise, oscillators and envelopes, no recordings. So there is nothing to
+license or download, and it all falls under this repository's MIT licence.
+It runs on raylib's audio device at 22 050 Hz in 32-frame blocks and
+costs about 0.2% of one core here (the `sound` test measures it). Without
+a sound card, or with `--no-sound`, the game is simply silent;
+screenshots never open it.
+
+- **Ambient**, each biome its own: a wind bed with gusts everywhere (a
+  howl in the snow and on the moor, whistling rock in the canyon), plus
+  an alpine stream and cowbells, rustling leaves with a robin, crows and
+  a woodpecker in the autumn woods, crickets, a hawk and echoes in the
+  canyon, ravens in the snow, waves, gulls and a distant boat horn on the
+  coast, cicadas, swallows and a village church bell in Tuscany, and a
+  skylark, curlews, red grouse and sheep on the moor. A new stage's
+  biome crossfades in over a few seconds.
+- **Bike**: air rush that builds with speed, tarmac hiss or (mountain
+  bike) dirt crunch and knobbly tyres, a chain whirr with the cadence,
+  the freewheel ticking when you stop pedalling (a louder, faster hub on
+  the mountain bike), and gear shifts from a virtual drivetrain (50/34
+  and 11-28 on the road bike, 32 and 10-51 on the mountain bike) that
+  picks the gear for your speed and cadence.
+- **Game**: menu blips, race-timer beeps (3, 2, 1, go) into each effort
+  and out of it, a double ping when an over-under's target changes, a
+  fanfare at a summit, a chime as one diorama gives way to the next, the
+  roadside crowd over a climb's last 450 m (chatter, whistles, shouts,
+  clapping and, in the Alps, cowbells) that roars at the top.
+
+**S** on the profile screen sets the volume and the ambient, bike and
+game levels, or turns sound off; **M** mutes it mid-ride. They're kept in
+`~/.config/cycle-trainer/sound.json`. To hear it all without the game,
+`build/sound_test --wav DIR` writes a WAV of each biome, the bike, the
+crowd and every cue.
+
 ## How it is put together
 
 | File | What it does |
@@ -264,23 +363,26 @@ laptop will say.
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
-| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, diorama sides |
+| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
-| `src/ride.*` | Speed from power (gravity, rolling resistance, drag); a fake trainer |
+| `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
+| `src/ftms.*`, `src/ble*` | The real trainer: FTMS over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
+| `src/synth.*`, `src/sound.*` | The sound, made in code; played through raylib's audio device |
 | `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
 | `src/sheet.*` | `--view models`: a sheet of any models, lit as in the game, for checking them |
 | `blender/assets.py`, `blender/biomes.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
 
 The look is a tilt-shift diorama: low-poly, flat-shaded, a long lens
-looking down at the mountain, with the blur band on the rider. The whole
-course is a block of land with layered earth sides on a wooden plinth,
-which you see in the overview and at the start.
+looking down at the mountain, with the blur band on the rider. Each stage
+is a block of detailed land round the road, set in coarser land that runs
+on to a hazy horizon, which you see in the overview and at the start.
 
 ### Models
 
@@ -323,6 +425,42 @@ merged into 64 m tiles; a tile is drawn only if its box is in the
 camera's view, and casts shadows only if it is within 20 m of that view.
 `--bench` prints the triangles drawn a frame in each pass.
 
+The zoomed-out views (the fly-out between stages, the O overview, the
+menus' backdrop) see the whole block from kilometres away, where a tree
+is a few pixels. So each scenery tile has a second, far layer
+(`src/meshes.h`, `src/view.h`): every model as a stand-in made when the
+models load, a tree or bush as one double pyramid in its crown's colour
+(8 triangles), anything else simplified to about a tenth, and anything
+under 2 m left out. A tile more than 800 m from the camera draws its far
+layer, and scenery more than 1.6 km off casts no shadow (a texel or two
+of a shadow map that size). The riding camera never sees the far layer;
+screenshots of the overview and menus with and without it differ in
+about 1-2% of pixels, by a shade. `--lod near` or `--lod far` forces one
+layer everywhere, to compare.
+
+A stage's full detail goes to the GPU in tiles round the rider: within
+420 m of the rider a tile is sent (a few a frame, nearest first), and
+past 520 m it's freed (`Stage::streamNear`). The riding camera draws no
+further than about 370 m out, so tiles are there before they're needed.
+The land and the far layer go up whole, so the zoomed-out views have
+everything. Full detail is also only kept within 220-380 m of the road,
+as far as a 2.5 million vertex budget allows (`kNearBudget` in
+`src/scenery.h`); further out there's only the far layer.
+
+`./build/stage_stats` builds the first stage of each kind of ride in each
+biome on both bikes and prints the most each puts on the GPU at once and
+what a riding frame and a zoomed-out frame draw, before and after.
+`test/lod_test.cpp` holds the big rolling stages to that budget. From
+the stats tool, 56 stages (vertices; a triangle is three):
+
+| | on the GPU per stage | riding frame | zoomed-out frame |
+|---|---|---|---|
+| before | 4.16M average, 7.94M worst | 0.49M, 0.96M | 8.20M, 15.77M |
+| after | 2.73M average, 4.33M worst | 0.49M, 0.96M | 2.27M, 3.62M |
+
+The riding frame was already lean (view culling); the win is in the
+zoomed-out views, which were what made the fly-out slow.
+
 The bikes and riders are exported in parts (frame, wheel, crank, pedal,
 body, thigh, shin, foot), each with its origin at its pivot;
 `src/rider.cpp` puts them together and turns them every frame, so the
@@ -331,10 +469,9 @@ level on the pedal whatever the shin is doing.
 
 ## Not done yet
 
-- Talking to the Zwift Hub over Bluetooth FTMS (power, cadence in; grade out).
+- Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell).
 - A real upload to Strava (tested only against a stand-in; the FIT file
   decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's
   software renderer in a cloud container, so frame rates from here mean
   nothing for the HD 4000: run `--bench` on the laptop.
-- The stage swap uploads the new stage in one go (a hitch hidden by the fade).

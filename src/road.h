@@ -3,7 +3,7 @@
 // slowly wandering axis; where the course climbs steeply for a long way it
 // folds into a stack of hairpins (lacets), each leg its own length and
 // angle, each bend its own radius. The road runs on past both ends of the
-// course to the edges of the diorama.
+// course to the edges of the stage's block of land.
 #pragma once
 #include <vector>
 

@@ -8,11 +8,19 @@
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
+//   trainer ... --trainer-mode M    hills (default), erg or resistance
+//   trainer ... --lod auto|near|far  level of detail: as normal, or all full / all far stand-ins
 //   trainer --no-update             don't look for a newer release
+//   trainer --no-sound              don't open the sound card
 //   trainer --version               print the version
+//   trainer --fake                  don't look for a Bluetooth trainer
+//   trainer --ble-scan [secs]       list Bluetooth devices nearby, then exit
+//   trainer --ble-test [ADDRESS]    try the trainer: power, cadence, grade, resistance
 //
+// The game rides with the first FTMS trainer (a Zwift Hub) it finds over
+// Bluetooth, and the fake trainer until then or if it drops out.
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
-// wheel zoom, Space pause, F1 frame rate, Esc back to the menus.
+// wheel zoom, Space pause, M mute, F1 frame rate, Esc back to the menus.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -23,8 +31,12 @@
 #include <string>
 #include <vector>
 
+#include "ble.h"
+#include "ble_tool.h"
 #include "biome.h"
 #include "course.h"
+#include "control.h"
+#include "ftms.h"
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
@@ -41,8 +53,11 @@
 #include "rider.h"
 #include "rlgl.h"
 #include "sheet.h"
+#include "sound.h"
+#include "sound_settings.h"
 #include "stage.h"
 #include "updater.h"
+#include "view.h"
 #include "workout.h"
 
 namespace {
@@ -56,12 +71,13 @@ bool pressedAny(std::initializer_list<int> keys) {
 float msSince(Clock::time_point t) { return std::chrono::duration<float, std::milli>(Clock::now() - t).count(); }
 
 struct Args {
-  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed";
+  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed", lod = "auto";
   float secs = 0, zoom = 1, bench = 0;
   int difficulty = 100;
+  std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false, noUpdate = false;
+  bool windowed = false, low = false, noUpdate = false, fake = false, noSound = false;
   int screen = 0;  // which menu screen a --view menu shot shows
   std::string model;   // --view models: which models (all of them if empty)
   float yaw = 25, pitch = 24;
@@ -84,45 +100,19 @@ Args parse(int argc, char** argv) {
     else if (s == "--windowed") a.windowed = true;
     else if (s == "--low") a.low = true;
     else if (s == "--no-update") a.noUpdate = true;
+    else if (s == "--fake") a.fake = true;
+    else if (s == "--no-sound") a.noSound = true;
     else if (s == "--screen") a.screen = std::stoi(next());
     else if (s == "--model") a.model = next();
     else if (s == "--yaw") a.yaw = std::stof(next());
     else if (s == "--pitch") a.pitch = std::stof(next());
+    else if (s == "--lod") a.lod = next();
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
+    else if (s == "--trainer-mode") a.trainerMode = next();
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
   return a;
 }
-
-// The ride's road, stage after stage.
-struct Journey {
-  WorkoutStream stream;
-  bool classic = false;
-  int built = 0;           // stages handed out so far
-  float elevation = 1450;  // where the next stage starts
-  Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {}
-
-  Course nextCourse() {
-    Course c;
-    if (classic && built == 0) {
-      c = loadCourse(dataRoot() + "/courses/col_des_marmottes.json");
-    } else {
-      unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
-      Bike bike = Bike(stream.spec().bike);
-      std::vector<Segment> segs = stream.nextStage(3000);
-      if (bike == Bike::Mtb) segs = trailify(segs, seed);
-      c = makeCourse("", segs, elevation, seed);
-      c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
-      c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
-                           : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
-    }
-    c.bike = Bike(stream.spec().bike);
-    c.roadWidth = bikeWidth(c.bike);
-    elevation = c.startElevation + c.heightAt(c.length);
-    built++;
-    return c;
-  }
-};
 
 // Where the camera sits relative to what it looks at.
 Vector3 cameraOffset(float dist, float yawDeg, float pitchDeg) {
@@ -180,33 +170,36 @@ BlockView blockOf(const Stage& st) {
 long gDrawn[2] = {0, 0};
 
 void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D& cam, float viewRadius, float clock,
-               const Rider* rider, const Ride* ride, Matrix bike) {
-  Vector3 target = cam.target;
+               const Rider* rider, const Ride* ride, Matrix bike, const std::string& lod) {
   // A tile is drawn if it is near enough and some of it is inside this
-  // pass's view: the camera's, or the box the sun's shadow map covers.
-  // The pad is for what the wind sways and for the edge of the shadow blur.
-  Matrix viewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-  auto near = [&](const Tile& tile) {
-    Vector3 c = Vector3Scale(Vector3Add(tile.box.min, tile.box.max), 0.5f);
-    float half = std::max(tile.box.max.x - tile.box.min.x, tile.box.max.z - tile.box.min.z) / 2;
-    if (Vector2Distance({c.x, c.z}, {target.x, target.z}) >= viewRadius + half) return false;
-    if (!boxInView(tile.box, viewProj, 2.0f)) return false;
-    gDrawn[pass == Pass::Scene] += tile.mesh.triangleCount;
-    return true;
+  // pass's view (the camera's, or the box the sun's shadow map covers);
+  // close to the camera in full, further off as its far stand-ins.
+  TileView v;
+  v.viewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+  v.camViewProj = viewProjOf(cam, float(GetScreenWidth()) / float(GetScreenHeight()));
+  v.shadow = pass == Pass::Shadow;
+  v.target = cam.target;
+  v.viewRadius = viewRadius;
+  v.eye = cam.position;
+  v.forceFar = lod == "far";
+  v.forceNear = lod == "near";
+  auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
+    for (auto& tile : tiles)
+      if (const Mesh* m = tileMesh(tile, v, scenery)) {
+        gDrawn[pass == Pass::Scene] += m->triangleCount;
+        DrawMesh(*m, mat, MatrixIdentity());
+      }
   };
-  // What stands on the land throws short shadows (the land itself can
-  // throw long ones), so in the shadow pass a scenery tile is only worth
-  // drawing if it is within a shadow's length of what the camera sees.
-  const float kShadowReach = 20;
-  Matrix camViewProj = MatrixMultiply(
-      GetCameraMatrix(cam), MatrixPerspective(cam.fovy * DEG2RAD, double(GetScreenWidth()) / GetScreenHeight(), 1.0, 20000.0));
-  for (auto& tile : st.terrain->tiles)
-    if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
-  for (auto& tile : st.scenery.tiles) {
-    if (pass == Pass::Shadow && !boxInView(tile.box, camViewProj, kShadowReach)) continue;
-    if (near(tile)) DrawMesh(tile.mesh, mat, MatrixIdentity());
-  }
+  draw(st.terrain->tiles, false);
+  draw(st.scenery.tiles, true);
   if (pass == Pass::Scene) {
+    // The land out to the horizon: only in view of the camera (no shadows
+    // out there), however far away.
+    for (auto& tile : st.terrain->skirt)
+      if (boxInView(tile.box, v.viewProj, 2.0f)) {
+        gDrawn[1] += tile.mesh.triangleCount;
+        DrawMesh(tile.mesh, mat, MatrixIdentity());
+      }
     r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
     r.setWater(false);
@@ -222,12 +215,51 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
   if (rider && ride) rider->draw(mat, bike, *ride);
 }
 
+// How thick the summit crowd is at s: building over the last 450 m, where
+// the fans stand, and thinning on the way down.
+float crowdAt(const Course& c, float s) {
+  if (!c.isClimb()) return 0;
+  float top = c.summitAt();
+  return s < top ? smoothstep(top - 480, top - 30, s) : 1 - smoothstep(top, top + 150, s);
+}
+
+// The interval cues for the stage being ridden.
+struct StageCues {
+  sfx::CueTracker tracker;
+  std::vector<bool> efforts;
+  std::vector<float> targets, ends;
+  bool climb = false;
+  void stage(const Course& c) {
+    efforts.clear(), targets.clear(), ends.clear();
+    float at = 0;
+    for (auto& seg : c.segments) efforts.push_back(seg.effort), targets.push_back(seg.target), ends.push_back(at += seg.length);
+    climb = c.isClimb();
+    tracker.newStage();
+  }
+  void update(float s, float v) {
+    std::vector<sfx::Cue> out;
+    tracker.update(efforts, targets, ends, s, v, out);
+    for (sfx::Cue q : out) {
+      // A big climb's end is the summit, which has its own fanfare.
+      if (climb && (q == sfx::Cue::EndCountdown || q == sfx::Cue::EffortEnd)) continue;
+      sound::cue(q);
+    }
+  }
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
   auto t0 = Clock::now();
   for (int i = 1; i < argc; i++)
     if (std::string(argv[i]) == "--version") return std::printf("%s\n", trainerVersion()), 0;
+  // The Bluetooth checks, without a window.
+  for (int i = 1; i < argc; i++) {
+    std::string s = argv[i];
+    bool more = i + 1 < argc && argv[i + 1][0] != '-';
+    if (s == "--ble-scan") return bleScan(more ? std::atoi(argv[i + 1]) : 15);
+    if (s == "--ble-test") return bleTest(more ? argv[i + 1] : "");
+  }
   Args args = parse(argc, argv);
   bool shotMode = !args.shot.empty(), bench = args.bench > 0;
   SetTraceLogLevel(LOG_WARNING);
@@ -257,6 +289,8 @@ int main(int argc, char** argv) {
   renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
   Profiles profiles;
   profiles.load();
+  sfx::Mix mix = loadSoundSettings(profiles.dir());
+  if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
   update::Updater updater;
   if (!shotMode && !bench && !args.noUpdate) {
@@ -264,6 +298,15 @@ int main(int argc, char** argv) {
     updater.start(trainerVersion(), exePath(), api ? api : "");
   }
   bool restart = false;
+  // The real trainer, found and connected in the background.
+  std::unique_ptr<FtmsTrainer> hub;
+  if (!shotMode && !bench && !args.fake) {
+    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), FtmsTrainer::Options{});
+    hub->start();
+  }
+  bool hubLive = false;
+  TrainerAsk sent;        // what the trainer was last asked
+  bool haveSent = false;  // false: ask again, whatever it was
   std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
   std::printf("startup: window %.0f ms, models and shaders %.0f ms\n", tWindow, msSince(tp));
 
@@ -278,6 +321,8 @@ int main(int argc, char** argv) {
   Light light;
   Lens lens;
   Menu menu(profiles, hud);
+  menu.setSound(&mix, profiles.dir());
+  StageCues cues;
   menu.show(args.screen);
   enum class State { Menu, Loading, Riding, Results } state = State::Menu;
   RideLog log;
@@ -319,11 +364,25 @@ int main(int argc, char** argv) {
   auto tLoad = Clock::now();
 
   int rideCard = -1;  // which ride-screen card the ride came from, for saving a difficulty change
+  // How this ride uses the trainer (control.h), and what +/- change in each way.
+  TrainerMode tmode = TrainerMode::Hills;
+  int resistancePct = 30;
+  int ergPct = 100;  // ERG: every target as a share of the plan
+  bool young = false;
+  int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
   auto startRide = [&](const MenuResult& m) {
     journey = std::make_unique<Journey>(m.spec, m.classic);
     const Profile& p = profiles.list[size_t(profiles.last)];
     params.mass = p.mass();
-    params.difficulty = float(m.spec.difficulty) / 100.0f;
+    young = p.young();
+    tmode = young ? TrainerMode::Hills : TrainerMode(std::clamp(m.spec.control, 0, 2));
+    if (tmode == TrainerMode::Erg && !hasTargets(m.spec.mode)) tmode = TrainerMode::Hills;
+    gear = p.gears && tmode == TrainerMode::Hills ? kNeutralGear : 0;
+    resistancePct = std::clamp(m.spec.resistance, 0, 100);
+    ergPct = 100;
+    // The difficulty scales the hills the trainer makes; in the other modes
+    // the road rides as made.
+    params.difficulty = tmode == TrainerMode::Hills ? float(m.spec.difficulty) / 100.0f : 1.0f;
     params.crr = bikeCrr(Bike(m.spec.bike));
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
@@ -356,6 +415,7 @@ int main(int argc, char** argv) {
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
     m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
+    m.spec.control = args.trainerMode == "erg" ? 1 : args.trainerMode == "resistance" ? 2 : 0;
     m.spec.bike = args.bike == "mtb" ? 1 : 0;
     BiomeId b;
     m.spec.scenery = biomeFromKey(args.biome, &b) ? int(b) + 1 : 0;
@@ -384,6 +444,7 @@ int main(int argc, char** argv) {
     }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
+    sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;
   };
@@ -401,15 +462,50 @@ int main(int argc, char** argv) {
                 stage->index + 1, stage->course.name.c_str(), stage->course.length / 1000, stage->buildMs,
                 stage->uploadVerts, stage->uploadFrames, stage->uploadWorstMs, unloadMs);
     ride.s = std::max(0.0f, over);
+    stage->streamNear(stage->road.at(ride.s).pos, 0);  // normally already done too
     lastSeg = -1;
     summitShown = false;
+    if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
+    cues.stage(stage->course);
     nextF = buildStageAsync(journey->nextCourse(), stage->index + 1);
   };
 
   int frames = 0, shotFrames = 0;
   while (!WindowShouldClose() && !menu.quit && !restart) {
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
+    State frameState = state;  // for the menu sounds: not the key that ended a ride
     clock += dt;
+    // Ride the real trainer while it's there, the fake one otherwise.
+    if (hub && hub->live() != hubLive) {
+      hubLive = !hubLive;
+      haveSent = false;
+      if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
+      else hud.toast("Trainer disconnected", "Riding the fake trainer until it's back", 4);
+      std::printf("%s\n", hub->status().c_str());
+    }
+    Trainer& trainer = hubLive ? static_cast<Trainer&>(*hub) : fake;
+    if (hubLive) {
+      const bool riding = state == State::Riding && stage;
+      ControlInput ci;
+      ci.mode = riding ? tmode : TrainerMode::Hills;  // menus and results: a flat road
+      ci.course = riding ? &stage->course : nullptr;
+      ci.s = ride.s;
+      ci.difficulty = params.difficulty;
+      ci.ftp = profiles.list[size_t(profiles.last)].ftp * float(ergPct) / 100.0f;
+      ci.resistance = float(resistancePct) / 100.0f;
+      ci.paused = paused || confirmEnd;
+      ci.young = young;
+      ci.gear = gear;
+      ftms::Features f = hub->features();
+      ci.ergSupported = f.target == 0 || f.powerTarget();  // 0: it didn't say
+      TrainerAsk a = trainerAsk(ci);
+      if (!haveSent || a.differs(sent)) {
+        if (a.kind == TrainerAsk::Power) hub->setTargetPower(a.watts);
+        else if (a.kind == TrainerAsk::Level) hub->setResistance(a.level);
+        else hub->setGrade(a.grade, a.gear);
+        sent = a, haveSent = true;
+      }
+    }
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
     if (backdropF.valid() &&
         (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
@@ -436,15 +532,41 @@ int main(int argc, char** argv) {
     }
 
     if (state == State::Riding) {
-      if (IsKeyPressed(KEY_UP)) fake.target += 10;
-      if (IsKeyPressed(KEY_DOWN)) fake.target = std::max(0.0f, fake.target - 10);
+      // Up and Down: with virtual gears on, shift (and the fake trainer
+      // pushes 10 W more or less, as a rider would in a bigger gear);
+      // otherwise the fake trainer's power alone.
+      int du = (IsKeyPressed(KEY_UP) ? 1 : 0) - (IsKeyPressed(KEY_DOWN) ? 1 : 0);
+      if (du != 0 && gear > 0 && !shotMode) {
+        int was = gear;
+        gear = std::clamp(gear + du, 1, kGears);
+        if (gear != was) sound::cue(sfx::Cue::UiToggle);
+      }
+      if (du > 0) fake.target += 10;
+      if (du < 0) fake.target = std::max(0.0f, fake.target - 10);
       if (IsKeyPressed(KEY_O)) overview = !overview;
-      // Difficulty, any time: + and - in steps of 10%, kept for this
-      // profile's next ride of the same kind.
+      // + and -, any time: the difficulty in steps of 10%, kept for this
+      // profile's next ride of the same kind; in ERG every target power, 5%
+      // at a time, for this ride; in resistance mode the resistance, kept.
       int dd = (pressedAny({KEY_EQUAL, KEY_KP_ADD}) ? 1 : 0) - (pressedAny({KEY_MINUS, KEY_KP_SUBTRACT}) ? 1 : 0);
-      if (dd != 0 && !shotMode) {
+      if (dd != 0 && !shotMode && tmode == TrainerMode::Erg) {
+        ergPct = std::clamp(ergPct + dd * 5, 50, 150);
+        fake.ftp = profiles.list[size_t(profiles.last)].ftp * float(ergPct) / 100.0f;
+        sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
+        hud.toast("Target power " + std::to_string(ergPct) + "%",
+                  ergPct < 100 ? "Every target a little easier" : ergPct > 100 ? "Every target a little harder" : "Targets as planned", 2);
+      } else if (dd != 0 && !shotMode && tmode == TrainerMode::Resistance) {
+        resistancePct = std::clamp(resistancePct + dd * 5, 0, 100);
+        sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
+        hud.toast("Resistance " + std::to_string(resistancePct) + "%", dd > 0 ? "Harder to turn" : "Easier to turn", 2);
+        Profile& p = profiles.list[size_t(profiles.last)];
+        if (rideCard >= 0 && rideCard < kRideCards) {
+          p.rides[size_t(rideCard)].resistance = resistancePct;
+          profiles.save();
+        }
+      } else if (dd != 0 && !shotMode) {
         int pct = std::clamp(int(std::lround(params.difficulty * 10)) * 10 + dd * 10, 0, 150);
         params.difficulty = float(pct) / 100.0f;
+        sound::cue(dd > 0 ? sfx::Cue::Harder : sfx::Cue::Easier);
         hud.toast("Difficulty " + std::to_string(pct) + "%",
                   pct < 100 ? "Hills feel easier" : pct > 100 ? "Hills feel harder" : "Hills as they are", 2);
         Profile& p = profiles.list[size_t(profiles.last)];
@@ -453,8 +575,13 @@ int main(int argc, char** argv) {
           profiles.save();
         }
       }
-      if (IsKeyPressed(KEY_SPACE)) paused = !paused;
+      if (IsKeyPressed(KEY_SPACE)) paused = !paused, sound::cue(sfx::Cue::UiToggle);
       if (IsKeyPressed(KEY_F1)) showFps = !showFps;
+      if (IsKeyPressed(KEY_M)) {
+        mix.muted = !mix.muted;
+        saveSoundSettings(profiles.dir(), mix);
+        hud.toast(mix.muted ? "Sound off" : "Sound on", "M to turn it " + std::string(mix.muted ? "back on" : "off"), 2);
+      }
       if (confirmEnd) {
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_Y)) endRide();
         else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_N)) confirmEnd = false;
@@ -465,15 +592,22 @@ int main(int argc, char** argv) {
     }
     if (state == State::Riding) {
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
-      if (!paused && !confirmEnd && !shotMode) ride.step(stage->course, fake.watts(stage->course, ride), dt, params);
+      if (!paused && !confirmEnd && !shotMode)
+        ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
-      // The next stage, once built, goes up to the GPU a slice a frame.
+      if (!paused && !confirmEnd && trans < 0) cues.update(ride.s, ride.v);
+      // Full detail round the rider, sent a few tiles a frame as they come
+      // into range; then, with what's left of the frame's budget, the next
+      // stage once it's built: all of it but full detail, then full detail
+      // round its start.
+      long left = kUploadBudget - stage->streamNear(stage->road.at(ride.s).pos, shotMode ? 0 : kUploadBudget);
       if (!next && nextF.valid() && nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         next = nextF.get();
-      if (next) next->uploadSome(kUploadBudget);
+      if (next && left > 0 && !next->uploadSome(left)) left = 0;
+      if (next && left > 0) next->streamNear(next->road.at(0).pos, left);
       // Off the end of the stage: fly out, swap, fly in.
-      if (ride.s > stage->course.length && trans < 0 && next && next->uploaded) trans = 0;
+      if (ride.s > stage->course.length && trans < 0 && next && next->uploaded && next->nearPending == 0) trans = 0;
       ride.s = std::min(ride.s, stage->road.last() - 20);
       if (trans >= 0) {
         float before = trans;
@@ -499,6 +633,7 @@ int main(int argc, char** argv) {
         std::snprintf(sub, sizeof sub, "%s  \xC2\xB7  %d m", stage->course.name.c_str(),
                       int(std::lround(stage->course.startElevation + stage->course.top())));
         hud.toast("Summit!", sub, 6);
+        sound::cue(sfx::Cue::Summit);
       }
     }
 
@@ -533,7 +668,34 @@ int main(int argc, char** argv) {
       lens.fade = trans >= 0 ? smoothstep(0.3f, 0.5f, 0.5f - std::fabs(trans - 0.5f)) : 0.0f;
     }
 
-    if (view) light = biome(view->course.biome).light;
+    if (view) {
+      light = biome(view->course.biome).light;
+      const Terrain& t = *view->terrain;
+      renderer.setHorizon({t.centreX, t.centreZ}, t.horizonStart, t.horizonEnd);
+    }
+
+    // Sound: what's around, the bike if riding, and the keys in the menus.
+    {
+      sfx::Scene sc;
+      if (view) sc.biome = int(view->course.biome);
+      if (state == State::Riding) {
+        sc.riding = true;
+        sc.paused = paused || confirmEnd;
+        sc.mtb = stage->course.bike == Bike::Mtb;
+        sc.speed = ride.v, sc.cadence = ride.cadence, sc.power = ride.power;
+        sc.grade = stage->course.gradeAt(ride.s);
+        sc.crowd = crowdAt(stage->course, ride.s);
+      }
+      sound::scene(sc);
+      sound::mix(mix);
+      if (frameState == state && (state == State::Menu || state == State::Results)) {
+        if (pressedAny({KEY_UP, KEY_DOWN, KEY_TAB})) sound::cue(sfx::Cue::UiMove);
+        if (pressedAny({KEY_LEFT, KEY_RIGHT})) sound::cue(sfx::Cue::UiToggle);
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+          sound::cue(sfx::Cue::UiSelect);
+        if (IsKeyPressed(KEY_ESCAPE)) sound::cue(sfx::Cue::UiBack);
+      }
+    }
     if (!shotMode && !bench) strava.poll(profiles);
     BeginDrawing();
     ClearBackground(light.skyTop);
@@ -543,7 +705,7 @@ int main(int argc, char** argv) {
       bool withRider = state == State::Riding;
       renderer.frame(cam, cam.target, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
         drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock,
-                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike);
+                  withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike, args.lod);
       });
     } else {
       DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), light.skyTop, light.skyHorizon);
@@ -574,7 +736,8 @@ int main(int argc, char** argv) {
         RideSummary sum = log.summary(ride);
         sum.feel = f;
         if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
-        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards) {
+        // (Only hills use the difficulty; the other modes have their own +/-.)
+        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards && tmode == TrainerMode::Hills) {
           int& d = p.rides[size_t(rideCard)].difficulty;
           d = nextDifficulty(int(std::lround(params.difficulty * 100)), f);
         }
@@ -583,8 +746,21 @@ int main(int argc, char** argv) {
         menu.show(3);  // back to the ride screen
       }
     } else if (blend > 0.5f) {
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty,
-               profiles.list[size_t(profiles.last)].ftp);
+      const float ftp = profiles.list[size_t(profiles.last)].ftp * float(ergPct) / 100.0f;
+      std::string note;
+      if (tmode == TrainerMode::Erg) {
+        const Segment* seg = stage->course.segmentAt(ride.s);
+        bool holding = seg && seg->target > 0 && (!hubLive || sent.kind == TrainerAsk::Power);
+        note = holding ? "ERG: the trainer holds the power" : seg && seg->target < 0 ? "ERG off for the sprint" : "ERG off: riding the hills";
+        if (ergPct != 100) note += "  \xC2\xB7  " + std::to_string(ergPct) + "%";
+      } else if (tmode == TrainerMode::Resistance) {
+        note = "Fixed resistance " + std::to_string(resistancePct) + "%";
+      } else if (gear > 0) {
+        note = "Gear " + std::to_string(gear) + " of " + std::to_string(kGears);
+        if (std::fabs(params.difficulty - 1) > 0.01f)
+          note += "  \xC2\xB7  difficulty " + std::to_string(int(std::lround(params.difficulty * 100))) + "%";
+      }
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
         hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
@@ -625,6 +801,7 @@ int main(int argc, char** argv) {
   if (riderLoaded) rider.unload();
   hud.unload();
   renderer.unload();
+  sound::stop();
   CloseWindow();
   return restart ? 42 : 0;
 }

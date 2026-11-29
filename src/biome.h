@@ -35,7 +35,7 @@ struct Biome {
 
   // The land.
   Color grassA, grassB, grassDark, meadow, turf, rockA, rockB, snow, sand, verge;
-  Color strata[4], topsoil, waterTop, waterSide;
+  Color strata[4], waterTop;  // strata: the bands in cliff faces
   float relief = 1;     // hills away from the road
   float mountains = 1;  // the mountains at the block's edges
   float lakes = 1;      // how readily hollows fill with water

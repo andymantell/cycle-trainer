@@ -2,6 +2,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <vector>
+
+#include "biome.h"
+#include "paths.h"
 
 void Stage::queueAll() {
   if (queued_) return;
@@ -23,25 +28,60 @@ bool Stage::uploadSome(long budget) {
 
 void Stage::upload() { uploadSome(0); }
 
+long Stage::streamNear(Vector3 f, long budget) {
+  if (!uploaded) return 0;
+  auto dist = [&](const Tile& t) {
+    float dx = std::max({t.box.min.x - f.x, 0.0f, f.x - t.box.max.x}), dz = std::max({t.box.min.z - f.z, 0.0f, f.z - t.box.max.z});
+    return std::sqrt(dx * dx + dz * dz);
+  };
+  std::vector<std::pair<float, Tile*>> want;
+  for (auto& t : scenery.tiles) {
+    float d = dist(t);
+    if (t.mesh.vboId && d > kStreamOut) {
+      nearResident -= t.mesh.vertexCount;
+      UnloadMesh(t.mesh);
+      t.mesh = Mesh{};
+    } else if (!t.mesh.vboId && t.nearSrc && d < kStreamIn) {
+      want.push_back({d, &t});
+    }
+  }
+  std::sort(want.begin(), want.end(), [](auto& a, auto& b) { return a.first < b.first; });
+  long sent = 0;
+  nearPending = 0;
+  for (auto& [d, t] : want) {
+    long n = long(t->nearSrc->pos.size());
+    if (budget > 0 && sent > 0 && sent + n > budget) {
+      nearPending += n;
+      continue;
+    }
+    t->mesh = t->nearSrc->upload();
+    sent += n;
+  }
+  nearResident += sent;
+  return sent;
+}
+
 void Stage::unload() {
   if (!queued_) return;
   queue_.clear();
   terrain->unload();
   scenery.unload();
   queued_ = uploaded = false;
+  nearPending = -1;
+  nearResident = 0;
   uploadFrames = 0;
   uploadVerts = 0;
   uploadWorstMs = 0;
 }
 
-std::unique_ptr<Stage> buildStage(Course course, int index) {
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim) {
   auto t0 = std::chrono::steady_clock::now();
   auto st = std::make_unique<Stage>();
   st->index = index;
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
   st->terrain = std::make_unique<Terrain>(st->course, st->road);
-  st->scenery = buildScenery(st->course, st->road, *st->terrain);
+  st->scenery = buildScenery(st->course, st->road, *st->terrain, trim);
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
@@ -64,4 +104,25 @@ std::string colName(unsigned seed) {
   unsigned a = seed % 6, b = (seed / 6) % 6;
   std::string first = kFirst[a];
   return first + (first.back() == '\'' ? "" : " ") + kSecond[a][b];
+}
+
+Course Journey::nextCourse() {
+  Course c;
+  if (classic && built == 0) {
+    c = loadCourse(dataRoot() + "/courses/col_des_marmottes.json");
+  } else {
+    unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
+    Bike bike = Bike(stream.spec().bike);
+    std::vector<Segment> segs = stream.nextStage(3000);
+    if (bike == Bike::Mtb) segs = trailify(segs, seed);
+    c = makeCourse("", segs, elevation, seed);
+    c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
+    c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
+                         : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
+  }
+  c.bike = Bike(stream.spec().bike);
+  c.roadWidth = bikeWidth(c.bike);
+  elevation = c.startElevation + c.heightAt(c.length);
+  built++;
+  return c;
 }

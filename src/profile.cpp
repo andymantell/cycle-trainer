@@ -28,7 +28,8 @@ json rideJson(const WorkoutSpec& w) {
           {"hill_grade", w.hillGrade}, {"warm_min", w.warmMin},
           {"cool_min", w.coolMin},    {"difficulty", w.difficulty},
           {"same_route", w.sameRoute}, {"seed", w.seed},
-          {"bike", w.bike},           {"scenery", w.scenery}};
+          {"bike", w.bike},           {"scenery", w.scenery},
+          {"control", w.control},     {"resistance", w.resistance}};
 }
 void readRide(const json& j, WorkoutSpec& w) {
   w.minutes = j.value("minutes", w.minutes);
@@ -49,6 +50,8 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.seed = j.value("seed", w.seed);
   w.bike = j.value("bike", w.bike);
   w.scenery = j.value("scenery", w.scenery);
+  w.control = std::clamp(j.value("control", w.control), 0, 2);
+  w.resistance = std::clamp(j.value("resistance", w.resistance), 0, 100);
 }
 }  // namespace
 
@@ -76,6 +79,7 @@ void Profiles::load() {
         pr.ftp = p.value("ftp", pr.ftp);
         pr.age = p.value("age", 0);
         pr.jersey = p.value("jersey", 0) % kJerseyCount;
+        pr.gears = p.value("gears", false);
         pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
         auto rides = p.value("rides", json::array());
         for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
@@ -133,6 +137,7 @@ void Profiles::save() {
                              {"ftp", p.ftp},
                              {"age", p.age},
                              {"jersey", p.jersey},
+                             {"gears", p.gears},
                              {"strava",
                               {{"enabled", p.strava.enabled},
                                {"athlete", p.strava.athlete},

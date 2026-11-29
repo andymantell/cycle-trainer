@@ -21,11 +21,30 @@ struct Scenery {
   std::vector<Tile> tiles;
   Mesh clouds[2]{};
   std::vector<Cloud> cloudList;
-  TiledSoup soup{64};
+  TiledSoup soup{64, true};  // full detail and far stand-ins
+  float nearReach = 0;       // full detail kept this far from the road (metres)
 
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
+  // (Both send the far layer only: Stage::streamNear sends full detail.)
   void unload();
 };
 
-Scenery buildScenery(const Course& c, const Road& road, const Terrain& t);
+// Full detail out from the road: always as far as the riding camera sees
+// at its usual zoom (it draws tiles up to about 210 m from the road), then
+// further while the stage's full detail stays inside the budget, up to as
+// far as it sees zoomed all the way out (about 370 m). Past that, tiles
+// have only their far stand-ins (see kLodDistance).
+constexpr long kNearBudget = 2500000;
+constexpr float kNearReachMin = 220;
+constexpr float kNearReach = 380;
+
+// Full detail is on the GPU only for the tiles within kStreamIn metres of
+// the rider (in x and z): sent a few a frame as they come into range, and
+// freed once they're kStreamOut behind. The riding camera draws tiles up
+// to about 370 m from the rider, so they're there before they're needed.
+constexpr float kStreamIn = 420;
+constexpr float kStreamOut = 520;
+
+// trim false keeps full detail everywhere (as before the budget), to compare.
+Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true);

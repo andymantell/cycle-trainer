@@ -202,9 +202,53 @@ int main() {
         UploadQueue q;
         t.queueUpload(q);
         CHECK(q.queuedCost() == long(t.vertexCount()));
-        CHECK(q.pending() == t.tiles.size() + 1);  // the tiles and the water
+        CHECK(q.pending() == t.tiles.size() + t.skirt.size() + 1);  // the tiles, the land beyond, the water
         CHECK(q.pending() > 10);
         CHECK(q.largestJob() <= kUploadBudget);
+        // The land carries on past the block to the horizon (no "slice of
+        // land"): it starts on the block's own edge, so there is no gap;
+        // it goes out past where the haze has hidden everything, all the
+        // way round; and it stays cheap for the old laptop's GPU.
+        {
+          size_t tris = t.skirtVertexCount() / 3;
+          if (getenv("DEBUG_WORLD")) std::printf("biome %d bike %d: %zu skirt triangles, %zu block\n", k, int(bike), tris,
+                                                 (t.vertexCount() - t.skirtVertexCount()) / 3);
+          CHECK(tris > 3000 && tris < 45000);
+          float cx = (t.minX + t.maxX) / 2, cz = (t.minZ + t.maxZ) / 2;
+          std::set<std::pair<long, long>> onEdge;
+          std::vector<float> outer(36, 0);
+          int inside = 0, farLake = 0, far = 0, farSea = 0;
+          for (const Soup* s : t.skirtSoup().soups())
+            for (Vector3 p : s->pos) {
+              CHECK(std::isfinite(p.y));
+              if (t.inside(p.x, p.z, 0.05f)) inside++;
+              if (p.x <= t.minX + 0.01f || p.x >= t.maxX - 0.01f || p.z <= t.minZ + 0.01f || p.z >= t.maxZ - 0.01f)
+                onEdge.insert({std::lround(p.x * 10), std::lround(p.z * 10)});
+              float r = std::hypot(p.x - cx, p.z - cz);
+              int sector = std::clamp(int((std::atan2(p.z - cz, p.x - cx) + 3.14159265f) / 6.2831853f * 36), 0, 35);
+              outer[size_t(sector)] = std::max(outer[size_t(sector)], r);
+              float out = std::max({t.minX - p.x, p.x - t.maxX, t.minZ - p.z, p.z - t.maxZ});
+              if (out > 2000) far++, farSea += p.y < t.waterY - 5;
+              if (out > 300 && p.y < t.waterY) farLake++;
+            }
+          CHECK(inside == 0);
+          // Every vertex along the block's edge is shared with the land beyond.
+          int missing = 0;
+          for (float x = t.minX; x <= t.maxX + 0.01f; x += (t.maxX - t.minX) / 37)
+            for (float z : {t.minZ, t.maxZ}) {
+              bool found = false;
+              for (auto& e : onEdge)
+                found |= std::fabs(e.first / 10.0f - x) < 12 && std::fabs(e.second / 10.0f - z) < 0.2f;
+              missing += !found;
+            }
+          CHECK(missing == 0);
+          CHECK(onEdge.size() > size_t(2 * ((t.maxX - t.minX) + (t.maxZ - t.minZ)) / 6));
+          for (float r : outer) CHECK(r > t.horizonEnd);
+          CHECK(t.horizonStart > (t.maxX - t.minX) / 2 + 2000);
+          CHECK(t.horizonEnd > t.horizonStart);
+          if (BiomeId(k) == BiomeId::Coast) CHECK(farSea > far * 0.6f);  // open sea out to the horizon
+          else CHECK(farLake == 0);  // (a far lake's shore would flicker)
+        }
         if (BiomeId(k) == BiomeId::Coast) {
           // The block's corners are sea.
           CHECK(t.heightAt(t.minX + 5, t.minZ + 5) < t.waterY);

@@ -1,0 +1,177 @@
+// A smart trainer over Bluetooth's Fitness Machine Service (FTMS), as the
+// Zwift Hub and most current trainers speak it.
+//
+// The protocol (Bluetooth SIG, Fitness Machine Service 1.0):
+//   0x1826  the service
+//   0x2AD2  Indoor Bike Data, notified: power, cadence, speed...
+//   0x2AD9  Control Point, written and indicated: take control, set a
+//           grade (simulation), a resistance level or a power (ERG)
+//   0x2ADA  Machine Status, notified: what the trainer changed
+//   0x2ACC  Feature, read: what it can measure and be set to
+//   0x2AD6  Supported Resistance Level Range, read
+//
+// FtmsTrainer finds the trainer, connects, takes control and keeps the
+// latest grade or resistance sent, one command at a time as the protocol
+// asks, reconnecting if the trainer drops out.
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "ble.h"
+#include "trainer.h"
+
+namespace ftms {
+
+constexpr const char* kService = "1826";
+constexpr const char* kBikeData = "2ad2";
+constexpr const char* kControl = "2ad9";
+constexpr const char* kStatus = "2ada";
+constexpr const char* kFeature = "2acc";
+constexpr const char* kResistanceRange = "2ad6";
+
+// Control point op codes.
+enum Op : uint8_t {
+  RequestControl = 0x00,
+  Reset = 0x01,
+  SetResistance = 0x04,
+  SetPower = 0x05,
+  StartResume = 0x07,
+  SetSimulation = 0x11,
+  Response = 0x80,
+};
+enum Result : uint8_t { Success = 1, NotSupported = 2, InvalidParameter = 3, Failed = 4, NotPermitted = 5 };
+
+// One Indoor Bike Data notification. Fields the trainer didn't send are empty.
+struct BikeData {
+  std::optional<float> speedKmh, avgSpeedKmh, cadence, avgCadence;
+  std::optional<int> distanceM, resistance, power, avgPower, heartRate, elapsedS;
+};
+// False if the bytes are too short for the fields their flags claim.
+bool parseBikeData(const Bytes& b, BikeData* out);
+
+struct Features {
+  uint32_t machine = 0, target = 0;
+  bool cadence() const { return machine & (1u << 1); }
+  bool power() const { return machine & (1u << 14); }
+  bool resistanceTarget() const { return target & (1u << 2); }
+  bool powerTarget() const { return target & (1u << 3); }
+  bool simulation() const { return target & (1u << 13); }
+};
+bool parseFeatures(const Bytes& b, Features* out);
+
+struct ResistanceRange {
+  float min = 0, max = 100, step = 1;  // the spec's units of 0.1, already scaled
+};
+bool parseResistanceRange(const Bytes& b, ResistanceRange* out);
+
+Bytes requestControl();
+Bytes startResume();
+Bytes reset();
+// Simulation: wind m/s, grade %, rolling resistance coefficient, wind
+// resistance kg/m (0.5 * air density * CdA).
+Bytes simulation(float gradePct, float crr = 0.005f, float cw = 0.18f, float windMs = 0);
+// The simulation that makes the trainer push `factor` times as hard as it
+// would on this grade, for a virtual gear (see gearFactor in control.h):
+// the grade and drag scaled, and the rolling resistance folded into the
+// grade, so the gear is felt on the flat even by a trainer that ignores
+// the coefficients. The trainer pushes about m g (grade + crr) + cw v^2.
+struct Simulation {
+  float grade, crr, cw;
+};
+Simulation gearedSimulation(float gradePct, float factor, float crr, float cw);
+// A resistance level in the trainer's own units (see ResistanceRange).
+Bytes resistance(float level);
+Bytes targetPower(int watts);
+
+// A control point indication: 0x80, the op code it answers, the result.
+struct Reply {
+  uint8_t op = 0, result = 0;
+};
+bool parseReply(const Bytes& b, Reply* out);
+const char* resultName(uint8_t result);
+
+}  // namespace ftms
+
+// Whether a device seen in a scan looks like an FTMS trainer.
+bool looksLikeTrainer(const BleDevice& d);
+
+class FtmsTrainer : public Trainer {
+ public:
+  enum class State { Off, NoBluetooth, Scanning, Connecting, Setup, Ready };
+  struct Options {
+    std::string address;      // connect to this one; empty: the first trainer seen
+    float crr = 0.005f;       // sent with each grade
+    float cw = 0.18f;         // kg/m
+    double minGap = 1.0;      // s between grade updates
+    double replyTimeout = 3;  // s to wait for a control point reply
+    double staleAfter = 3;    // s without data before power reads as zero
+    bool verbose = false;     // log every reply, not just failures (the --ble-test tool)
+  };
+
+  FtmsTrainer(std::unique_ptr<BleCentral> ble, Options o);
+  ~FtmsTrainer() override;
+  // Starts looking for the trainer in the background.
+  void start();
+
+  // Trainer.
+  std::string name() const override;
+  float watts(const Course&, const Ride&) override { return power(); }
+  float cadence() const override;
+  void setGrade(float pct, float gear = 1) override;
+  void setResistance(float level) override;
+
+  // Also callable from any thread.
+  void setTargetPower(int watts);
+  float power() const;
+  bool live() const { return state() == State::Ready && fresh(); }
+  State state() const { return state_.load(); }
+  std::string address() const;
+  ftms::Features features() const;
+  ftms::ResistanceRange resistanceRange() const;
+  // A short line for logs and the HUD: "Zwift Hub: 182 W 88 rpm".
+  std::string status() const;
+  // The last few things that happened, for the --ble-test tool.
+  std::vector<std::string> takeLog();
+
+ private:
+  struct Command {
+    enum Kind { Control, Start, Grade, Resistance, Power } kind;
+    Bytes bytes;
+  };
+  // All of these run on the central's thread.
+  void scan();
+  void found(const BleDevice& d);
+  void connected(bool ok, const std::string& err);
+  void setup(int step);
+  void dropped();
+  void tick();
+  void pump();
+  void reply(const Bytes& b);
+  void enqueue(Command c);
+  void log(const std::string& s);
+  bool fresh() const;
+
+  std::unique_ptr<BleCentral> ble_;
+  Options opt_;
+  std::atomic<State> state_{State::Off};
+  bool scanning_ = false, inFlight_ = false, haveControl_ = false;
+  double sentAt_ = 0, lastGradeAt_ = -1e9, retryAt_ = 0;
+  std::deque<Command> queue_;
+  std::optional<float> wantGrade_, sentGrade_;
+  float wantGear_ = 1, sentGear_ = 1;
+  int controlTries_ = 0;
+
+  mutable std::mutex m_;  // guards what other threads read
+  std::string name_, address_;
+  float power_ = 0, cadence_ = -1;
+  double dataAt_ = -1e9;
+  ftms::Features features_;
+  ftms::ResistanceRange range_;
+  std::vector<std::string> log_;
+};

@@ -9,6 +9,7 @@
 #include "profile.h"
 #include "ride_log.h"
 #include "strava_login.h"
+#include "synth.h"
 #include "workout.h"
 
 struct MenuResult {
@@ -26,10 +27,12 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound
+  // The sound levels the sound screen changes, and where they're kept.
+  void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -49,6 +52,9 @@ class Menu {
 
   void profilesScreen();
   void historyScreen();
+  void soundScreen();
+  sfx::Mix* mix_ = nullptr;
+  std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
   void editScreen();
   void stravaScreen();
