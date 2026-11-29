@@ -7,6 +7,7 @@
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
+//   trainer ... --fps               start with the frame-time panel (F1) showing
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer ... --trainer-mode M    hills (default), erg or resistance
 //   trainer ... --lod auto|near|far  level of detail: as normal, or all full / all far stand-ins
@@ -44,6 +45,8 @@
 #include "course.h"
 #include "control.h"
 #include "ftms.h"
+#include "frame_stats.h"
+#include "gpu_timer.h"
 #include "guidance.h"
 #include "ghost.h"
 #include "hud.h"
@@ -91,7 +94,7 @@ struct Args {
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false, noUpdate = false, fake = false, noSound = false, ghost = false;
+  bool windowed = false, low = false, noUpdate = false, fps = false, fake = false, noSound = false, ghost = false;
   int screen = 0;  // which menu screen a --view menu shot shows
   std::string model;   // --view models: which models (all of them if empty)
   float yaw = 25, pitch = 24;
@@ -115,6 +118,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--windowed") a.windowed = true;
     else if (s == "--low") a.low = true;
     else if (s == "--no-update") a.noUpdate = true;
+    else if (s == "--fps") a.fps = true;
     else if (s == "--fake") a.fake = true;
     else if (s == "--no-sound") a.noSound = true;
     else if (s == "--ghost") a.ghost = true;
@@ -471,10 +475,16 @@ int main(int argc, char** argv) {
   cam.fovy = 18;
   cam.projection = CAMERA_PERSPECTIVE;
   float zoom = args.zoom, clock = 0, intro = 0, trans = -1, loadT = 0;
-  bool paused = false, overview = args.view == "overview", showFps = false;
+  bool paused = false, overview = args.view == "overview", showFps = args.fps;
   int lastSeg = -1;
   bool summitShown = false;
-  std::vector<float> frameMs;
+  std::vector<float> frameMs, gpuMs;
+  // F1's frame-time panel (and --bench): CPU and GPU time a frame.
+  FrameStats frameStats;
+  GpuTimer gpuTimer;
+  if (!gpuTimer.init()) std::printf("No GPU timer queries: the frame panel shows CPU time only\n");
+  double frameStart = GetTime();
+  long drawnBefore[2] = {0, 0};
   auto tLoad = Clock::now();
 
   int rideCard = -1;  // which ride-screen card the ride came from, for saving a difficulty change
@@ -743,6 +753,7 @@ int main(int argc, char** argv) {
 
   int frames = 0, shotFrames = 0;
   while (!WindowShouldClose() && !menu.quit && !restart) {
+    const bool timing = (showFps || bench) && state == State::Riding;
     float dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
     State frameState = state;  // for the menu sounds: not the key that ended a ride
     clock += dt;
@@ -1073,6 +1084,7 @@ int main(int argc, char** argv) {
     }
     if (!shotMode && !bench) strava.poll(profiles);
     BeginDrawing();
+    if (timing) gpuTimer.begin();
     ClearBackground(light.skyTop);
     if (view) {
       float viewRadius = Vector3Distance(cam.position, cam.target) * 0.55f + 120;
@@ -1180,8 +1192,8 @@ int main(int argc, char** argv) {
         guide.step = stepAt({&stage->course, next ? &next->course : nullptr}, ride.s, pace);
         guide.step.progress = StepTimer::progress(stepTimer.elapsed(*seg, ride.time), guide.step.left);
       }
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note,
-               &guide);
+      hud.draw(stage->course, ride, stage->index, params.difficulty, ftp, note, &guide);
+      if (showFps) hud.framePanel(frameLines(frameStats.summary(GetMonitorRefreshRate(GetCurrentMonitor()))));
       if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
@@ -1191,11 +1203,32 @@ int main(int argc, char** argv) {
                  W / 2, H / 2 + 20 * k, 28 * k, kSoft, 1);
       }
     }
+    if (timing) {
+      rlDrawRenderBatchActive();  // the HUD's 2D batch, so the GPU time covers it
+      gpuTimer.end();
+    }
+    double cpuEnd = GetTime();
     EndDrawing();
     frames++;
+    {
+      double now = GetTime();
+      if (timing) {
+        FrameSample f;
+        f.frameMs = float((now - frameStart) * 1000);
+        f.cpuMs = float((cpuEnd - frameStart) * 1000);
+        f.gpuMs = gpuTimer.lastMs();
+        f.shadowTris = gDrawn[0] - drawnBefore[0], f.sceneTris = gDrawn[1] - drawnBefore[1];
+        frameStats.add(f);
+      } else {
+        frameStats.clear();
+      }
+      frameStart = now;
+      drawnBefore[0] = gDrawn[0], drawnBefore[1] = gDrawn[1];
+    }
     if (bench && state == State::Riding) {
-      if (frameMs.empty()) gDrawn[0] = gDrawn[1] = 0;
+      if (frameMs.empty()) gDrawn[0] = gDrawn[1] = drawnBefore[0] = drawnBefore[1] = 0;
       frameMs.push_back(GetFrameTime() * 1000);
+      if (gpuTimer.lastMs() >= 0) gpuMs.push_back(gpuTimer.lastMs());
       if (ride.time > args.bench) break;
     }
     if (shotMode && state != State::Loading && ++shotFrames == 3) {
@@ -1215,6 +1248,15 @@ int main(int argc, char** argv) {
     std::printf("bench: %zu frames at %dx%d, average %.1f ms (%.0f fps), median %.1f ms, 95th %.1f ms, worst %.1f ms\n",
                 v.size(), GetScreenWidth(), GetScreenHeight(), avg, 1000 / avg, v[v.size() / 2],
                 v[size_t(float(v.size()) * 0.95f)], v.back());
+    if (gpuMs.size() > 40) {
+      std::vector<float> g(gpuMs.begin() + 30, gpuMs.end());
+      std::sort(g.begin(), g.end());
+      float gavg = 0;
+      for (float x : g) gavg += x;
+      gavg /= float(g.size());
+      std::printf("bench: GPU %.1f ms a frame on average, median %.1f ms, 95th %.1f ms\n", gavg, g[g.size() / 2],
+                  g[size_t(float(g.size()) * 0.95f)]);
+    }
   }
   if (nextF.valid()) nextF.wait();
   if (backdropF.valid()) backdropF.wait();
@@ -1223,6 +1265,7 @@ int main(int argc, char** argv) {
   if (backdrop) backdrop->unload();
   if (riderLoaded) rider.unload();
   if (ghostLoaded) ghostRider.unload();
+  gpuTimer.unload();
   hud.unload();
   renderer.unload();
   sound::stop();

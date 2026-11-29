@@ -2,6 +2,7 @@
 // the finished frame; and the text helpers the menus share.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "course.h"
 #include "guidance.h"
@@ -22,8 +23,10 @@ class Hud {
  public:
   void load();
   void unload();
-  void draw(const Course& c, const Ride& r, int stage, float fps, float difficulty = 1, float ftp = 0,
+  void draw(const Course& c, const Ride& r, int stage, float difficulty = 1, float ftp = 0,
             const std::string& trainerNote = "", const HudGuide* guide = nullptr);
+  // F1's frame-time panel (see frame_stats.h), one line each.
+  void framePanel(const std::vector<std::string>& lines) const;
   void toast(const std::string& title, const std::string& sub, float secs = 5);
   static Color gradeColour(float grade);
   static Color zoneColour(int zone);

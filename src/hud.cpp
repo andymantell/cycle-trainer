@@ -71,7 +71,7 @@ void Hud::toast(const std::string& title, const std::string& sub, float secs) {
   toastLeft_ = toastTotal_ = secs;
 }
 
-void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty, float ftp,
+void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, float ftp,
                const std::string& trainerNote, const HudGuide* guide) {
   const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
   char buf[96];
@@ -273,8 +273,16 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
     text(toastTitle_, W / 2, top, 84 * k, ColorAlpha(kInk, a), 1);
     if (!toastSub_.empty()) text(toastSub_, W / 2, top + 104 * k, 32 * k, ColorAlpha(kSoft, a), 1);
   }
-  if (fps > 0) {
-    std::snprintf(buf, sizeof buf, "%d fps", int(fps));
-    text(buf, W - 20 * k, H - 36 * k, 20 * k, {255, 255, 255, 180}, -1);
-  }
+}
+
+void Hud::framePanel(const std::vector<std::string>& lines) const {
+  if (lines.empty()) return;
+  float k = GetScreenHeight() / 1080.0f, size = 22 * k, gap = 28 * k, w = 0;
+  for (const std::string& l : lines) w = std::max(w, measure(l, size));
+  w += 28 * k;
+  // Bottom right, clear of the stage profile along the bottom.
+  float h = gap * float(lines.size()) + 18 * k, x = GetScreenWidth() - w - 20 * k, y = GetScreenHeight() - h - 180 * k;
+  panel({x, y, w, h}, {30, 32, 36, 200});
+  for (size_t i = 0; i < lines.size(); i++)
+    text(lines[i], x + 14 * k, y + 10 * k + gap * float(i), size, {245, 245, 240, 255});
 }
