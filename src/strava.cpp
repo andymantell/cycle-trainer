@@ -20,7 +20,9 @@ bool postToken(const std::string& form, nlohmann::json& body, std::string& error
   CURL* curl = curl_easy_init();
   if (!curl) return error = "no curl", false;
   std::string reply;
-  curl_easy_setopt(curl, CURLOPT_URL, "https://www.strava.com/oauth/token");
+  // $CYCLE_TRAINER_STRAVA_OAUTH: a stand-in token endpoint, for tests.
+  const char* env = std::getenv("CYCLE_TRAINER_STRAVA_OAUTH");
+  curl_easy_setopt(curl, CURLOPT_URL, env && *env ? env : "https://www.strava.com/oauth/token");
   curl_easy_setopt(curl, CURLOPT_POSTFIELDS, form.c_str());
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &reply);
