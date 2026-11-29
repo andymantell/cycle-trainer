@@ -41,6 +41,7 @@ class Menu {
   bool confirmDelete_ = false;
   Profile draft_;           // the profile being edited
   int editing_ = -1;        // its index, -1 for a new one
+  int estimate_ = 0;        // its FTP from recent rides, W (ftp.h); 0 if none
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
   std::string code_, stravaMsg_;

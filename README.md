@@ -68,7 +68,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
@@ -95,8 +95,9 @@ diorama each time, for as long as you keep pedalling:
 | Sprints | 8 flat-out sprints of about 10 s between gantries, 3 min easy between |
 | Endurance | One long steady ride (60 min) at 65% of FTP on gentle road rising and falling round 1%, with a 5 min warm-up and cool-down no harder than the ride; no gantries or countdowns |
 | Recovery | A short, very easy spin (30 min) at 50% of FTP on flat road, no warm-up needed |
+| FTP ramp test | A 5 min warm-up, then one-minute steps from 100 W, 20 W more each minute, until you can't hold it (see FTP below) |
 
-The last eight are for adults (see Profiles) and come from the usual
+The last nine are for adults (see Profiles) and come from the usual
 coaching recipes: power levels as
 [TrainingPeaks](https://www.trainingpeaks.com/learn/articles/power-training-levels/)
 gives them, interval types from
@@ -123,6 +124,7 @@ left them:
 | Sprints | Sprints, time between, warm-up, cool-down |
 | Endurance | Length, power (56 to 75% of FTP), grade, warm-up, cool-down |
 | Recovery | Length, power (40 to 55% of FTP), warm-up, cool-down |
+| FTP ramp test | First step (W), W more each minute, warm-up, cool-down; ERG by default |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only
@@ -130,6 +132,32 @@ the free-form rides (Rolling hills, Random and the Col des Marmottes) with
 just length, steepest hill, difficulty and route, rides up to 90 minutes.
 British Cycling advises no set training sessions until about that age.
 Leaving the age blank counts as an adult.
+
+### FTP
+
+Every target power is a share of the profile's FTP, so it's worth keeping
+right. Two things set it:
+
+- **The FTP ramp test** (adults only, since it's a ride to failure). After
+  the warm-up the target goes up 20 W every minute from 100 W; in ERG the
+  trainer holds each step, as hills each step is steeper at the same pace.
+  Ride until you can't hold it, then Esc and Enter to end. FTP is 75% of
+  your best minute's power, the usual ramp-test recipe
+  ([TrainerRoad](https://support.trainerroad.com/hc/en-us/articles/360006903031-Ramp-Test-FAQs),
+  [TrainRight](https://trainright.com/ftp-tests-how-to-perform-20-minute-8-minute-and-ramp-tests/)),
+  and it replaces the profile's FTP, up or down. Stopping in the first
+  three steps gives no result.
+- **Any ride of 20 minutes or more**, for every profile including young
+  riders: 95% of the best 20 minutes' average power, as from a 20-minute
+  test. It only ever raises the FTP, since an easy ride says nothing about
+  how hard you could go.
+
+The results screen says when the FTP changes. Rides with any time on the
+fake trainer leave it alone. Each saved ride keeps its
+best 20 minutes and the FTP it showed, and the profile screen's FTP row
+shows the best from the last six weeks' rides ("your rides say 205 W");
+E there types it in, which is how to bring an FTP set too high back down
+without a ramp test.
 
 Difficulty is how much of each uphill the rider feels, from 0% (flat) to
 150%; downhills stay as they are. It works like a smart trainer's
@@ -180,7 +208,8 @@ screen falls back to the phone: a QR code for the sign-in, then the code
 from the address of the page the phone can't load, typed in.
 
 `ctest --test-dir build` runs the tests: `test/workout_test.cpp` checks the
-workout plans follow their settings, the difficulty control and ride
+workout plans follow their settings, `test/ftp_test.cpp` the ramp test's
+steps and result and the FTP estimate from rides, the difficulty control and ride
 settings surviving a save and load; `test/world_test.cpp` checks the
 Mixed biome order, trail grades keeping the climbing, the trail never
 running over itself, each biome's land (the road on it, the sea round the
@@ -390,6 +419,7 @@ crowd and every cue.
 | File | What it does |
 |---|---|
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
+| `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
