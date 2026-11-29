@@ -60,6 +60,7 @@ add_executable(trainer
   src/paths.cpp
   src/updater.cpp
   src/ftms.cpp
+  src/heart_rate.cpp
   src/ble_bluez.cpp
   src/ble_tool.cpp
   src/synth.cpp
@@ -135,20 +136,26 @@ add_test(NAME strava_upload COMMAND strava_upload_test)
 
 # The trainer's Bluetooth: FTMS against a stand-in central, then the BlueZ
 # code against a stand-in BlueZ on a private D-Bus.
-add_executable(ftms_test test/ftms_test.cpp src/ftms.cpp)
+add_executable(ftms_test test/ftms_test.cpp src/ftms.cpp src/heart_rate.cpp)
 target_include_directories(ftms_test PRIVATE src)
 target_link_libraries(ftms_test PRIVATE Threads::Threads)
 add_test(NAME ftms COMMAND ftms_test)
 
+# Heart rate: the strap's protocol, a strap of its own, and the Hub passing one on.
+add_executable(heart_rate_test test/heart_rate_test.cpp src/heart_rate.cpp src/ftms.cpp)
+target_include_directories(heart_rate_test PRIVATE src test)
+target_link_libraries(heart_rate_test PRIVATE Threads::Threads)
+add_test(NAME heart_rate COMMAND heart_rate_test)
+
 # What each trainer mode (hills, ERG, resistance) asks of the trainer, and
 # FtmsTrainer carrying it out against the same stand-in central.
-add_executable(control_test test/control_test.cpp src/control.cpp src/ftms.cpp src/workout.cpp src/course.cpp src/ride.cpp src/profile.cpp)
+add_executable(control_test test/control_test.cpp src/control.cpp src/ftms.cpp src/heart_rate.cpp src/workout.cpp src/course.cpp src/ride.cpp src/profile.cpp)
 target_include_directories(control_test PRIVATE src)
 target_link_libraries(control_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(control_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME control COMMAND control_test)
 
-add_executable(bluez_test test/bluez_test.cpp test/fake_bluez.cpp src/ble_bluez.cpp src/ftms.cpp)
+add_executable(bluez_test test/bluez_test.cpp test/fake_bluez.cpp src/ble_bluez.cpp src/ftms.cpp src/heart_rate.cpp)
 target_include_directories(bluez_test PRIVATE src test)
 target_link_libraries(bluez_test PRIVATE Threads::Threads PkgConfig::GIO)
 add_test(NAME bluez COMMAND bluez_test)

@@ -78,26 +78,28 @@ void Menu::historyScreen() {
   if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
   cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
-  const char* heads[] = {"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Felt"};
-  const float cols[] = {0, 290, 600, 760, 940, 1110, 1280, 1460};
+  const char* heads[] = {"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Heart", "Felt"};
+  const float cols[] = {0, 270, 560, 700, 860, 1010, 1160, 1320, 1470};
   float tw = 1640 * k, x0 = W / 2 - tw / 2, y0 = 230 * k, rh = 54 * k;
   hud_.panel({x0 - 20 * k, y0 - 16 * k, tw + 40 * k, (std::min(n, shown) + 1) * rh + 30 * k}, kCard);
-  for (int c = 0; c < 8; c++) hud_.text(heads[c], x0 + cols[c] * k + 16 * k, y0, 24 * k, kSoft);
+  for (int c = 0; c < 9; c++) hud_.text(heads[c], x0 + cols[c] * k + 16 * k, y0, 24 * k, kSoft);
   for (int i = 0; i < std::min(shown, n - cursor_); i++) {
     const RideSummary& r = history_[size_t(cursor_ + i)];
     float y = y0 + float(i + 1) * rh;
     char when[48] = "";
     std::time_t t = std::time_t(r.start);
     if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b %H:%M", lt);
-    char v[6][32];
+    char v[7][32];
     std::snprintf(v[0], 32, "%s", clockText(r.seconds).c_str());
     std::snprintf(v[1], 32, "%.1f km", double(r.distance / 1000));
     std::snprintf(v[2], 32, "%d m", int(std::lround(r.climbed)));
     std::snprintf(v[3], 32, "%d W", int(std::lround(r.avgPower)));
     std::snprintf(v[4], 32, "%d W", int(std::lround(r.normPower)));
     std::snprintf(v[5], 32, "%s", feelName(r.feel));
-    std::string cells[] = {when, r.workout, v[0], v[1], v[2], v[3], v[4], v[5]};
-    for (int c = 0; c < 8; c++) hud_.text(cells[c], x0 + cols[c] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+    if (r.avgHeartRate > 0) std::snprintf(v[6], 32, "%d bpm", int(std::lround(r.avgHeartRate)));
+    else std::snprintf(v[6], 32, "-");
+    std::string cells[] = {when, r.workout, v[0], v[1], v[2], v[3], v[4], v[6], v[5]};
+    for (int c = 0; c < 9; c++) hud_.text(cells[c], x0 + cols[c] * k + 16 * k, y + 6 * k, 28 * k, kInk);
   }
   hint(n > shown ? "Up/Down: scroll   Esc: back" : "Esc: back");
   if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {

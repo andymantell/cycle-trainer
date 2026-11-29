@@ -15,11 +15,13 @@
 //   trainer --version               print the version
 //   trainer --fake                  don't look for a Bluetooth trainer
 //   trainer --ble-scan [secs]       list Bluetooth devices nearby, then exit
-//   trainer --ble-test [ADDRESS]    try the trainer: power, cadence, grade, resistance
+//   trainer --ble-test [ADDRESS]    try the trainer: power, cadence, heart rate, grade, resistance
+//   trainer --hr-test [ADDRESS]     try a heart rate strap connected to the computer itself
 //
 // The game rides with the first FTMS trainer (a Zwift Hub) it finds over
 // Bluetooth, and the fake trainer until then; if the real one drops out the
-// rider has no power until it's back.
+// rider has no power until it's back. Heart rate comes from a strap it
+// finds itself, or else from the trainer.
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
 // wheel zoom, Space pause, M mute, F1 frame rate, Esc back to the menus.
 #include <algorithm>
@@ -34,6 +36,7 @@
 
 #include "ble.h"
 #include "ble_tool.h"
+#include "heart_rate.h"
 #include "biome.h"
 #include "course.h"
 #include "control.h"
@@ -260,6 +263,7 @@ int main(int argc, char** argv) {
     bool more = i + 1 < argc && argv[i + 1][0] != '-';
     if (s == "--ble-scan") return bleScan(more ? std::atoi(argv[i + 1]) : 15);
     if (s == "--ble-test") return bleTest(more ? argv[i + 1] : "");
+    if (s == "--hr-test") return hrTest(more ? argv[i + 1] : "");
   }
   Args args = parse(argc, argv);
   bool shotMode = !args.shot.empty(), bench = args.bench > 0;
@@ -305,7 +309,14 @@ int main(int argc, char** argv) {
     hub = std::make_unique<FtmsTrainer>(makeBlueZ(), FtmsTrainer::Options{});
     hub->start();
   }
-  bool hubLive = false;
+  // A heart rate strap of its own, if there is one (a strap paired to the
+  // Hub comes through the hub instead).
+  std::unique_ptr<HeartRateMonitor> strap;
+  if (!shotMode && !bench && !args.fake) {
+    strap = std::make_unique<HeartRateMonitor>(makeBlueZ(), HeartRateMonitor::Options{});
+    strap->start();
+  }
+  bool hubLive = false, strapLive = false;
   bool hubSeen = false;   // a real trainer has been ridden this run: no more fake power (see powerSource)
   float fakeSeconds = 0;  // of this ride, ridden on the fake trainer: such a ride stays off Strava
   // No power: what a real trainer that has dropped out reads as.
@@ -359,6 +370,7 @@ int main(int argc, char** argv) {
   bool riderLoaded = false;
   Ride ride;
   FakeTrainer fake;
+  fake.heart = shotMode;  // pictures show a heart rate; real rides only a real one
   RideParams params;
   CameraRig rig;
   Camera3D cam{};
@@ -497,6 +509,12 @@ int main(int argc, char** argv) {
     const PowerSource source = powerSource(hubLive, hubSeen);
     Trainer& trainer = source == PowerSource::Trainer ? static_cast<Trainer&>(*hub)
                        : source == PowerSource::Fake ? static_cast<Trainer&>(fake) : silent;
+    if (strap && strap->live() != strapLive) {
+      strapLive = !strapLive;
+      if (strapLive) hud.toast(strap->name() + " connected", "Heart rate on", 3);
+      std::printf("%s\n", strap->status().c_str());
+    }
+    ride.heartRate = float(pickHeartRate(strap ? strap->bpm() : 0, trainer.heartRate()));
     if (hubLive) {
       const bool riding = state == State::Riding && stage;
       ControlInput ci;
@@ -537,6 +555,7 @@ int main(int argc, char** argv) {
         // Ride the first N seconds without drawing, building stages as needed.
         for (float t = 0; t < args.secs; t += 1.0f / 60) {
           ride.step(stage->course, fake.watts(stage->course, ride), 1.0f / 60, params);
+          ride.heartRate = float(fake.heartRate());
           log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
           if (ride.s > stage->course.length) adoptNext();
         }

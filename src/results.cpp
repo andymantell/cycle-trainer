@@ -32,20 +32,26 @@ bool ResultsScreen::frame() {
   if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b, %H:%M", lt);
   hud_.text(rider_ + "  \xC2\xB7  " + s_.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
 
-  // The numbers, as tiles.
-  char b[6][32];
+  // The numbers, as tiles; heart rate too when a strap gave one.
+  const bool hr = s_.avgHeartRate > 0;
+  const int n = hr ? 7 : 6;
+  char b[7][32];
+  char sub[48] = "";
   std::snprintf(b[0], 32, "%s", clockText(s_.seconds).c_str());
   std::snprintf(b[1], 32, "%.1f km", s_.distance / 1000);
   std::snprintf(b[2], 32, "%d m", int(std::lround(s_.climbed)));
   std::snprintf(b[3], 32, "%d W", int(std::lround(s_.avgPower)));
   std::snprintf(b[4], 32, "%d W", int(std::lround(s_.normPower)));
   std::snprintf(b[5], 32, "%d W", int(std::lround(s_.maxPower)));
-  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER"};
-  float tw = 260 * k, th = 130 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 230 * k;
-  for (int i = 0; i < 6; i++) {
+  std::snprintf(b[6], 32, "%d bpm", int(std::lround(s_.avgHeartRate)));
+  std::snprintf(sub, sizeof sub, "HEART RATE  \xC2\xB7  MAX %d", int(std::lround(s_.maxHeartRate)));
+  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER", sub};
+  float tw = (hr ? 232 : 260) * k, th = 130 * k, gap = (hr ? 14 : 20) * k, x0 = W / 2 - (n * tw + (n - 1) * gap) / 2,
+        y0 = 230 * k;
+  for (int i = 0; i < n; i++) {
     Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
     hud_.panel(r);
-    hud_.text(b[i], r.x + tw / 2, r.y + 18 * k, 56 * k, kInk, 1);
+    hud_.text(b[i], r.x + tw / 2, r.y + 18 * k, (hr ? 52 : 56) * k, kInk, 1);
     hud_.text(labels[i], r.x + tw / 2, r.y + 90 * k, 20 * k, kSoft, 1);
   }
 

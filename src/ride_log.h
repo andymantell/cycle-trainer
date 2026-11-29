@@ -16,6 +16,7 @@ struct RideSample {
   float power = 0;      // W
   float cadence = 0;    // rpm
   float speed = 0;      // m/s
+  float heartRate = 0;  // bpm, 0: none
 };
 
 // How the rider said the ride felt.
@@ -29,6 +30,7 @@ struct RideSummary {
   std::string workout;  // e.g. "Random", "Sweet spot"
   float seconds = 0, distance = 0, climbed = 0;
   float avgPower = 0, normPower = 0, maxPower = 0;
+  float avgHeartRate = 0, maxHeartRate = 0;  // bpm over the seconds with one; 0: no strap
   Feel feel = Feel::Unsaid;
 };
 

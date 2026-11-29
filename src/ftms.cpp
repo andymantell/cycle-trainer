@@ -1,5 +1,7 @@
 #include "ftms.h"
 
+#include "heart_rate.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -294,6 +296,15 @@ void FtmsTrainer::setup(int step) {
             if (d.power) power_ = float(std::max(0, *d.power));
             if (d.cadence) cadence_ = *d.cadence;
             dataAt_ = ble_->now();
+            // A Hub with a strap paired passes the rate on; 0 means none.
+            if (d.heartRate && *d.heartRate >= 25 && *d.heartRate <= 250 && hrSource_ != "heart rate service") {
+              if (hrSource_.empty()) {
+                hrSource_ = "bike data";
+                log_.push_back("heart rate: in the trainer's bike data");
+              }
+              hr_ = *d.heartRate;
+              hrAt_ = dataAt_;
+            }
           },
           [this, next](bool ok, const std::string& err) {
             if (!ok) log("couldn't subscribe to bike data: " + err);
@@ -301,6 +312,29 @@ void FtmsTrainer::setup(int step) {
           });
       return;
     case 5:
+      // A trainer that relays a strap may offer the Heart Rate Service too.
+      if (!ble_->has(hrs::kMeasurement)) return next();
+      ble_->subscribe(
+          hrs::kMeasurement,
+          [this](const Bytes& b) {
+            hrs::Measurement m;
+            if (!hrs::parse(b, &m)) return;
+            int v = hrs::usable(m);
+            if (v <= 0) return;
+            std::lock_guard<std::mutex> l(m_);
+            if (hrSource_ != "heart rate service") {
+              hrSource_ = "heart rate service";
+              log_.push_back("heart rate: from the trainer's heart rate service");
+            }
+            hr_ = v;
+            hrAt_ = ble_->now();
+          },
+          [this, next](bool ok, const std::string& err) {
+            log(ok ? "subscribed to the trainer's heart rate service" : "couldn't subscribe to heart rate: " + err);
+            next();
+          });
+      return;
+    case 6:
       state_ = State::Ready;
       haveControl_ = false;
       controlTries_ = 0;
@@ -325,6 +359,9 @@ void FtmsTrainer::dropped() {
     power_ = 0;
     cadence_ = -1;
     dataAt_ = -1e9;
+    hr_ = 0;
+    hrAt_ = -1e9;
+    hrSource_.clear();
   }
   retryAt_ = ble_->now() + 2;
 }
@@ -449,6 +486,16 @@ float FtmsTrainer::cadence() const {
   return cadence_;
 }
 
+int FtmsTrainer::heartRate() const {
+  std::lock_guard<std::mutex> l(m_);
+  return ble_->now() - hrAt_ < opt_.hrStaleAfter ? hr_ : 0;
+}
+
+std::string FtmsTrainer::heartRateSource() const {
+  std::lock_guard<std::mutex> l(m_);
+  return hrSource_;
+}
+
 std::string FtmsTrainer::name() const {
   std::lock_guard<std::mutex> l(m_);
   return name_.empty() ? "Trainer" : name_;
@@ -472,7 +519,10 @@ ftms::ResistanceRange FtmsTrainer::resistanceRange() const {
 std::string FtmsTrainer::status() const {
   const char* st[] = {"off", "no Bluetooth", "looking", "connecting", "setting up", "ready"};
   char s[160];
-  if (live())
+  if (live() && heartRate() > 0)
+    std::snprintf(s, sizeof s, "%s: %.0f W, %.0f rpm, %d bpm", name().c_str(), power(), std::max(0.0f, cadence()),
+                  heartRate());
+  else if (live())
     std::snprintf(s, sizeof s, "%s: %.0f W, %.0f rpm", name().c_str(), power(), std::max(0.0f, cadence()));
   else
     std::snprintf(s, sizeof s, "%s: %s%s", name().c_str(), st[int(state())],

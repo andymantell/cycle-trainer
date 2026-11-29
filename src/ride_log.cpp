@@ -32,7 +32,7 @@ void RideLog::update(const Ride& r, float elevation) {
   // One sample at each whole second the ride passes (several if a frame
   // was long), each taking the ride as it is now.
   while (float(samples_.size()) <= r.time) {
-    samples_.push_back({float(samples_.size()), r.distance, elevation, r.power, r.cadence, r.v});
+    samples_.push_back({float(samples_.size()), r.distance, elevation, r.power, r.cadence, r.v, r.heartRate});
   }
 }
 
@@ -63,14 +63,21 @@ RideSummary RideLog::summary(const Ride& r) const {
   s.avgPower = r.avgPower();
   s.normPower = normalisedPower();
   for (auto& x : samples_) s.maxPower = std::max(s.maxPower, x.power);
+  double hrSum = 0;
+  int hrN = 0;
+  for (auto& x : samples_)
+    if (x.heartRate > 0) hrSum += x.heartRate, hrN++, s.maxHeartRate = std::max(s.maxHeartRate, x.heartRate);
+  if (hrN > 0) s.avgHeartRate = float(hrSum / hrN);
   return s;
 }
 
 namespace {
 json toJson(const RideSummary& s) {
-  return {{"start", s.start},         {"workout", s.workout},     {"seconds", s.seconds},
-          {"distance_m", s.distance}, {"climbed_m", s.climbed},   {"avg_power", s.avgPower},
-          {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"feel", int(s.feel)}};
+  json j = {{"start", s.start},         {"workout", s.workout},     {"seconds", s.seconds},
+            {"distance_m", s.distance}, {"climbed_m", s.climbed},   {"avg_power", s.avgPower},
+            {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"feel", int(s.feel)}};
+  if (s.avgHeartRate > 0) j["avg_hr"] = s.avgHeartRate, j["max_hr"] = s.maxHeartRate;
+  return j;
 }
 RideSummary fromJson(const json& j) {
   RideSummary s;
@@ -83,6 +90,8 @@ RideSummary fromJson(const json& j) {
   s.normPower = j.value("norm_power", 0.0f);
   s.maxPower = j.value("max_power", 0.0f);
   s.feel = Feel(std::clamp(j.value("feel", 0), 0, 3));
+  s.avgHeartRate = j.value("avg_hr", 0.0f);
+  s.maxHeartRate = j.value("max_hr", 0.0f);
   return s;
 }
 }  // namespace
