@@ -43,26 +43,36 @@ void StravaQueue::poll(Profiles& ps) {
     Done d = running_.get();
     runningProfile_.clear();
     keepTokens(ps, d.profileId, d.link);
-    for (auto& p : ps.list)
-      if (p.id == d.profileId) lastProfile_ = p.id;
+    State& st = state_[d.profileId];
+    std::error_code ec;
+    fs::path from(d.path);
     if (d.result.done) {
-      std::error_code ec;
-      fs::path from(d.path);
       fs::rename(from, from.parent_path().parent_path() / from.filename(), ec);
-      lastLine_ = "On Strava";
-      failures_ = 0;
-      waitUntil_ = 0;
+      st.line = "On Strava";
+      st.failures = 0;
+      st.waitUntil = 0;
+    } else if (d.result.unauthorised) {
+      // Trying again won't help until the profile is connected again.
+      st.deadToken = d.link.refreshToken;
+      st.line.clear();
+    } else if (d.result.refused) {
+      // Strava won't ever take this file: out of the way of the others.
+      fs::create_directories(from.parent_path() / "refused", ec);
+      fs::rename(from, from.parent_path() / "refused" / from.filename(), ec);
+      st.line = "Strava wouldn't take a ride (" + d.result.error + ")";
     } else {
-      lastLine_ = "Not on Strava yet (" + d.result.error + "): it'll try again";
-      failures_++;
-      waitUntil_ = now() + (failures_ == 1 ? 60 : 300);
+      st.line = "Not on Strava yet (" + d.result.error + "): it'll try again";
+      st.failures++;
+      st.waitUntil = now() + (st.failures == 1 ? 60 : 300);
     }
   }
-  if (running_.valid() || now() < waitUntil_ || !ps.app.stravaReady()) return;
+  if (running_.valid() || !ps.app.stravaReady()) return;
 
   // The oldest waiting ride of any profile that uploads.
   for (auto& p : ps.list) {
     if (p.id.empty() || !p.strava.connected() || !p.strava.enabled) continue;
+    auto st = state_.find(p.id);
+    if (st != state_.end() && (now() < st->second.waitUntil || p.strava.refreshToken == st->second.deadToken)) continue;
     std::error_code ec;
     fs::path dir = pendingDir(ps, p);
     if (!fs::is_directory(dir, ec)) continue;
@@ -87,7 +97,7 @@ void StravaQueue::poll(Profiles& ps) {
     std::packaged_task<Done()> task([=, fresh = fresh_]() mutable {
       Done d{id, path, link, {}};
       std::string err;
-      if (!stravaRefresh(app, d.link, err)) {
+      if (!stravaRefresh(app, d.link, err, &d.result.unauthorised)) {
         d.result.error = err;
         return d;
       }
@@ -109,6 +119,8 @@ void StravaQueue::poll(Profiles& ps) {
 std::string StravaQueue::status(const Profile& p) const {
   if (!p.strava.connected() || !p.strava.enabled) return "";
   if (runningProfile_ == p.id) return "Sending to Strava...";
-  if (lastProfile_ == p.id) return lastLine_;
-  return "";
+  auto st = state_.find(p.id);
+  if (st == state_.end()) return "";
+  if (p.strava.refreshToken == st->second.deadToken) return "Strava needs connecting again";
+  return st->second.line;
 }

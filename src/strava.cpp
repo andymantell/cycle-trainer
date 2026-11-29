@@ -16,7 +16,7 @@ size_t collect(char* p, size_t size, size_t n, void* out) {
 }
 
 // POST form fields to the token endpoint; returns the parsed body.
-bool postToken(const std::string& form, nlohmann::json& body, std::string& error) {
+bool postToken(const std::string& form, nlohmann::json& body, std::string& error, long* statusOut = nullptr) {
   CURL* curl = curl_easy_init();
   if (!curl) return error = "no curl", false;
   std::string reply;
@@ -32,6 +32,7 @@ bool postToken(const std::string& form, nlohmann::json& body, std::string& error
   curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
   curl_easy_cleanup(curl);
   if (rc != CURLE_OK) return error = curl_easy_strerror(rc), false;
+  if (statusOut) *statusOut = status;
   body = nlohmann::json::parse(reply, nullptr, false);
   if (status != 200 || body.is_discarded()) return error = "Strava said " + std::to_string(status), false;
   return true;
@@ -72,12 +73,17 @@ bool stravaExchangeCode(const AppConfig& app, const std::string& code, StravaLin
   return !link.refreshToken.empty() || (error = "no token in reply", false);
 }
 
-bool stravaRefresh(const AppConfig& app, StravaLink& link, std::string& error) {
+bool stravaRefresh(const AppConfig& app, StravaLink& link, std::string& error, bool* rejected) {
+  if (rejected) *rejected = false;
   if (!link.accessToken.empty() && link.expiresAt - long(std::time(nullptr)) > 3600) return true;
   nlohmann::json b;
   std::string form = "client_id=" + escape(app.stravaClientId) + "&client_secret=" + escape(app.stravaClientSecret) +
                      "&grant_type=refresh_token&refresh_token=" + escape(link.refreshToken);
-  if (!postToken(form, b, error)) return false;
+  long status = 0;
+  if (!postToken(form, b, error, &status)) {
+    if (rejected) *rejected = status == 400 || status == 401;
+    return false;
+  }
   take(b, link);  // Strava may hand back a new refresh token; the old one stops working
   return true;
 }
@@ -142,6 +148,7 @@ bool settle(const nlohmann::json& b, UploadResult& r) {
     r.error = b["error"].get<std::string>();
     // Strava already has this ride: as good as done.
     if (r.error.find("duplicate") != std::string::npos) r.done = true, r.error.clear();
+    else r.refused = true;
     return true;
   }
   return false;
@@ -161,7 +168,11 @@ UploadResult stravaUpload(const std::string& accessToken, const std::string& fit
   long status = apiCall(api + "/uploads", accessToken, uploadForm, &form, b, r.error);
   if (status == 0) return r;
   if (status != 201 && status != 200) {
-    if (b.is_object() && settle(b, r)) return r;
+    if (b.is_object() && settle(b, r)) {
+      if (status != 400) r.refused = false;  // a busy or broken Strava isn't a verdict on the file
+      return r;
+    }
+    r.unauthorised = status == 401;
     r.error = "Strava said " + std::to_string(status);
     return r;
   }

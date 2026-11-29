@@ -1,6 +1,7 @@
 // A stand-in Bluetooth central that plays a Zwift-Hub-like trainer, for
 // driving FtmsTrainer in tests. Work runs only when the test pumps it.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <functional>
@@ -28,6 +29,9 @@ struct MockCentral : BleCentral {
   uint8_t replyResult = ftms::Success;
   // If set, the result for each control point write (overrides replyResult).
   std::function<uint8_t(const Bytes&)> resultFor;
+  std::map<uint8_t, uint8_t> resultForOp;  // a different result for these op codes
+  std::map<uint8_t, Bytes> replyParams;    // and bytes after the result
+  std::vector<uint8_t> silentFor;          // op codes it never answers
   std::set<std::string> chars{bleUuid("2ad2"), bleUuid("2ad9"), bleUuid("2ada"), bleUuid("2acc"), bleUuid("2ad6")};
   std::map<std::string, std::function<void(const Bytes&)>> subs;
   std::vector<Bytes> writes;  // to the control point
@@ -94,7 +98,9 @@ struct MockCentral : BleCentral {
     bool ctl = bleUuid(u) == bleUuid("2ad9") || bleUuid(u) == bleUuid(wahoo::kControl);
     if (ctl) writes.push_back(v);
     post([done] { done(true, ""); });
-    if (autoReply && bleUuid(u) == bleUuid("2ad9")) post([this, v] { indicate(v[0], resultFor ? resultFor(v) : replyResult); });
+    bool silent = std::find(silentFor.begin(), silentFor.end(), v[0]) != silentFor.end();
+    if (autoReply && !silent && bleUuid(u) == bleUuid("2ad9"))
+      post([this, v] { indicate(v[0], resultFor ? resultFor(v) : resultForOp.count(v[0]) ? resultForOp[v[0]] : replyResult); });
     if (autoReply && bleUuid(u) == bleUuid(wahoo::kControl)) post([this, v] { wahooAnswer(v[0]); });
   }
   bool controlNotifies = true;  // false: a Wahoo whose control characteristic can't be subscribed to
@@ -108,7 +114,12 @@ struct MockCentral : BleCentral {
 
   // The trainer's side.
   void indicate(uint8_t op, uint8_t result) {
-    if (auto it = subs.find(bleUuid("2ad9")); it != subs.end()) it->second({0x80, op, result});
+    Bytes b{0x80, op, result};
+    if (result == ftms::Success && replyParams.count(op)) b.insert(b.end(), replyParams[op].begin(), replyParams[op].end());
+    if (auto it = subs.find(bleUuid("2ad9")); it != subs.end()) it->second(b);
+  }
+  void status(const Bytes& b) {
+    if (auto it = subs.find(bleUuid("2ada")); it != subs.end()) it->second(b);
   }
   void wahooAnswer(uint8_t op) {
     if (auto it = subs.find(bleUuid(wahoo::kControl)); it != subs.end()) it->second({0x01, op, 0x01});
@@ -119,10 +130,10 @@ struct MockCentral : BleCentral {
     if (revs >= 0) b.insert(b.end(), {uint8_t(revs & 0xff), uint8_t(revs >> 8), uint8_t(time & 0xff), uint8_t(time >> 8)});
     if (auto it = subs.find(bleUuid("2a63")); it != subs.end()) it->second(b);
   }
-  void bikeData(int watts, float rpm) {
+  void bikeData(int watts, float rpm, float kmh = 36) {
     // Flags: More Data clear (speed present), cadence, power.
-    uint16_t c = uint16_t(std::lround(rpm * 2));
-    Bytes b{0x44, 0x00, 0x10, 0x0e, uint8_t(c & 0xff), uint8_t(c >> 8), uint8_t(watts & 0xff), uint8_t(watts >> 8)};
+    uint16_t c = uint16_t(std::lround(rpm * 2)), v = uint16_t(std::lround(kmh * 100));
+    Bytes b{0x44, 0x00, uint8_t(v & 0xff), uint8_t(v >> 8), uint8_t(c & 0xff), uint8_t(c >> 8), uint8_t(watts & 0xff), uint8_t(watts >> 8)};
     if (auto it = subs.find(bleUuid("2ad2")); it != subs.end()) it->second(b);
   }
   void drop() {
