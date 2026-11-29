@@ -328,7 +328,20 @@ static void fakeTrainerRidesTargets() {
   CHECK(std::fabs(p - 180) <= 8.5f);
 }
 
+// The fake trainer only until a real one has been ridden, and its rides
+// stay off Strava.
+static void fakeOnlyUntilReal() {
+  CHECK(powerSource(false, false) == PowerSource::Fake);    // no trainer yet: the fake one
+  CHECK(powerSource(true, true) == PowerSource::Trainer);
+  CHECK(powerSource(false, true) == PowerSource::None);     // dropped out: no power, not made-up power
+  CHECK(powerSource(true, false) == PowerSource::Trainer);
+  CHECK(realRide(0));
+  CHECK(!realRide(0.02f));  // one frame of fake power is enough
+  CHECK(!realRide(1800));
+}
+
 int main() {
+  fakeOnlyUntilReal();
   hills();
   erg();
   intervalsHaveTargets();
