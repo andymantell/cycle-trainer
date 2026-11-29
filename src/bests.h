@@ -15,9 +15,7 @@ constexpr int kBestSecs[] = {5, 60, 300, 1200};
 constexpr int kBestCount = 4;
 const char* bestLabel(int i);  // "5 s", "1 min", "5 min", "20 min"
 
-// The highest average power over any `secs` in a row of the ride's
-// 1-second samples; 0 if the ride is shorter than that.
-float bestPower(const std::vector<RideSample>& samples, int secs);
+// (The power itself: bestPower in ride_log.h.)
 
 // One go up a climb: from the lowest point before its summit to the top.
 struct ClimbTime {

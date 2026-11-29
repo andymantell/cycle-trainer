@@ -15,18 +15,6 @@ const char* bestLabel(int i) {
   return i >= 0 && i < kBestCount ? k[i] : "";
 }
 
-float bestPower(const std::vector<RideSample>& samples, int secs) {
-  const size_t n = samples.size(), w = size_t(std::max(1, secs));
-  if (n < w) return 0;
-  double run = 0, best = 0;
-  for (size_t i = 0; i < n; i++) {
-    run += samples[i].power;
-    if (i >= w) run -= samples[i - w].power;
-    if (i + 1 >= w) best = std::max(best, run / double(w));
-  }
-  return float(best);
-}
-
 std::string climbKey(const Course& c) {
   // FNV-1a over the road's shape: the bike, then each segment's length and grade.
   uint64_t h = 1469598103934665603ull;

@@ -2,7 +2,7 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
-//           sweetspot|pyramid|overunders|3030|tempo|sprints]
+//           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
@@ -50,7 +50,9 @@
 #include "raymath.h"
 #include "renderer.h"
 #include "fit.h"
+#include "ftp.h"
 #include "results.h"
+#include "training.h"
 #include "strava_queue.h"
 #include "ride_log.h"
 #include "ride.h"
@@ -430,6 +432,8 @@ int main(int argc, char** argv) {
   int ergPct = 100;  // ERG: every target as a share of the plan
   bool young = false;
   int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
+  WorkoutSpec rideSpec;  // what the ride was asked to be
+  FtpChange ftpChange;   // what it did to the rider's FTP (ftp.h)
   // Personal bests and the ghost (bests.h, ghost.h). The ghost is this
   // route's fastest ride, placed by the ride's own clock.
   Bests bests;
@@ -460,8 +464,11 @@ int main(int argc, char** argv) {
     params.crr = bikeCrr(Bike(m.spec.bike));
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
+    rideSpec = m.spec;
+    if (m.classic) rideSpec.mode = Mode::Rolling;
+    ftpChange = {};
     confirmEnd = false;
-    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode));
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode), p.ftp);
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -506,7 +513,7 @@ int main(int argc, char** argv) {
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
     m.start = true;
-    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints"};
+    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery", "ramp"};
     for (int i = 0; i < kRideCards; i++)
       if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
     m.classic = args.mode == "classic";
@@ -528,6 +535,17 @@ int main(int argc, char** argv) {
     if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
     RideSummary sum = log.summary(ride);
     bool keep = worthKeeping(sum);
+    // A ramp test sets the FTP; any other ride can raise it. Not on the
+    // fake trainer, whose power is made up.
+    ftpChange = {};
+    if (realRide(fakeSeconds)) ftpChange = ftpAfterRide(p.ftp, sum, log.samples(), rideSpec);
+    sum.ftpEstimate = float(ftpChange.found);
+    if (keep && ftpChange.changed()) {
+      std::printf("FTP %d W -> %d W%s\n", ftpChange.from, ftpChange.to, ftpChange.ramp ? " (ramp test)" : "");
+      p.ftp = float(ftpChange.to);
+      profiles.save();
+    }
+    results.ftp = keep ? ftpChange.line() : "";
     if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
     if (keep) {
       // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
@@ -561,6 +579,15 @@ int main(int argc, char** argv) {
       }
     }
     results.open(sum, log.samples(), p.name, diff, keep);
+    {
+      // How the week's going, and (adults) what this ride added.
+      auto all = loadRides(profiles.ridesDir(p));
+      const char* fake = std::getenv("TRAINER_NOW");
+      long now = fake ? std::atol(fake) : long(std::time(nullptr));
+      auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
+      results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
+      if (!p.young()) results.load = rideLoad(sum, p.ftp);
+    }
     results.bests = said;
     results.newBests = newBests;
     sound::cue(sfx::Cue::RideEnd);
@@ -943,6 +970,7 @@ int main(int argc, char** argv) {
         Feel f = results.feel();
         RideSummary sum = log.summary(ride);
         sum.feel = f;
+        sum.ftpEstimate = float(ftpChange.found);
         if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
         // (Only hills use the difficulty; the other modes have their own +/-.)
         if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards && tmode == TrainerMode::Hills) {
@@ -968,13 +996,16 @@ int main(int argc, char** argv) {
         if (std::fabs(params.difficulty - 1) > 0.01f)
           note += "  \xC2\xB7  difficulty " + std::to_string(int(std::lround(params.difficulty * 100))) + "%";
       }
+      const bool rampTest = rideSpec.mode == Mode::RampTest;
+      if (rampTest) note = "Ramp test: Esc when you can't hold it" + (note.empty() ? "" : "  \xC2\xB7  " + note);
       hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
       if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
         hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
-        hud.text("End the ride?", W / 2, H / 2 - 70 * k, 56 * k, kInk, 1);
-        hud.text("Enter: end and see how it went     Esc: keep riding", W / 2, H / 2 + 20 * k, 28 * k, kSoft, 1);
+        hud.text(rampTest ? "End the test?" : "End the ride?", W / 2, H / 2 - 70 * k, 56 * k, kInk, 1);
+        hud.text(rampTest ? "Enter: end and see your FTP     Esc: keep going" : "Enter: end and see how it went     Esc: keep riding",
+                 W / 2, H / 2 + 20 * k, 28 * k, kSoft, 1);
       }
     }
     EndDrawing();

@@ -11,6 +11,7 @@
 #include "ride_log.h"
 #include "strava_login.h"
 #include "synth.h"
+#include "training.h"
 #include "workout.h"
 
 struct MenuResult {
@@ -41,6 +42,7 @@ class Menu {
   bool confirmDelete_ = false;
   Profile draft_;           // the profile being edited
   int editing_ = -1;        // its index, -1 for a new one
+  int estimate_ = 0;        // its FTP from recent rides, W (ftp.h); 0 if none
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
   std::string code_, stravaMsg_;
@@ -57,9 +59,17 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
-  Bests bests_;                       // and its personal bests
-  bool bestsTab_ = false;             // the rides screen showing the bests instead
+  // The profile's rides screen: the weekly view, the list of rides, or the personal bests.
+  enum Tab { Weeks, Rides, BestsTab };
+  int tab_ = Weeks;
+  Bests bests_;
   void bestsView();
+  long now_ = 0;
+  std::vector<WeekSummary> weekList_;      // last 12 weeks, oldest first
+  std::vector<TrainingState> trend_;       // last 84 days, oldest first
+  int streak_ = 0;
+  void weeksView();
+  void ridesTable();
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

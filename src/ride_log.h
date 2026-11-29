@@ -29,12 +29,19 @@ struct RideSummary {
   std::string workout;  // e.g. "Random", "Sweet spot"
   float seconds = 0, distance = 0, climbed = 0;
   float avgPower = 0, normPower = 0, maxPower = 0;
+  float ftp = 0;        // W, the rider's FTP when they rode it (0: not kept)
+  float best20 = 0;       // best 20 minutes' average power, W; 0 on a shorter ride
+  float ftpEstimate = 0;  // the FTP this ride shows, W (see ftp.h); 0 if none
   Feel feel = Feel::Unsaid;
 };
 
+// The best average power over any `seconds` in a row, W; 0 if the ride is
+// shorter than that.
+float bestPower(const std::vector<RideSample>& samples, int seconds);
+
 class RideLog {
  public:
-  void start(long unixTime, std::string workout);
+  void start(long unixTime, std::string workout, float ftp = 0);
   // Call each frame after the ride steps: keeps a sample per whole second.
   void update(const Ride& r, float elevation);
   const std::vector<RideSample>& samples() const { return samples_; }
@@ -48,6 +55,7 @@ class RideLog {
   std::vector<RideSample> samples_;
   long start_ = 0;
   std::string workout_;
+  float ftp_ = 0;
 };
 
 // The profile's saved rides, oldest first. `dir` is the profile's ride folder.

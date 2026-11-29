@@ -1,5 +1,7 @@
 #include "menu.h"
 
+#include "ftp.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -7,6 +9,7 @@
 #include <ctime>
 #include <cstdlib>
 
+#include "ftp.h"
 #include "qrcodegen.hpp"
 #include "results.h"
 #include "sound_settings.h"
@@ -60,66 +63,238 @@ void Menu::show(int screen) {
   mode_ = profile().lastCard;
   cursor_ = 0;
   if (screen_ == Screen::History) {
-    history_ = profile().id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(profile()));
-    bests_ = profile().id.empty() ? Bests{} : loadBests(profiles_.ridesDir(profile()));
+    const Profile& p = profile();
+    history_ = p.id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(p));
+    const char* fake = std::getenv("TRAINER_NOW");  // screenshots: a fixed "now"
+    now_ = fake ? std::atol(fake) : long(std::time(nullptr));
+    weekList_ = recentWeeks(history_, p.ftp, now_, 12, p.weeklyGoal);
+    trend_ = trainingTrend(history_, p.ftp, now_, 84);
+    streak_ = weekStreak(history_, now_, p.weeklyGoal);
+    bests_ = p.id.empty() ? Bests{} : loadBests(profiles_.ridesDir(p));
     if (bests_.longest.value <= 0) seedBests(bests_, history_);
     std::reverse(history_.begin(), history_.end());
-    bestsTab_ = false;
+    tab_ = Weeks;
   }
 }
+
+namespace {
+// A five-pointed star, for a week that met its goal.
+void drawStar(Vector2 c, float r, Color col) {
+  Vector2 pts[10];
+  for (int i = 0; i < 10; i++) {
+    float a = -PI / 2 + float(i) * PI / 5, rr = i % 2 ? r * 0.45f : r;
+    pts[i] = {c.x + std::cos(a) * rr, c.y + std::sin(a) * rr};
+  }
+  for (int i = 0; i < 10; i++) DrawTriangle(c, pts[(i + 1) % 10], pts[i], col);
+}
+std::string hoursText(float seconds) {
+  int m = int(std::lround(seconds / 60));
+  char b[24];
+  if (m < 60) std::snprintf(b, sizeof b, "%d min", m);
+  else std::snprintf(b, sizeof b, "%dh%02d", m / 60, m % 60);
+  return b;
+}
+const Color kFatigue{236, 120, 60, 255}, kBarOff{160, 176, 196, 255};
+}  // namespace
 
 void Menu::historyScreen() {
   float k = K(), W = float(GetScreenWidth());
   const Profile& p = profile();
-  if (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_B)) bestsTab_ = !bestsTab_, cursor_ = 0;
-  if (bestsTab_) {
-    bestsView();
-    return;
-  }
   float total = 0, km = 0;
   for (auto& r : history_) total += r.seconds, km += r.distance / 1000;
   char sub[128];
   std::snprintf(sub, sizeof sub, "%zu ride%s  \xC2\xB7  %.0f km  \xC2\xB7  %s in the saddle", history_.size(),
                 history_.size() == 1 ? "" : "s", double(km), clockText(total).c_str());
   title(p.name + "'s rides", history_.empty() ? "None yet: they appear here once ridden" : sub);
-  const int shown = 12, n = int(history_.size());
-  int maxTop = std::max(0, n - shown);
-  if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
-  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
-  cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
-  const char* heads[] = {"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Felt"};
-  const float cols[] = {0, 290, 600, 760, 940, 1110, 1280, 1460};
-  float tw = 1640 * k, x0 = W / 2 - tw / 2, y0 = 230 * k, rh = 54 * k;
-  hud_.panel({x0 - 20 * k, y0 - 16 * k, tw + 40 * k, (std::min(n, shown) + 1) * rh + 30 * k}, kCard);
-  for (int c = 0; c < 8; c++) hud_.text(heads[c], x0 + cols[c] * k + 16 * k, y0, 24 * k, kSoft);
-  for (int i = 0; i < std::min(shown, n - cursor_); i++) {
-    const RideSummary& r = history_[size_t(cursor_ + i)];
-    float y = y0 + float(i + 1) * rh;
-    char when[48] = "";
-    std::time_t t = std::time_t(r.start);
-    if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b %H:%M", lt);
-    char v[6][32];
-    std::snprintf(v[0], 32, "%s", clockText(r.seconds).c_str());
-    std::snprintf(v[1], 32, "%.1f km", double(r.distance / 1000));
-    std::snprintf(v[2], 32, "%d m", int(std::lround(r.climbed)));
-    std::snprintf(v[3], 32, "%d W", int(std::lround(r.avgPower)));
-    std::snprintf(v[4], 32, "%d W", int(std::lround(r.normPower)));
-    std::snprintf(v[5], 32, "%s", feelName(r.feel));
-    std::string cells[] = {when, r.workout, v[0], v[1], v[2], v[3], v[4], v[5]};
-    for (int c = 0; c < 8; c++) hud_.text(cells[c], x0 + cols[c] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+
+  // Three tabs: the weeks, the list of rides, and the personal bests.
+  if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_RIGHT)) tab_ = (tab_ + 1) % 3, cursor_ = 0;
+  if (IsKeyPressed(KEY_LEFT)) tab_ = (tab_ + 2) % 3, cursor_ = 0;
+  const char* tabs[] = {"Weeks", "Rides", "Bests"};
+  float tbw = 220 * k, tbh = 50 * k, ty = 216 * k, tx = W / 2 - (3 * tbw + 2 * 16 * k) / 2;
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i < 3; i++) {
+    Rectangle r{tx + float(i) * (tbw + 16 * k), ty, tbw, tbh};
+    bool on = i == tab_;
+    if (CheckCollisionPointRec(mouse, r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) tab_ = i, cursor_ = 0;
+    hud_.panel(r, on ? kAccent : kCard);
+    hud_.text(tabs[i], r.x + tbw / 2, r.y + 9 * k, 30 * k, on ? WHITE : kInk, 1);
   }
-  hint(n > shown ? "Up/Down: scroll   Right: personal bests   Esc: back" : "Right: personal bests   Esc: back");
+  if (tab_ == Weeks) weeksView();
+  else if (tab_ == Rides) ridesTable();
+  else bestsView();
   if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {
     screen_ = Screen::Profiles;
     cursor_ = profiles_.last;
   }
 }
 
-void Menu::bestsView() {
+void Menu::weeksView() {
   float k = K(), W = float(GetScreenWidth());
   const Profile& p = profile();
+  const bool young = p.young(), adult = !young;
+  const int goal = p.weeklyGoal;
+  const WeekSummary& wk = weekList_.back();
+  const TrainingState& now = trend_.back();
+
+  // The tiles: this week, the streak, then load numbers (adults) or this
+  // week's time and distance (young riders).
+  const int nt = adult ? 5 : 4;
+  float tw = (adult ? 300 : 380) * k, th = 180 * k, gap = 24 * k;
+  float x0 = W / 2 - (float(nt) * tw + float(nt - 1) * gap) / 2, y0 = 300 * k;
+  auto tile = [&](int i, const std::string& big, const std::string& sub, const char* label, Color bigCol = kInk) {
+    Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
+    hud_.panel(r);
+    hud_.text(big, r.x + tw / 2, r.y + 18 * k, 60 * k, bigCol, 1);
+    if (!sub.empty()) hud_.text(sub, r.x + tw / 2, r.y + 92 * k, 24 * k, kSoft, 1);
+    hud_.text(label, r.x + tw / 2, r.y + 140 * k, 20 * k, kSoft, 1);
+    return r;
+  };
+  {
+    std::string big = goal > 0 ? std::to_string(wk.rides) + " of " + std::to_string(goal) : std::to_string(wk.rides);
+    Rectangle r = tile(0, big, "", goal > 0 ? "RIDES THIS WEEK" : "RIDES THIS WEEK (NO GOAL SET)",
+                       wk.goalMet ? kAccent : kInk);
+    // A dot a day, Monday first, filled on the days ridden; today ringed.
+    const char* letters = "MTWTFSS";
+    int today = int((now_ - wk.start) / 86400);
+    float dr = 15 * k, step = std::min(40 * k, (tw - 40 * k) / 7), dx0 = r.x + tw / 2 - step * 3;
+    for (int d = 0; d < 7; d++) {
+      Vector2 c{dx0 + float(d) * step, r.y + 108 * k};
+      if (wk.days[d]) DrawCircleV(c, dr, kAccent);
+      else DrawCircleV(c, dr, {0, 0, 0, 22});
+      if (d == today) DrawRing(c, dr + 2 * k, dr + 5 * k, 0, 360, 24, kInk);
+      std::string l(1, letters[d]);
+      hud_.text(l, c.x, c.y - 10 * k, 18 * k, wk.days[d] ? WHITE : kSoft, 1);
+    }
+  }
+  {
+    std::string sub = goal <= 0 ? "Set a goal in Edit" : streak_ == 0 ? "Meet the goal to start one"
+                                                    : streak_ == 1 ? "week" : "weeks in a row";
+    Rectangle r = tile(1, std::to_string(streak_), sub, "WEEK STREAK");
+    if (streak_ > 0) drawStar({r.x + tw / 2 + hud_.measure(std::to_string(streak_), 60 * k) / 2 + 30 * k, r.y + 52 * k},
+                              20 * k, {245, 190, 40, 255});
+  }
+  if (adult) {
+    char b[3][16];
+    std::snprintf(b[0], 16, "%d", int(std::lround(now.fitness)));
+    std::snprintf(b[1], 16, "%d", int(std::lround(now.fatigue)));
+    const int form = int(std::lround(now.form()));
+    std::snprintf(b[2], 16, form == 0 ? "%d" : "%+d", form);
+    tile(2, b[0], "Load, last 6 weeks", "FITNESS", kAccent);
+    tile(3, b[1], "Load, last week", "FATIGUE", kFatigue);
+    tile(4, b[2], formWord(now.form()), "FORM");
+  } else {
+    char b[16];
+    std::snprintf(b, 16, "%.1f km", double(wk.distance / 1000));
+    tile(2, hoursText(wk.seconds), "", "TIME THIS WEEK");
+    tile(3, b, "", "DISTANCE THIS WEEK");
+  }
+
+  // The charts: time each week, and (adults) fitness and fatigue by day.
+  float full = float(nt) * tw + float(nt - 1) * gap, cy = 520 * k, ch = 400 * k;
+  float bw = adult ? (full - gap) * 0.5f : full;
+  {
+    Rectangle pr{x0, cy, bw, ch};
+    hud_.panel(pr);
+    hud_.text("Time each week", pr.x + 24 * k, pr.y + 16 * k, 28 * k, kInk);
+    if (goal > 0) {
+      drawStar({pr.x + pr.width - 230 * k, pr.y + 32 * k}, 13 * k, {245, 190, 40, 255});
+      hud_.text("goal met", pr.x + pr.width - 210 * k, pr.y + 18 * k, 22 * k, kSoft);
+    }
+    const int n = int(weekList_.size());
+    float hi = 3600;
+    for (auto& w : weekList_) hi = std::max(hi, w.seconds);
+    float base = pr.y + ch - 50 * k, span = ch - 150 * k, slot = (pr.width - 48 * k) / float(n);
+    for (int i = 0; i < n; i++) {
+      const WeekSummary& w = weekList_[size_t(i)];
+      float bx = pr.x + 24 * k + float(i) * slot, h = w.seconds / hi * span;
+      Rectangle bar{bx + slot * 0.18f, base - h, slot * 0.64f, h};
+      if (h > 0) DrawRectangleRec(bar, w.goalMet ? kAccent : kBarOff);
+      else DrawRectangleRec({bar.x, base - 2 * k, bar.width, 2 * k}, kBarOff);
+      if (w.seconds > 0) hud_.text(hoursText(w.seconds), bx + slot / 2, base - h - 26 * k, 18 * k, kSoft, 1);
+      if (w.goalMet) drawStar({bx + slot / 2, base - h - 42 * k}, 11 * k, {245, 190, 40, 255});
+      if (young || i % 2 == (n - 1) % 2) {
+        char d[24] = "";
+        std::time_t t = std::time_t(w.start);
+        if (i == n - 1) std::snprintf(d, sizeof d, "This week");
+        else if (std::tm* lt = std::localtime(&t)) std::strftime(d, sizeof d, "%e %b", lt);
+        hud_.text(d, bx + slot / 2, base + 10 * k, 18 * k, i == n - 1 ? kInk : kSoft, 1);
+      }
+    }
+  }
+  if (adult) {
+    Rectangle pr{x0 + bw + gap, cy, bw, ch};
+    hud_.panel(pr);
+    hud_.text("Fitness and fatigue", pr.x + 24 * k, pr.y + 16 * k, 28 * k, kInk);
+    float lx = pr.x + pr.width - 300 * k;
+    DrawRectangleRec({lx, pr.y + 30 * k, 24 * k, 6 * k}, kAccent);
+    hud_.text("fitness", lx + 32 * k, pr.y + 18 * k, 22 * k, kSoft);
+    DrawRectangleRec({lx + 140 * k, pr.y + 30 * k, 24 * k, 6 * k}, kFatigue);
+    hud_.text("fatigue", lx + 172 * k, pr.y + 18 * k, 22 * k, kSoft);
+    float hi = 30;
+    for (auto& t : trend_) hi = std::max({hi, t.fitness, t.fatigue});
+    hi *= 1.1f;
+    float gx = pr.x + 60 * k, gw = pr.width - 84 * k, base = pr.y + ch - 50 * k, span = ch - 130 * k;
+    for (float v : {0.0f, hi / 2, hi}) {
+      float y = base - v / hi * span;
+      DrawLineEx({gx, y}, {gx + gw, y}, 1 * k, {0, 0, 0, 30});
+      hud_.text(std::to_string(int(std::lround(v))), gx - 10 * k, y - 11 * k, 18 * k, kSoft, -1);
+    }
+    const size_t n = trend_.size();
+    auto pt = [&](size_t i, float v) { return Vector2{gx + gw * float(i) / float(n - 1), base - v / hi * span}; };
+    for (size_t i = 1; i < n; i++) {
+      DrawLineEx(pt(i - 1, trend_[i - 1].fatigue), pt(i, trend_[i].fatigue), 3 * k, kFatigue);
+      DrawLineEx(pt(i - 1, trend_[i - 1].fitness), pt(i, trend_[i].fitness), 4 * k, kAccent);
+    }
+    hud_.text("12 weeks ago", gx, base + 10 * k, 18 * k, kSoft);
+    hud_.text("Today", gx + gw, base + 10 * k, 18 * k, kSoft, -1);
+  }
+  hint("Tab: rides, then bests   Esc: back");
+}
+
+void Menu::ridesTable() {
+  float k = K(), W = float(GetScreenWidth());
+  const bool load = !profile().young();
+  const float ftp = profile().ftp;
+  const int shown = 11, n = int(history_.size());
+  int maxTop = std::max(0, n - shown);
+  if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
+  std::vector<const char*> heads{"When", "Ride", "Time", "Distance", "Climbing", "Average", "Normalised", "Felt"};
+  std::vector<float> cols{0, 290, 600, 760, 940, 1110, 1280, 1460};
+  if (load) {
+    heads.insert(heads.end() - 1, "Load");
+    cols = {0, 270, 560, 700, 860, 1010, 1160, 1330, 1450};
+  }
+  const int nc = int(heads.size());
+  float tw = 1640 * k, x0 = W / 2 - tw / 2, y0 = 300 * k, rh = 54 * k;
+  hud_.panel({x0 - 20 * k, y0 - 16 * k, tw + 40 * k, (std::min(n, shown) + 1) * rh + 30 * k}, kCard);
+  for (int c = 0; c < nc; c++) hud_.text(heads[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y0, 24 * k, kSoft);
+  for (int i = 0; i < std::min(shown, n - cursor_); i++) {
+    const RideSummary& r = history_[size_t(cursor_ + i)];
+    float y = y0 + float(i + 1) * rh;
+    char when[48] = "";
+    std::time_t t = std::time_t(r.start);
+    if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b %H:%M", lt);
+    char v[7][32];
+    std::snprintf(v[0], 32, "%s", clockText(r.seconds).c_str());
+    std::snprintf(v[1], 32, "%.1f km", double(r.distance / 1000));
+    std::snprintf(v[2], 32, "%d m", int(std::lround(r.climbed)));
+    std::snprintf(v[3], 32, "%d W", int(std::lround(r.avgPower)));
+    std::snprintf(v[4], 32, "%d W", int(std::lround(r.normPower)));
+    std::snprintf(v[5], 32, "%d", int(std::lround(rideLoad(r, ftp))));
+    std::snprintf(v[6], 32, "%s", feelName(r.feel));
+    std::vector<std::string> cells{when, r.workout, v[0], v[1], v[2], v[3], v[4], v[6]};
+    if (load) cells.insert(cells.end() - 1, v[5]);
+    for (int c = 0; c < nc; c++) hud_.text(cells[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+  }
+  hint(n > shown ? "Up/Down: scroll   Tab: bests   Esc: back" : "Tab: bests   Esc: back");
+}
+
+void Menu::bestsView() {
+  float k = K(), W = float(GetScreenWidth());
   const Bests& b = bests_;
-  title(p.name + "'s personal bests", "From rides on the trainer  \xC2\xB7  ride a route again to race your ghost");
   auto day = [](long when) {
     char d[32] = "";
     std::time_t t = std::time_t(when);
@@ -129,7 +304,7 @@ void Menu::bestsView() {
   };
   // The numbers, as tiles: power over four lengths of time, the longest
   // ride and the most climbing.
-  const float tw = 250 * k, th = 150 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 230 * k;
+  const float tw = 250 * k, th = 150 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 296 * k;
   for (int i = 0; i < 6; i++) {
     const Best& v = i < kBestCount ? b.power[i] : i == 4 ? b.longest : b.climbed;
     char val[32] = "-";
@@ -147,12 +322,12 @@ void Menu::bestsView() {
     hud_.text(day(v.when), r.x + tw / 2, r.y + 110 * k, 20 * k, kSoft, 1);
   }
   // The fastest time up each climb, the latest ridden first.
-  const int shown = 9, n = int(b.climbs.size());
+  const int shown = 8, n = int(b.climbs.size());
   int maxTop = std::max(0, n - shown);
   if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
   cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
-  const float cw = 1560 * k, cx = W / 2 - cw / 2, cy = 420 * k, rh = 52 * k;
+  const float cw = 1560 * k, cx = W / 2 - cw / 2, cy = 486 * k, rh = 52 * k;
   hud_.panel({cx - 20 * k, cy - 16 * k, cw + 40 * k, (std::max(1, std::min(n, shown)) + 1) * rh + 30 * k}, kCard);
   const char* heads[] = {"Climb", "Best time", "Height gained", "Difficulty", "When"};
   const float cols[] = {0, 620, 860, 1100, 1300};
@@ -165,11 +340,8 @@ void Menu::bestsView() {
                            std::to_string(c.difficulty) + "%", day(c.when)};
     for (int col = 0; col < 5; col++) hud_.text(cells[col], cx + cols[col] * k + 16 * k, y + 6 * k, 28 * k, kInk);
   }
-  hint(n > shown ? "Up/Down: scroll   Left: rides   Esc: back" : "Left: rides   Esc: back");
-  if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {
-    screen_ = Screen::Profiles;
-    cursor_ = profiles_.last;
-  }
+  hint(n > shown ? "Up/Down: scroll   Tab: weeks   Esc: back  \xC2\xB7  ride a route again to race your ghost"
+                 : "Tab: weeks   Esc: back  \xC2\xB7  ride a route again to race your ghost");
 }
 
 void Menu::soundScreen() {
@@ -274,6 +446,7 @@ void Menu::profilesScreen() {
     draft_.name = "Rider " + std::to_string(n + 1);
     draft_.jersey = n % kJerseyCount;
     editing_ = -1;
+    estimate_ = 0;
     screen_ = Screen::Edit;
     cursor_ = 0;
     field_ = draft_.name;
@@ -292,6 +465,7 @@ void Menu::profilesScreen() {
   if (IsKeyPressed(KEY_E) && cursor_ < n) {
     draft_ = list[size_t(cursor_)];
     editing_ = cursor_;
+    estimate_ = draft_.id.empty() ? 0 : recentFtpEstimate(loadRides(profiles_.ridesDir(draft_)), long(std::time(nullptr)));
     screen_ = Screen::Edit;
     cursor_ = 0;
     field_ = draft_.name;
@@ -313,7 +487,7 @@ void Menu::profilesScreen() {
 void Menu::editScreen() {
   float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
-  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Strava, Done, Count };
+  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Goal, Strava, Done, Count };
   auto numberText = [](float v) {
     char b[16];
     std::snprintf(b, sizeof b, "%g", double(v));
@@ -344,19 +518,25 @@ void Menu::editScreen() {
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) commit(), cursor_ = std::min(Count - 1, cursor_ + 1), load();
   if (pressed(KEY_UP)) commit(), cursor_ = std::max(0, cursor_ - 1), load();
   if (cursor_ <= Ftp) typeInto(field_, cursor_ == Name ? 24 : cursor_ == Age ? 3 : 5, cursor_ != Name);
+  // E on the FTP row: take what the last few weeks' rides say.
+  if (cursor_ == Ftp && estimate_ > 0 && IsKeyPressed(KEY_E)) field_ = std::to_string(estimate_);
   if (cursor_ == Kit) {
     if (pressed(KEY_RIGHT)) draft_.jersey = (draft_.jersey + 1) % kJerseyCount;
     if (pressed(KEY_LEFT)) draft_.jersey = (draft_.jersey + kJerseyCount - 1) % kJerseyCount;
   }
   if (cursor_ == Gears && (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
     draft_.gears = !draft_.gears;
+  if (cursor_ == Goal) {
+    if (pressed(KEY_RIGHT)) draft_.weeklyGoal = std::min(7, draft_.weeklyGoal + 1);
+    if (pressed(KEY_LEFT)) draft_.weeklyGoal = std::max(0, draft_.weeklyGoal - 1);
+  }
   if (cursor_ == Strava && draft_.strava.connected() &&
       (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
     draft_.strava.enabled = !draft_.strava.enabled;
   if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
 
-  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Strava", ""};
-  float cw = 900 * k, rh = 76 * k, x = W / 2 - cw / 2, y0 = 240 * k;
+  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Weekly goal", "Strava", ""};
+  float cw = 900 * k, rh = 70 * k, x = W / 2 - cw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   for (int i = 0; i < Count; i++) {
     float y = y0 + i * rh;
@@ -372,7 +552,10 @@ void Menu::editScreen() {
         break;
       case Rider: value = on ? field_ + "_" : numberText(draft_.riderKg); break;
       case Bike: value = on ? field_ + "_" : numberText(draft_.bikeKg); break;
-      case Ftp: value = on ? field_ + "_" : numberText(draft_.ftp); break;
+      case Ftp:
+        value = on ? field_ + "_" : numberText(draft_.ftp);
+        if (estimate_ > 0) value += "   \xC2\xB7  your rides say " + std::to_string(estimate_) + " W";
+        break;
       case Kit: {
         value = std::string("<  ") + kJerseys[draft_.jersey].name + "  >";
         DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 22 * k, kJerseys[draft_.jersey].colour);
@@ -381,6 +564,10 @@ void Menu::editScreen() {
       }
       case Gears:
         value = draft_.gears ? "<  On  >   \xC2\xB7  Up/Down shift on hills rides" : "<  Off  >";
+        break;
+      case Goal:
+        value = draft_.weeklyGoal == 0 ? "<  None  >"
+                : "<  " + std::to_string(draft_.weeklyGoal) + (draft_.weeklyGoal == 1 ? " ride" : " rides") + " a week  >";
         break;
       case Strava:
         if (!draft_.strava.connected()) value = "Not connected  (Enter to connect)";
@@ -391,6 +578,7 @@ void Menu::editScreen() {
     hud_.text(value, x + (i == Done ? cw / 2 : 360 * k), y + 14 * k, 36 * k, i == Done ? kAccent : kInk, i == Done ? 1 : 0);
   }
   hint(cursor_ == Strava && draft_.strava.connected() ? "Space: upload on/off   D: disconnect   Esc: cancel"
+       : cursor_ == Ftp && estimate_ > 0              ? "E: use your rides' FTP   Up/Down: field   Enter: save   Esc: cancel"
                                                        : "Up/Down: field   Enter: save   Esc: cancel");
   if (IsKeyPressed(KEY_ESCAPE)) {
     screen_ = Screen::Profiles;
@@ -539,17 +727,21 @@ MenuResult Menu::workoutScreen() {
   float k = K(), W = float(GetScreenWidth());
   title("What's the ride?", profile().name + "  \xC2\xB7  FTP " + std::to_string(int(profile().ftp)) + " W");
   const char* names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
-                                   "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints"};
+                                   "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
+                                   "FTP ramp test"};
   const char* blurbs[kRideCards] = {
       "One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
       "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
       "The first course, as made", "Long steady climbs just under threshold (88 to 94% of FTP)",
       "Sweet spot blocks that shorten each time: 5, 4, 3, 2, 1 minutes",
       "2 minutes under threshold, 2 over, back and forth", "30 seconds hard up a kicker, 30 easy down it, in sets",
-      "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries"};
+      "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries",
+      "Long and steady on gentle road, at an easy chatting pace (56 to 75% of FTP)",
+      "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)",
+      "A minute at each step, harder each time, until you can't hold it: sets your FTP"};
   // Young riders get the free-form rides, not the structured ones.
   const bool young = profile().young();
-  std::vector<int> cards = young ? std::vector<int>{1, 3, 4} : std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+  std::vector<int> cards = young ? std::vector<int>{1, 3, 4} : std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
   int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
   if (at == int(cards.size())) at = 0, mode_ = cards[0];
   const int nc = int(cards.size());
@@ -558,7 +750,7 @@ MenuResult Menu::workoutScreen() {
   // Up to five cards in a row; more go in two smaller rows.
   const bool twoRows = nc > 5;
   const int perRow = twoRows ? (nc + 1) / 2 : nc;
-  float cw = (twoRows ? 280 : 330) * k, cardH = (twoRows ? 124 : 210) * k, gap = (twoRows ? 16 : 24) * k, y0 = 240 * k;
+  float cw = std::min((twoRows ? 280 : 330) * k, (W - 80 * k - float(perRow - 1) * (twoRows ? 16 : 24) * k) / float(perRow)), cardH = (twoRows ? 124 : 210) * k, gap = (twoRows ? 16 : 24) * k, y0 = 240 * k;
   float ch = twoRows ? 2 * cardH + gap : cardH;  // the whole block of cards
   Vector2 mouse = GetMousePosition();
   for (int ci = 0; ci < nc; ci++) {
@@ -570,7 +762,9 @@ MenuResult Menu::workoutScreen() {
     bool on = i == mode_;
     hud_.panel(r, on ? kCardOn : kCard);
     if (on) DrawRectangleRoundedLinesEx(r, 0.2f, 8, (cursor_ == 0 ? 5 : 3) * k, kAccent);
-    hud_.text(names[i], r.x + cw / 2, r.y + (twoRows ? 16 : 40) * k, (twoRows ? 30 : 36) * k, on ? kInk : kSoft, 1);
+    float nameSize = (twoRows ? 30 : 36) * k;  // smaller where a long name would overrun a narrow card
+    nameSize = std::min(nameSize, nameSize * (cw - 24 * k) / std::max(1.0f, hud_.measure(names[i], nameSize)));
+    hud_.text(names[i], r.x + cw / 2, r.y + (twoRows ? 16 : 40) * k, nameSize, on ? kInk : kSoft, 1);
     // A little profile sketch for each.
     const float shapes[kRideCards][8] = {
         {0, 0.05f, 0.2f, 0.45f, 0.7f, 0.95f, 0.6f, 0.3f},     {0.2f, 0.5f, 0.3f, 0.6f, 0.35f, 0.55f, 0.25f, 0.45f},
@@ -578,7 +772,9 @@ MenuResult Menu::workoutScreen() {
         {0, 0.08f, 0.25f, 0.4f, 0.6f, 0.8f, 0.95f, 1.0f},     {0.1f, 0.4f, 0.3f, 0.6f, 0.5f, 0.8f, 0.7f, 0.6f},
         {0.1f, 0.6f, 0.4f, 0.75f, 0.6f, 0.8f, 0.72f, 0.78f},  {0.2f, 0.35f, 0.6f, 0.7f, 0.95f, 0.6f, 0.4f, 0.3f},
         {0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f},     {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
-        {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f}};
+        {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f},  {0.2f, 0.26f, 0.3f, 0.27f, 0.33f, 0.38f, 0.34f, 0.3f},
+        {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f},
+        {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f}};
     const float sketchH = (twoRows ? 40 : 70) * k, pad = (twoRows ? 24 : 30) * k;
     for (int j = 0; j < 7; j++) {
       float xa = r.x + pad + j * (cw - 2 * pad) / 7, xb = xa + (cw - 2 * pad) / 7, base = r.y + cardH - (twoRows ? 16 : 30) * k;
@@ -597,7 +793,10 @@ MenuResult Menu::workoutScreen() {
   w.mass = p.mass();
 
   std::string blurb = blurbs[mode_];
-  if (mode_ == 2 || mode_ > kClassicCard) {  // no length setting: say what the settings add up to
+  if (mode_ == kRampCard) {
+    // It ends when the rider does: say how long that should be at their FTP.
+    blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(rampExpectedMinutes(w)))) + " min";
+  } else if (mode_ == 2 || mode_ > kClassicCard) {  // no length setting: say what the settings add up to
     WorkoutStream plan(w);
     blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(plan.plannedMinutes()))) + " min";
   }
@@ -683,6 +882,19 @@ MenuResult Menu::workoutScreen() {
     case 10:  // sprints
       opts.push_back(num("Sprints", &w.reps, 2, 15, 1, ""));
       opts.push_back(num("Between", &w.restMin, 1, 10, 1, "min"));
+      break;
+    case 11:  // endurance
+      opts.push_back(num("Length", &w.workMin, 20, 240, 5, "min"));
+      opts.push_back(real("Power", &w.effortPct, 56, 75, 1, "% FTP"));
+      opts.push_back(real("Grade", &w.effortGrade, 0, 5, 0.5f, "%"));
+      break;
+    case 12:  // recovery
+      opts.push_back(num("Length", &w.workMin, 10, 60, 5, "min"));
+      opts.push_back(real("Power", &w.effortPct, 40, 55, 1, "% FTP"));
+      break;
+    case kRampCard:
+      opts.push_back(num("First step", &w.rampStart, 50, 200, 10, "W"));
+      opts.push_back(num("Each minute", &w.rampStep, 10, 30, 5, "W more"));
       break;
     default: break;
   }

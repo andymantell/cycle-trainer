@@ -22,6 +22,10 @@ void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, 
   saved_ = saved;
   choice_ = 1;
   feel_ = Feel::Unsaid;
+  week.clear();
+  load = -1;
+  bests.clear();
+  newBests = 0;
 }
 
 bool ResultsScreen::frame() {
@@ -33,16 +37,19 @@ bool ResultsScreen::frame() {
   hud_.text(rider_ + "  \xC2\xB7  " + s_.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
 
   // The numbers, as tiles.
-  char b[6][32];
+  char b[7][32];
   std::snprintf(b[0], 32, "%s", clockText(s_.seconds).c_str());
   std::snprintf(b[1], 32, "%.1f km", s_.distance / 1000);
   std::snprintf(b[2], 32, "%d m", int(std::lround(s_.climbed)));
   std::snprintf(b[3], 32, "%d W", int(std::lround(s_.avgPower)));
   std::snprintf(b[4], 32, "%d W", int(std::lround(s_.normPower)));
   std::snprintf(b[5], 32, "%d W", int(std::lround(s_.maxPower)));
-  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER"};
-  float tw = 260 * k, th = 130 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 230 * k;
-  for (int i = 0; i < 6; i++) {
+  std::snprintf(b[6], 32, "%d", int(std::lround(load)));
+  const char* labels[] = {"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER", "TRAINING LOAD"};
+  const int nt = load >= 0 ? 7 : 6;
+  float tw = (nt == 7 ? 236 : 260) * k, th = 130 * k, gap = 20 * k, x0 = W / 2 - (float(nt) * tw + float(nt - 1) * gap) / 2,
+        y0 = 230 * k;
+  for (int i = 0; i < nt; i++) {
     Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
     hud_.panel(r);
     hud_.text(b[i], r.x + tw / 2, r.y + 18 * k, 56 * k, kInk, 1);
@@ -50,8 +57,23 @@ bool ResultsScreen::frame() {
   }
 
   // The road's profile, distance along and height up, coloured by grade.
-  // (Shorter when there are personal bests to fit in under it.)
-  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, (bests.empty() ? 250 : 176) * k};
+  // Personal bests and the ghost go in a line or two in gold under it.
+  std::vector<std::string> bestLines;
+  const float bestSize = 28 * k;
+  for (auto& b : bests) {
+    if (bestLines.empty()) {
+      bestLines.push_back(b);
+      continue;
+    }
+    std::string with = bestLines.back() + "   \xC2\xB7   " + b;
+    if (hud_.measure(with, bestSize) > 1560 * k) bestLines.push_back(b);
+    else bestLines.back() = with;
+  }
+  if (bestLines.size() > 2) bestLines.resize(2);
+  const float bestsH = bestLines.empty() ? 0 : (bestLines.size() == 1 ? 54 : 86) * k;
+  // A line about the FTP takes room from the road's profile, as do the bests.
+  const float lift = ftp.empty() ? 0 : 40 * k;
+  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, 250 * k - lift - (bestsH > 0 ? bestsH + 20 * k : 0)};
   hud_.panel({pr.x - 20 * k, pr.y - 16 * k, pr.width + 40 * k, pr.height + 32 * k});
   if (samples_.size() >= 2 && samples_.back().distance > 10) {
     float lo = samples_[0].elevation, hi = lo;
@@ -85,28 +107,18 @@ bool ResultsScreen::frame() {
     hud_.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kSoft, 1);
   }
 
-  // Personal bests and the ghost, a line or two in gold under the profile.
-  if (!bests.empty()) {
-    std::vector<std::string> lines(1);
-    const float size = 28 * k, maxW = 1560 * k;
-    for (auto& b : bests) {
-      std::string& l = lines.back();
-      std::string with = l.empty() ? b : l + "   \xC2\xB7   " + b;
-      if (!l.empty() && hud_.measure(with, size) > maxW) lines.push_back(b);
-      else l = with;
-    }
-    if (lines.size() > 2) lines.resize(2);
-    Rectangle br{pr.x - 20 * k, 608 * k, pr.width + 40 * k, (lines.size() == 1 ? 54 : 86) * k};
+  if (!bestLines.empty()) {
+    Rectangle br{pr.x - 20 * k, pr.y + pr.height + 28 * k, pr.width + 40 * k, bestsH};
     hud_.panel(br, Color{255, 236, 170, 240});
-    for (size_t i = 0; i < lines.size(); i++)
-      hud_.text((i == 0 && newBests > 0 ? (newBests == 1 ? "New best!   " : "New bests!   ") : "") + lines[i], W / 2,
-                br.y + (10 + 34 * float(i)) * k, size, kInk, 1);
+    for (size_t i = 0; i < bestLines.size(); i++)
+      hud_.text((i == 0 && newBests > 0 ? (newBests == 1 ? "New best!   " : "New bests!   ") : "") + bestLines[i], W / 2,
+                br.y + (10 + 34 * float(i)) * k, bestSize, kInk, 1);
   }
 
   // How did it feel? The answer sets next time's difficulty for this ride.
-  hud_.text("How did that feel?", W / 2, 700 * k, 44 * k, WHITE, 1);
+  hud_.text("How did that feel?", W / 2, 700 * k - lift, 44 * k, WHITE, 1);
   const char* answers[] = {"Too easy", "About right", "Too hard"};
-  float bw = 300 * k, bh = 84 * k, bx0 = W / 2 - (3 * bw + 2 * 30 * k) / 2, by = 770 * k;
+  float bw = 300 * k, bh = 84 * k, bx0 = W / 2 - (3 * bw + 2 * 30 * k) / 2, by = 770 * k - lift;
   Vector2 mouse = GetMousePosition();
   if (feel_ == Feel::Unsaid) {
     if (IsKeyPressed(KEY_LEFT)) choice_ = std::max(0, choice_ - 1);
@@ -137,7 +149,16 @@ bool ResultsScreen::frame() {
   }
   if (!saved_) note += note.empty() ? "Too short to save" : "  \xC2\xB7  too short to save";
   if (!note.empty()) hud_.text(note, W / 2, by + bh + 26 * k, 30 * k, WHITE, 1);
-  if (!strava.empty()) hud_.text(strava, W / 2, by + bh + 70 * k, 26 * k, {255, 255, 255, 220}, 1);
+  // Then, in turn: what the ride did to the FTP, the Strava upload, the week.
+  float line = by + bh + 66 * k;
+  if (!ftp.empty()) {
+    const float fw = hud_.measure(ftp, 28 * k) + 60 * k;
+    hud_.panel({W / 2 - fw / 2, line - 6 * k, fw, 44 * k}, {31, 143, 214, 235});
+    hud_.text(ftp, W / 2, line, 28 * k, WHITE, 1);
+    line += 48 * k;
+  }
+  if (!strava.empty()) hud_.text(strava, W / 2, line, 26 * k, {255, 255, 255, 220}, 1), line += 32 * k;
+  if (!week.empty()) hud_.text(week, W / 2, line, 30 * k, WHITE, 1);
 
   const char* hint = feel_ == Feel::Unsaid ? "Left/Right: choose   Enter: answer   Esc: skip" : "Enter: back to the rides";
   float hw = hud_.measure(hint, 24 * k) + 60 * k;
