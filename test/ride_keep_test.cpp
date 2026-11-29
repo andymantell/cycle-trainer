@@ -43,7 +43,8 @@ static size_t fitsIn(const std::string& dir) {
 }
 
 int main() {
-  std::string tmp = std::string(TEST_TMP) + "/ride_keep_test";
+  // Not the test binary's own name: removing that would delete the binary.
+  std::string tmp = std::string(TEST_TMP) + "/ride_keep_test.tmp";
   fs::remove_all(tmp);
   setenv("XDG_CONFIG_HOME", tmp.c_str(), 1);
   Profiles ps;
