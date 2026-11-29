@@ -50,10 +50,10 @@ int main() {
     CHECK(std::fabs(bestPower(s, 20 * 60) - 300) < 0.01f);
   }
 
-  // The ramp test is a card of its own, after the others, for adults.
+  // The ramp test is a card of its own, after the structured sessions, for adults.
   {
     CHECK(cardMode(kRampCard) == Mode::RampTest);
-    CHECK(kRampCard == kRideCards - 1);
+    CHECK(kRampCard == 13 && kRampCard < kRideCards);  // cards only go on the end: My workouts came after it
     CHECK(hasTargets(Mode::RampTest));
     CHECK(std::string(modeName(Mode::RampTest)) == "FTP ramp test");
     Profile kid;

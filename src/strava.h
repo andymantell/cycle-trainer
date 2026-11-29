@@ -16,12 +16,18 @@ std::string stravaAuthorizeUrl(const AppConfig& app);
 // Swap the code for tokens; fills link on success, else returns the error.
 bool stravaExchangeCode(const AppConfig& app, const std::string& code, StravaLink& link, std::string& error);
 // Make sure link.accessToken is good for at least an hour.
-bool stravaRefresh(const AppConfig& app, StravaLink& link, std::string& error);
+// `rejected` (if given) is set when Strava turned the refresh token down,
+// so trying again won't help: the profile needs connecting again.
+bool stravaRefresh(const AppConfig& app, StravaLink& link, std::string& error, bool* rejected = nullptr);
 
 struct UploadResult {
   bool done = false;      // on Strava (or Strava already had it): don't send again
   long long activityId = 0;
-  std::string error;      // why not, when not done; try again later
+  std::string error;      // why not, when not done
+  // Not done, and trying again won't help: Strava read the file and turned
+  // it down (refused), or no longer accepts this profile's sign-in
+  // (unauthorised). Otherwise it's worth trying again later.
+  bool refused = false, unauthorised = false;
 };
 // Upload one FIT file as a virtual ride and wait (up to about a minute)
 // for Strava to make it an activity. `api` is the API's base URL, for
