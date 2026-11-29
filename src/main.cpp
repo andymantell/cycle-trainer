@@ -2,7 +2,7 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
-//           sweetspot|pyramid|overunders|3030|tempo|sprints]
+//           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
@@ -419,7 +419,7 @@ int main(int argc, char** argv) {
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
     m.start = true;
-    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints"};
+    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery"};
     for (int i = 0; i < kRideCards; i++)
       if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
     m.classic = args.mode == "classic";

@@ -57,7 +57,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
@@ -82,15 +82,17 @@ diorama each time, for as long as you keep pedalling:
 | 30/30s | Sets (3 x 10) of 30 s at 120% of FTP up a 7% kicker and 30 s easy down the far side, 5 min between sets |
 | Tempo | One long block (30 min) at 82% of FTP on a 2.5% false flat |
 | Sprints | 8 flat-out sprints of about 10 s between gantries, 3 min easy between |
+| Endurance | One long steady ride (60 min) at 65% of FTP on gentle road rising and falling round 1%, with a 5 min warm-up and cool-down no harder than the ride; no gantries or countdowns |
+| Recovery | A short, very easy spin (30 min) at 50% of FTP on flat road, no warm-up needed |
 
-The last six are for adults (see Profiles) and come from the usual
+The last eight are for adults (see Profiles) and come from the usual
 coaching recipes: power levels as
 [TrainingPeaks](https://www.trainingpeaks.com/learn/articles/power-training-levels/)
 gives them, interval types from
 [TrainerRoad](https://www.trainerroad.com/blog/interval-training-for-cyclists-interval-types-how-to-use-them/)
 and [TrainRight](https://trainright.com/key-cycling-workouts/), the pyramid
 from [BikeRadar](https://www.bikeradar.com/advice/fitness-and-training/sweet-spot-training-for-cyclists).
-Each comes with a warm-up and cool-down, and during the ride the HUD shows
+Each comes with a warm-up and cool-down (Recovery is easy from the start, so it has neither), and during the ride the HUD shows
 the power to hold ("Ride 220 W", or "Flat out!") and whether you're on it.
 
 Every number that shapes a workout is a setting on the ride screen, kept
@@ -108,6 +110,8 @@ left them:
 | Over-unders | Sets, each set, recovery, under and over power, grade, warm-up, cool-down |
 | 30/30s | Sets, efforts a set, time between sets, power, kicker grade, warm-up, cool-down |
 | Sprints | Sprints, time between, warm-up, cool-down |
+| Endurance | Length, power (56 to 75% of FTP), grade, warm-up, cool-down |
+| Recovery | Length, power (40 to 55% of FTP), warm-up, cool-down |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only
