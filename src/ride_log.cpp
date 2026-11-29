@@ -45,8 +45,8 @@ std::string nextTimeNote(Adjust what, int now, Feel feel) {
 
 namespace {
 void writeSample(std::FILE* f, const RideSample& s) {
-  std::fprintf(f, "%.0f %.2f %.2f %.1f %.1f %.3f\n", double(s.t), double(s.distance), double(s.elevation), double(s.power),
-               double(s.cadence), double(s.speed));
+  std::fprintf(f, "%.0f %.2f %.2f %.1f %.1f %.3f %.0f\n", double(s.t), double(s.distance), double(s.elevation),
+               double(s.power), double(s.cadence), double(s.speed), double(clockOf(s)));
 }
 }  // namespace
 
@@ -90,14 +90,17 @@ void RideLog::start(long unixTime, std::string workout, float ftp) {
   samples_.clear();
   ftp_ = ftp;
   start_ = unixTime;
+  began_ = std::chrono::steady_clock::now();
   workout_ = std::move(workout);
 }
 
-void RideLog::update(const Ride& r, float elevation) {
+void RideLog::update(const Ride& r, float elevation, double wall) {
+  if (wall < 0) wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - began_).count();
   // One sample at each whole second the ride passes (several if a frame
   // was long), each taking the ride as it is now.
   while (float(samples_.size()) <= r.time) {
-    samples_.push_back({float(samples_.size()), r.distance, elevation, r.power, r.cadence, r.v});
+    const float t = float(samples_.size());
+    samples_.push_back({t, r.distance, elevation, r.power, r.cadence, r.v, std::max(t, float(wall))});
     if (file_) {
       // To the file each second, and through to the disk every 15, so a
       // power cut costs a quarter of a minute at most.
@@ -191,7 +194,9 @@ bool readJournal(const std::string& path, JournalRide& out) {
       continue;
     }
     RideSample s;
-    if (std::sscanf(line.c_str(), "%f %f %f %f %f %f", &s.t, &s.distance, &s.elevation, &s.power, &s.cadence, &s.speed) == 6)
+    // The seventh number (the time on the clock) came later: a line without it is still good.
+    if (std::sscanf(line.c_str(), "%f %f %f %f %f %f %f", &s.t, &s.distance, &s.elevation, &s.power, &s.cadence, &s.speed,
+                    &s.clock) >= 6)
       r.samples.push_back(s);
   }
   r.summary = summarise(start, workout, ftp, r.samples);

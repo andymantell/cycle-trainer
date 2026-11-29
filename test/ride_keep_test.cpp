@@ -170,6 +170,28 @@ int main() {
     CHECK(keepRide(ps, up, log.summary(r), log.samples(), false, &queued) && !queued);  // fake power
   }
 
+  // The time on the clock is kept with each second, so a pause shows in a
+  // recovered ride too; a journal from before it was kept still reads.
+  {
+    RideLog log;
+    log.start(1795990000, "Random", 200);
+    log.journal(journalPath(ps, a));
+    Ride r;
+    for (int i = 0; i < 20; i++) {
+      r.time = float(i), r.distance = i * 7.0f, r.power = 150;
+      log.update(r, 1000, i < 10 ? i : i + 60);  // a minute's pause after ten seconds
+    }
+    JournalRide jr;
+    CHECK(readJournal(journalPath(ps, a), jr) && jr.samples.size() == 20);
+    CHECK(clockOf(jr.samples[9]) == 9 && clockOf(jr.samples[10]) == 70 && jr.samples[10].t == 10);
+    log.finish();
+    { std::ofstream old(journalPath(ps, a)); old << "ride 1 1795990000 200.0 Random\n0 0.00 1000.00 150.0 80.0 7.000\n1 7.00 1000.00 150.0 80.0 7.000\n"; }
+    JournalRide before;
+    CHECK(readJournal(journalPath(ps, a), before) && before.samples.size() == 2);
+    CHECK(clockOf(before.samples[1]) == 1);
+    fs::remove(journalPath(ps, a));
+  }
+
   // Not a journal: left alone by the reader, cleared away by the recovery.
   {
     { std::ofstream junk(journalPath(ps, a)); junk << "hello\n"; }

@@ -390,7 +390,9 @@ int main(int argc, char** argv) {
   // The real trainer, found and connected in the background.
   std::unique_ptr<FtmsTrainer> hub;
   if (!shotMode && !bench && !args.fake) {
-    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), FtmsTrainer::Options{});
+    FtmsTrainer::Options o;
+    o.prefer = profiles.trainer;  // with two trainers in range, the one ridden last time
+    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), o);
     hub->start();
   }
   bool hubLive = false;
@@ -606,9 +608,10 @@ int main(int argc, char** argv) {
   // The ride's over: keep it, then show what it came to.
   auto endRide = [&]() {
     Profile& p = profiles.list[size_t(profiles.last)];
-    if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
+    if (p.id.empty() && !shotMode) profiles.save();  // gives it an id for its ride folder
     RideSummary sum = log.summary(ride);
     bool keep = worthKeeping(sum);
+    const bool store = storeRide(keep, shotMode);  // a --shot shows the results without keeping anything
     // A ramp test sets the FTP; any other ride can raise it. Not on the
     // fake trainer, whose power is made up.
     ftpChange = {};
@@ -617,11 +620,11 @@ int main(int argc, char** argv) {
     if (keep && ftpChange.changed()) {
       std::printf("FTP %d W -> %d W%s\n", ftpChange.from, ftpChange.to, ftpChange.ramp ? " (ramp test)" : "");
       p.ftp = float(ftpChange.to);
-      profiles.save();
+      if (store) profiles.save();
     }
     results.ftp = keep ? ftpChange.line() : "";
-    if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
-    if (keep) {
+    if (store && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
+    if (store) {
       // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
       bool upload = p.strava.connected() && p.strava.enabled && profiles.app.stravaReady() && realRide(fakeSeconds);
       std::string dir = upload ? pendingDir(profiles, p) : profiles.ridesDir(p);
@@ -656,6 +659,7 @@ int main(int argc, char** argv) {
     {
       // How the week's going, and (adults) what this ride added.
       auto all = loadRides(profiles.ridesDir(p));
+      if (keep && !store) all.push_back(sum);  // not saved, but the picture counts it as a saved one would be
       const char* fake = std::getenv("TRAINER_NOW");
       long now = fake ? std::atol(fake) : long(std::time(nullptr));
       auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
@@ -735,6 +739,7 @@ int main(int argc, char** argv) {
       hubLive = !hubLive;
       haveSent = false;
       if (hubLive) hubSeen = true;
+      if (hubLive && hub->address() != profiles.trainer) profiles.trainer = hub->address(), profiles.save();
       if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
       else hud.toast("Trainer disconnected", "No power until it's back", 4);
       std::printf("%s\n", hub->status().c_str());
