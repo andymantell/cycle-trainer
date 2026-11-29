@@ -136,6 +136,39 @@ static void gradesAreThrottled() {
   CHECK(r.ble->writes.empty());
 }
 
+// A virtual gear scales everything the trainer pushes against, and a shift
+// goes straight away rather than waiting its turn behind the grade's
+// once-a-second limit.
+static void gearsShift() {
+  ftms::Simulation same = ftms::gearedSimulation(4, 1, 0.005f, 0.18f);
+  NEAR(same.grade, 4.0f);
+  NEAR(same.crr, 0.005f);
+  NEAR(same.cw, 0.18f);
+  // Twice as hard: m g (grade + crr) and the drag both doubled.
+  ftms::Simulation hard = ftms::gearedSimulation(4, 2, 0.005f, 0.18f);
+  NEAR(hard.grade + hard.crr * 100, 2 * (4 + 0.5f));
+  NEAR(hard.cw, 0.36f);
+  // On the flat the gear is felt too, even through the grade alone.
+  CHECK(ftms::gearedSimulation(0, 1.5f, 0.005f, 0.18f).grade > 0.2f);
+  CHECK(ftms::gearedSimulation(0, 0.7f, 0.005f, 0.18f).grade < -0.1f);
+
+  Rig r;
+  r.t->start();
+  r.ble->advance(0.5);
+  r.t->setGrade(4);
+  r.ble->advance(0.3);
+  CHECK(r.ble->writes.back() == ftms::simulation(4));
+  r.ble->writes.clear();
+  r.t->setGrade(4, 1.21f);  // two gears up, well inside the second
+  r.ble->advance(0.3);
+  ftms::Simulation want = ftms::gearedSimulation(4, 1.21f, 0.005f, 0.18f);
+  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::simulation(want.grade, want.crr, want.cw));
+  // The same gear again sends nothing new.
+  r.t->setGrade(4, 1.21f);
+  r.ble->advance(2);
+  CHECK(r.ble->writes.size() == 1);
+}
+
 static void oneCommandAtATime() {
   Rig r;
   r.ble->autoReply = false;
@@ -255,6 +288,7 @@ int main() {
   protocol();
   connectsAndRides();
   gradesAreThrottled();
+  gearsShift();
   oneCommandAtATime();
   retakesControl();
   resistanceUsesTheRange();

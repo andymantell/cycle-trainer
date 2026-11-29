@@ -76,6 +76,15 @@ Bytes reset();
 // Simulation: wind m/s, grade %, rolling resistance coefficient, wind
 // resistance kg/m (0.5 * air density * CdA).
 Bytes simulation(float gradePct, float crr = 0.005f, float cw = 0.18f, float windMs = 0);
+// The simulation that makes the trainer push `factor` times as hard as it
+// would on this grade, for a virtual gear (see gearFactor in control.h):
+// the grade and drag scaled, and the rolling resistance folded into the
+// grade, so the gear is felt on the flat even by a trainer that ignores
+// the coefficients. The trainer pushes about m g (grade + crr) + cw v^2.
+struct Simulation {
+  float grade, crr, cw;
+};
+Simulation gearedSimulation(float gradePct, float factor, float crr, float cw);
 // A resistance level in the trainer's own units (see ResistanceRange).
 Bytes resistance(float level);
 Bytes targetPower(int watts);
@@ -114,7 +123,7 @@ class FtmsTrainer : public Trainer {
   std::string name() const override;
   float watts(const Course&, const Ride&) override { return power(); }
   float cadence() const override;
-  void setGrade(float pct) override;
+  void setGrade(float pct, float gear = 1) override;
   void setResistance(float level) override;
 
   // Also callable from any thread.
@@ -155,6 +164,7 @@ class FtmsTrainer : public Trainer {
   double sentAt_ = 0, lastGradeAt_ = -1e9, retryAt_ = 0;
   std::deque<Command> queue_;
   std::optional<float> wantGrade_, sentGrade_;
+  float wantGear_ = 1, sentGear_ = 1;
   int controlTries_ = 0;
 
   mutable std::mutex m_;  // guards what other threads read

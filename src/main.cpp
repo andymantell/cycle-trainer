@@ -369,6 +369,7 @@ int main(int argc, char** argv) {
   int resistancePct = 30;
   int ergPct = 100;  // ERG: every target as a share of the plan
   bool young = false;
+  int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
   auto startRide = [&](const MenuResult& m) {
     journey = std::make_unique<Journey>(m.spec, m.classic);
     const Profile& p = profiles.list[size_t(profiles.last)];
@@ -376,6 +377,7 @@ int main(int argc, char** argv) {
     young = p.young();
     tmode = young ? TrainerMode::Hills : TrainerMode(std::clamp(m.spec.control, 0, 2));
     if (tmode == TrainerMode::Erg && !hasTargets(m.spec.mode)) tmode = TrainerMode::Hills;
+    gear = p.gears && tmode == TrainerMode::Hills ? kNeutralGear : 0;
     resistancePct = std::clamp(m.spec.resistance, 0, 100);
     ergPct = 100;
     // The difficulty scales the hills the trainer makes; in the other modes
@@ -493,13 +495,14 @@ int main(int argc, char** argv) {
       ci.resistance = float(resistancePct) / 100.0f;
       ci.paused = paused || confirmEnd;
       ci.young = young;
+      ci.gear = gear;
       ftms::Features f = hub->features();
       ci.ergSupported = f.target == 0 || f.powerTarget();  // 0: it didn't say
       TrainerAsk a = trainerAsk(ci);
       if (!haveSent || a.differs(sent)) {
         if (a.kind == TrainerAsk::Power) hub->setTargetPower(a.watts);
         else if (a.kind == TrainerAsk::Level) hub->setResistance(a.level);
-        else hub->setGrade(a.grade);
+        else hub->setGrade(a.grade, a.gear);
         sent = a, haveSent = true;
       }
     }
@@ -529,8 +532,17 @@ int main(int argc, char** argv) {
     }
 
     if (state == State::Riding) {
-      if (IsKeyPressed(KEY_UP)) fake.target += 10;
-      if (IsKeyPressed(KEY_DOWN)) fake.target = std::max(0.0f, fake.target - 10);
+      // Up and Down: with virtual gears on, shift (and the fake trainer
+      // pushes 10 W more or less, as a rider would in a bigger gear);
+      // otherwise the fake trainer's power alone.
+      int du = (IsKeyPressed(KEY_UP) ? 1 : 0) - (IsKeyPressed(KEY_DOWN) ? 1 : 0);
+      if (du != 0 && gear > 0 && !shotMode) {
+        int was = gear;
+        gear = std::clamp(gear + du, 1, kGears);
+        if (gear != was) sound::cue(sfx::Cue::UiToggle);
+      }
+      if (du > 0) fake.target += 10;
+      if (du < 0) fake.target = std::max(0.0f, fake.target - 10);
       if (IsKeyPressed(KEY_O)) overview = !overview;
       // + and -, any time: the difficulty in steps of 10%, kept for this
       // profile's next ride of the same kind; in ERG every target power, 5%
@@ -743,6 +755,10 @@ int main(int argc, char** argv) {
         if (ergPct != 100) note += "  \xC2\xB7  " + std::to_string(ergPct) + "%";
       } else if (tmode == TrainerMode::Resistance) {
         note = "Fixed resistance " + std::to_string(resistancePct) + "%";
+      } else if (gear > 0) {
+        note = "Gear " + std::to_string(gear) + " of " + std::to_string(kGears);
+        if (std::fabs(params.difficulty - 1) > 0.01f)
+          note += "  \xC2\xB7  difficulty " + std::to_string(int(std::lround(params.difficulty * 100))) + "%";
       }
       hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
       if (confirmEnd) {

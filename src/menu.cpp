@@ -247,7 +247,7 @@ void Menu::profilesScreen() {
 void Menu::editScreen() {
   float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
-  enum { Name, Age, Rider, Bike, Ftp, Kit, Strava, Done, Count };
+  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Strava, Done, Count };
   auto numberText = [](float v) {
     char b[16];
     std::snprintf(b, sizeof b, "%g", double(v));
@@ -282,12 +282,14 @@ void Menu::editScreen() {
     if (pressed(KEY_RIGHT)) draft_.jersey = (draft_.jersey + 1) % kJerseyCount;
     if (pressed(KEY_LEFT)) draft_.jersey = (draft_.jersey + kJerseyCount - 1) % kJerseyCount;
   }
+  if (cursor_ == Gears && (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
+    draft_.gears = !draft_.gears;
   if (cursor_ == Strava && draft_.strava.connected() &&
       (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
     draft_.strava.enabled = !draft_.strava.enabled;
   if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
 
-  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Strava", ""};
+  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Strava", ""};
   float cw = 900 * k, rh = 76 * k, x = W / 2 - cw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   for (int i = 0; i < Count; i++) {
@@ -311,6 +313,9 @@ void Menu::editScreen() {
         DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 9 * k, kJerseys[draft_.jersey].trim);
         break;
       }
+      case Gears:
+        value = draft_.gears ? "<  On  >   \xC2\xB7  Up/Down shift on hills rides" : "<  Off  >";
+        break;
       case Strava:
         if (!draft_.strava.connected()) value = "Not connected  (Enter to connect)";
         else value = draft_.strava.athlete + (draft_.strava.enabled ? "  \xC2\xB7  upload rides: on" : "  \xC2\xB7  upload rides: off");

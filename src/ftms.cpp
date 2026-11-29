@@ -106,6 +106,10 @@ Bytes simulation(float gradePct, float crr, float cw, float windMs) {
   return b;
 }
 
+Simulation gearedSimulation(float gradePct, float factor, float crr, float cw) {
+  return {factor * gradePct + (factor - 1) * crr * 100, crr, cw * factor};
+}
+
 // The spec gives the level as a uint8 in steps of 0.1, which tops out at
 // 25.5; trainers whose range goes higher take it as a sint16 instead.
 Bytes resistance(float level) {
@@ -387,18 +391,22 @@ void FtmsTrainer::tick() {
     if (!queue_.empty()) queue_.pop_front();
     inFlight_ = false;
   }
-  // Grade, at most once per minGap, and only when it's moved.
-  if (wantGrade_ && t - lastGradeAt_ >= opt_.minGap &&
-      (!sentGrade_ || std::fabs(*wantGrade_ - *sentGrade_) >= 0.05f)) {
+  // Grade, at most once per minGap, and only when it's moved; a gear
+  // change goes at once, so a shift is felt as it's made.
+  bool shifted = wantGear_ != sentGear_;
+  if (wantGrade_ && (shifted || t - lastGradeAt_ >= opt_.minGap) &&
+      (!sentGrade_ || shifted || std::fabs(*wantGrade_ - *sentGrade_) >= 0.05f)) {
     sentGrade_ = wantGrade_;
+    sentGear_ = wantGear_;
     lastGradeAt_ = t;
-    enqueue({Command::Grade, ftms::simulation(*wantGrade_, opt_.crr, opt_.cw)});
+    ftms::Simulation sim = ftms::gearedSimulation(*wantGrade_, wantGear_, opt_.crr, opt_.cw);
+    enqueue({Command::Grade, ftms::simulation(sim.grade, sim.crr, sim.cw)});
   }
   pump();
 }
 
-void FtmsTrainer::setGrade(float pct) {
-  ble_->post([this, pct] { wantGrade_ = pct; });
+void FtmsTrainer::setGrade(float pct, float gear) {
+  ble_->post([this, pct, gear] { wantGrade_ = pct, wantGear_ = gear; });
 }
 
 void FtmsTrainer::setResistance(float level) {

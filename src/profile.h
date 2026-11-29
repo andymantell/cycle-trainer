@@ -35,6 +35,8 @@ struct Profile {
   float ftp = 220;
   int age = 0;  // years; 0 = not given, treated as an adult
   int jersey = 0;  // index into kJerseys
+  // Virtual gears on hills rides: Up/Down shift (see control.h).
+  bool gears = false;
   StravaLink strava;
   // The ride screen's settings as this rider last left them, one per card,
   // and the card they last picked.
