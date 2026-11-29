@@ -32,12 +32,31 @@ Color Hud::gradeColour(float g) {
   return {107, 42, 58, 255};
 }
 
+Color Hud::zoneColour(int z) {
+  switch (z) {
+    case 1: return {150, 156, 166, 255};  // recovery: grey
+    case 2: return {52, 134, 214, 255};   // endurance: blue
+    case 3: return {70, 170, 90, 255};    // tempo: green
+    case 4: return {242, 194, 48, 255};   // threshold: yellow
+    case 5: return {240, 138, 50, 255};   // VO2 max: orange
+    case 6: return {216, 67, 59, 255};    // anaerobic: red
+    case 7: return {140, 70, 170, 255};   // sprint: purple
+    default: return kSoft;
+  }
+}
+
 float Hud::measure(const std::string& s, float size) const { return MeasureTextEx(font_, s.c_str(), size, 0).x; }
 
 void Hud::text(const std::string& s, float x, float y, float size, Color col, int align) const {
   float w = measure(s, size);
   float px = align < 0 ? x - w : (align > 0 ? x - w / 2 : x);
   DrawTextEx(font_, s.c_str(), {px, y}, size, 0, col);
+}
+
+void Hud::textFit(const std::string& s, float x, float y, float size, float width, Color col, int align) const {
+  float w = measure(s, size);
+  float sz = w > width && w > 0 ? size * width / w : size;
+  text(s, x, y + (size - sz) * 0.5f, sz, col, align);
 }
 
 void Hud::panel(Rectangle r, Color fill) const {
@@ -53,9 +72,11 @@ void Hud::toast(const std::string& title, const std::string& sub, float secs) {
 }
 
 void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float difficulty, float ftp,
-               const std::string& trainerNote) {
+               const std::string& trainerNote, const HudGuide* guide) {
   const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
   char buf[96];
+  const bool young = guide && guide->young;
+  const float power = guide && guide->power >= 0 ? guide->power : r.power;
 
   // Stage and what part of the workout this is, top left.
   float into = 0, left = 0;
@@ -70,19 +91,43 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   text(sub, 52 * k, 80 * k, 24 * k, seg && seg->effort ? Color{200, 60, 50, 255} : kSoft);
 
   // The power this part of a structured workout asks for, under the
-  // numbers: the target, and how far off it the rider is.
+  // numbers: the target and how far off it the rider is, how long this
+  // part has left, and what comes after it.
   if (seg && seg->target != 0 && (ftp > 0 || seg->target < 0)) {
-    Rectangle tp{W - 28 * k - 600 * k, 186 * k, 300 * k, 64 * k};
+    const StepInfo* st = guide && guide->step.valid ? &guide->step : nullptr;
+    Rectangle tp{W - 28 * k - 600 * k, 186 * k, 300 * k, st ? (st->hasNext ? 178 * k : 116 * k) : 64 * k};
     panel(tp);
     if (seg->target < 0) {
       text("FLAT OUT!", tp.x + tp.width / 2, tp.y + 12 * k, 38 * k, Color{200, 60, 50, 255}, 1);
     } else {
       int want = int(std::lround(ftp * seg->target / 100 / 5) * 5);
       std::snprintf(buf, sizeof buf, "Ride %d W", want);
-      bool close = std::fabs(r.power - float(want)) <= std::max(10.0f, want * 0.05f);
+      bool close = std::fabs(power - float(want)) <= std::max(10.0f, want * 0.05f);
       text(buf, tp.x + 22 * k, tp.y + 12 * k, 38 * k, kInk);
-      text(close ? "on target" : r.power < want ? "push on" : "ease off", tp.x + tp.width - 18 * k, tp.y + 22 * k,
+      text(close ? "on target" : power < want ? "push on" : "ease off", tp.x + tp.width - 18 * k, tp.y + 22 * k,
            22 * k, close ? Color{46, 140, 84, 255} : kSoft, -1);
+    }
+    if (st) {
+      // Time left, over a bar that fills as the part is ridden.
+      text(countdownText(st->left) + " left", tp.x + 22 * k, tp.y + 56 * k, 32 * k, kInk);
+      Rectangle bar{tp.x + 22 * k, tp.y + 96 * k, tp.width - 44 * k, 8 * k};
+      DrawRectangleRounded(bar, 1, 6, {220, 214, 204, 255});
+      if (st->progress > 0.01f)
+        DrawRectangleRounded({bar.x, bar.y, bar.width * st->progress, bar.height}, 1, 6,
+                             seg->effort ? Color{216, 67, 59, 255} : kAccent);
+      if (st->hasNext) {
+        // On two lines, so a long name ("Hard 3 of 10, set 1") stays readable.
+        std::string nx = "Next: " + (st->nextLabel.empty() ? std::string("free ride") : st->nextLabel), how;
+        if (st->nextTarget > 0 && ftp > 0 && !young) {
+          std::snprintf(buf, sizeof buf, "%d W", int(std::lround(ftp * st->nextTarget / 100 / 5) * 5));
+          how = buf;
+        } else if (st->nextTarget < 0) {
+          how = "flat out";
+        }
+        if (st->nextTarget != 0) how += (how.empty() ? "" : "  \xC2\xB7  ") + std::string("about ") + countdownText(st->nextSecs);
+        textFit(nx, tp.x + 22 * k, tp.y + 112 * k, 24 * k, tp.width - 40 * k, kSoft);
+        if (!how.empty()) text(how, tp.x + 22 * k, tp.y + 142 * k, 22 * k, kSoft);
+      }
     }
   }
 
@@ -104,8 +149,22 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
     text(unit, x + measure(value, 70 * k) + 6 * k, py + 48 * k, 28 * k, kSoft);
     text(label, x, py + 98 * k, 22 * k, kSoft);
   };
-  std::snprintf(buf, sizeof buf, "%d", int(std::lround(r.power)));
-  stat(px + 28 * k, buf, "W", "POWER");
+  std::snprintf(buf, sizeof buf, "%d", int(std::lround(power)));
+  if (guide && guide->zone > 0) {
+    // The power's zone in place of the label: a chip in the zone's colour.
+    text(buf, px + 28 * k, py + 14 * k, 70 * k, kInk);
+    text("W", px + 28 * k + measure(buf, 70 * k) + 6 * k, py + 48 * k, 28 * k, kSoft);
+    Color zc = zoneColour(guide->zone);
+    std::string zl = young ? std::string(zoneName(guide->zone, true))
+                           : "Z" + std::to_string(guide->zone) + " " + zoneName(guide->zone, false);
+    float zw = std::min(180 * k, measure(zl, 20 * k) + 20 * k);
+    DrawRectangleRounded({px + 24 * k, py + 96 * k, zw, 30 * k}, 0.5f, 6, zc);
+    // Dark words on the light zones, white on the rest.
+    bool light = zc.r * 0.299f + zc.g * 0.587f + zc.b * 0.114f > 160;
+    textFit(zl, px + 24 * k + zw / 2, py + 100 * k, 20 * k, zw - 14 * k, light ? kInk : WHITE, 1);
+  } else {
+    stat(px + 28 * k, buf, "W", "POWER");
+  }
   char b2[32];
   std::snprintf(b2, sizeof b2, "%.1f", r.v * 3.6f);
   stat(px + 220 * k, b2, "km/h", "SPEED");
@@ -133,6 +192,14 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
     std::snprintf(buf, sizeof buf, "Difficulty %d%%  \xC2\xB7  feels %.1f%%", int(std::lround(difficulty * 100)),
                   feltGrade(g, difficulty));
     text(buf, d.x + d.width / 2, d.y + 9 * k, 24 * k, kSoft, 1);
+  }
+
+  // ERG and a low cadence: spin up before the trainer bogs the legs down.
+  if (guide && guide->cadenceHint) {
+    Rectangle d{px, 378 * k, 600 * k, 52 * k};
+    panel(d, {255, 226, 160, 235});
+    std::snprintf(buf, sizeof buf, "Cadence %d: spin a little faster, 85 to 95 rpm", int(std::lround(r.cadence)));
+    textFit(buf, d.x + d.width / 2, d.y + 11 * k, 28 * k, d.width - 30 * k, kInk, 1);
   }
 
   // The stage's profile along the bottom, coloured by grade, efforts

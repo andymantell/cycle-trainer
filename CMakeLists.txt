@@ -42,6 +42,7 @@ add_executable(trainer
   src/rider.cpp
   src/renderer.cpp
   src/hud.cpp
+  src/guidance.cpp
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
@@ -96,6 +97,11 @@ target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY
 add_test(NAME workout COMMAND workout_test)
 
 # The models in assets/models, read with raylib's copy of cgltf (no window).
+add_executable(guidance_test test/guidance_test.cpp src/guidance.cpp src/workout.cpp src/course.cpp src/ride.cpp)
+target_include_directories(guidance_test PRIVATE src)
+target_link_libraries(guidance_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME guidance COMMAND guidance_test)
+
 add_executable(models_test test/models_test.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/external)
 target_link_libraries(models_test PRIVATE raylib nlohmann_json::nlohmann_json)

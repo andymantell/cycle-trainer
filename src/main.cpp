@@ -38,6 +38,7 @@
 #include "course.h"
 #include "control.h"
 #include "ftms.h"
+#include "guidance.h"
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
@@ -379,6 +380,11 @@ int main(int argc, char** argv) {
   int ergPct = 100;  // ERG: every target as a share of the plan
   bool young = false;
   int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
+  // Mid-workout guidance (guidance.h).
+  PowerAverage power3s;
+  CadenceHint cadenceHint;
+  DrinkPrompt drink;
+  StepTimer stepTimer;
   auto startRide = [&](const MenuResult& m) {
     journey = std::make_unique<Journey>(m.spec, m.classic);
     const Profile& p = profiles.list[size_t(profiles.last)];
@@ -415,6 +421,10 @@ int main(int argc, char** argv) {
     rig.snapped = false;
     lastSeg = -1;
     summitShown = false;
+    power3s.reset();
+    cadenceHint = CadenceHint{};
+    drink = DrinkPrompt{};
+    stepTimer = StepTimer{};
   };
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
@@ -538,6 +548,8 @@ int main(int argc, char** argv) {
         for (float t = 0; t < args.secs; t += 1.0f / 60) {
           ride.step(stage->course, fake.watts(stage->course, ride), 1.0f / 60, params);
           log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
+          power3s.add(ride.power, 1.0f / 60);
+          if (const Segment* sg = stage->course.segmentAt(ride.s)) stepTimer.elapsed(*sg, ride.time);
           if (ride.s > stage->course.length) adoptNext();
         }
         if (args.view == "results") endRide();
@@ -608,6 +620,7 @@ int main(int argc, char** argv) {
       if (!paused && !confirmEnd && !shotMode) {
         ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
         if (source == PowerSource::Fake) fakeSeconds += dt;
+        power3s.add(ride.power, dt);
       }
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
@@ -649,6 +662,13 @@ int main(int argc, char** argv) {
                       int(std::lround(stage->course.startElevation + stage->course.top())));
         hud.toast("Summit!", sub, 6);
         sound::cue(sfx::Cue::Summit);
+      }
+      // Every quarter of an hour, a reminder to drink, once nothing else is
+      // on screen and (mostly) not mid-effort.
+      if (!paused && !confirmEnd && !shotMode && !hud.toastShowing() && drink.update(ride.time, seg && seg->effort)) {
+        if (young) hud.toast("Time for a drink!", "Grab your bottle and have a few sips", 5);
+        else hud.toast("Time for a drink", "A few sips now keeps you going", 5);
+        sound::cue(sfx::Cue::UiSelect);
       }
     }
 
@@ -773,6 +793,7 @@ int main(int argc, char** argv) {
         bool holding = seg && seg->target > 0 && (!hubLive || sent.kind == TrainerAsk::Power);
         note = holding ? "ERG: the trainer holds the power" : seg && seg->target < 0 ? "ERG off for the sprint" : "ERG off: riding the hills";
         if (ergPct != 100) note += "  \xC2\xB7  " + std::to_string(ergPct) + "%";
+        cadenceHint.update(ride.cadence, holding && ride.power > 0 && !paused, dt);
       } else if (tmode == TrainerMode::Resistance) {
         note = "Fixed resistance " + std::to_string(resistancePct) + "%";
       } else if (gear > 0) {
@@ -780,7 +801,22 @@ int main(int argc, char** argv) {
         if (std::fabs(params.difficulty - 1) > 0.01f)
           note += "  \xC2\xB7  difficulty " + std::to_string(int(std::lround(params.difficulty * 100))) + "%";
       }
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
+      HudGuide guide;
+      guide.power = power3s.value();
+      guide.zone = powerZone(guide.power, profiles.list[size_t(profiles.last)].ftp);
+      guide.young = young;
+      guide.cadenceHint = tmode == TrainerMode::Erg && cadenceHint.showing;
+      if (const Segment* seg = stage->course.segmentAt(ride.s); seg && seg->target != 0) {
+        Pace pace;
+        pace.speed = ride.v;
+        pace.watts = guide.power;
+        pace.ftp = ftp;
+        pace.mass = params.mass, pace.crr = params.crr, pace.cda = params.cda, pace.difficulty = params.difficulty;
+        guide.step = stepAt({&stage->course, next ? &next->course : nullptr}, ride.s, pace);
+        guide.step.progress = StepTimer::progress(stepTimer.elapsed(*seg, ride.time), guide.step.left);
+      }
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note,
+               &guide);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
         hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
