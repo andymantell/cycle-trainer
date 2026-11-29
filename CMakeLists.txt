@@ -43,6 +43,8 @@ add_executable(trainer
   src/renderer.cpp
   src/hud.cpp
   src/guidance.cpp
+  src/frame_stats.cpp
+  src/gpu_timer.cpp
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
@@ -118,6 +120,11 @@ add_executable(guidance_test test/guidance_test.cpp src/guidance.cpp src/workout
 target_include_directories(guidance_test PRIVATE src)
 target_link_libraries(guidance_test PRIVATE raylib nlohmann_json::nlohmann_json)
 add_test(NAME guidance COMMAND guidance_test)
+
+# F1's frame-time panel: averages, headroom and its lines (no window).
+add_executable(frame_stats_test test/frame_stats_test.cpp src/frame_stats.cpp)
+target_include_directories(frame_stats_test PRIVATE src)
+add_test(NAME frame_stats COMMAND frame_stats_test)
 
 add_executable(models_test test/models_test.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/external)

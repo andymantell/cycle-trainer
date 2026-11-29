@@ -154,7 +154,7 @@ wheel zooms the camera.
 | Mouse wheel | Zoom in or out (moves the chase camera nearer or further) |
 | Space | Pause |
 | M | Sound on or off |
-| F1 | Frame rate |
+| F1 | Frame-time panel: frames a second, how long a frame takes on the CPU and on the GPU against one screen refresh (16.7 ms at 60 Hz), the headroom left, and triangles drawn. Off by default |
 | Esc | Ask to end the ride: Enter or Y ends it, Esc or N rides on |
 
 **Menus**
