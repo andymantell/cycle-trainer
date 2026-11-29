@@ -185,6 +185,7 @@ int main() {
         bool finite = true;
         float worst = 0;
         for (float s = 0; s < c.length; s += 25) {
+          if (t.form.bridgeAt(s, 1)) continue;  // a bridge: the stream's gully is under the road (landform_test)
           Vector3 p = r.at(s).pos;
           float h = t.heightAt(p.x, p.z);
           finite &= std::isfinite(h);

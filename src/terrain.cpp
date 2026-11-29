@@ -74,6 +74,10 @@ Terrain::Terrain(const Course& c, const Road& road) {
     rz0 = std::min(rz0, p.z), rz1 = std::max(rz1, p.z);
     ry0 = std::min(ry0, p.y), ry1 = std::max(ry1, p.y);
   }
+  // The run-in and run-out count for the lowest point too: a stage that
+  // starts steeply has its run-in below the start, and the water line
+  // must be under that or the road would wade in.
+  for (const RoadPoint& p : road.pts) ry0 = std::min(ry0, p.pos.y);
   const bool climb = c.isClimb();
   const float margin = 100;
   minX = rx0 - margin, maxX = rx1 + margin, minZ = rz0 - margin, maxZ = rz1 + margin;
@@ -98,8 +102,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
     bins[size_t(iz * bx + ix)].push_back(int(i));
   }
   const size_t N = size_t(nx_) * size_t(nz_);
-  std::vector<float> yr(N);
+  std::vector<float> yr(N), lat(N);
   d_.assign(N, 0);
+  s_.assign(N, 0);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
       float px = minX + x * cell_, pz = minZ + z * cell_;
@@ -123,7 +128,10 @@ Terrain::Terrain(const Course& c, const Road& road) {
       }
       size_t k = size_t(z) * size_t(nx_) + size_t(x);
       d_[k] = std::sqrt(best);
-      yr[k] = road.pts[size_t(bi)].pos.y;
+      const RoadPoint& rp = road.pts[size_t(bi)];
+      yr[k] = rp.pos.y;
+      s_[k] = float(bi) - road.lead;
+      lat[k] = (px - rp.pos.x) * rp.right.x + (pz - rp.pos.z) * rp.right.z;  // + to the road's right
     }
   });
 
@@ -149,6 +157,66 @@ Terrain::Terrain(const Course& c, const Road& road) {
   }
 
   waterY = ry0 - 5.5f;
+
+  // What the road passes through (landform.h): each setting raises or
+  // lowers the land beside its stretch of road. Worked out per vertex from
+  // the nearest bit of road, then smoothed, since which bit is nearest (and
+  // which side of it) jumps half way between two bits of road.
+  form = planLandform(c, road, cell_);
+  std::vector<float> shift(N, 0), level(N, 0);
+  parallelRows(nz_, [&](int z) {
+    for (int x = 0; x < nx_; x++) {
+      size_t k = size_t(z) * size_t(nx_) + size_t(x);
+      const Stretch* st = form.at(s_[k]);
+      if (!st || st->kind == Setting::Open || st->kind == Setting::Woods) continue;
+      float w = form.weight(st->kind, s_[k]), d = d_[k];
+      float fade = 1 - smoothstep(240, 440, d);
+      float above = yr[k] - waterY;  // the road over the water line
+      float side = std::clamp(lat[k] / 6, -1.0f, 1.0f) * float(st->side);  // +1 on the stretch's own side
+      switch (st->kind) {
+        case Setting::Balcony: {
+          // Up the hillside on one side, from a cutting at the road's
+          // edge; on the other down to the valley, a lake if the road is
+          // low, or the sea.
+          float up = 11 * smoothstep(halfW + 3, halfW + 10, d) +
+                     72 * st->size * std::max(0.6f, B.mountains) * smoothstep(halfW + 8, 150, d);
+          float drop = B.sea ? std::clamp(above + 10, 30.0f, 90.0f)
+                             : std::min(60 * st->size, above + (B.lakes > 0 ? 4.0f : -2.0f));
+          float down = std::max(0.0f, drop) * smoothstep(halfW + 3, 85, d);
+          shift[k] = w * fade * (side > 0 ? side * up : side * down);
+          break;
+        }
+        case Setting::Gorge: {
+          // Walls on both sides, the stretch's own side the taller. The
+          // other is a lower wall with the land rising behind it, kept
+          // under the diorama camera's line of sight (it looks down from
+          // the lower side at 36 degrees).
+          float tall = (B.terraces ? 80 : 62) * st->size * smoothstep(halfW + 5, halfW + 34, d);
+          float low = 15 * smoothstep(halfW + 5, halfW + 16, d) + 30 * st->size * smoothstep(45, 105, d);
+          float a = (side + 1) / 2;
+          shift[k] = w * fade * (low + (tall - low) * a);
+          break;
+        }
+        case Setting::Ridge: {
+          // The land falls away on both sides: to the water where it can.
+          float drop = B.sea ? std::clamp(above + 8, 20.0f, 70.0f)
+                             : std::min(42 * st->size, above + (B.lakes > 0 ? 3.0f : -2.0f));
+          shift[k] = -w * std::max(0.0f, drop) * smoothstep(halfW + 5, 105, d) * fade;
+          break;
+        }
+        case Setting::Village:
+          // Level ground for the houses.
+          level[k] = w * 0.85f * (1 - smoothstep(24, 75, d));
+          break;
+        default: break;
+      }
+    }
+  });
+  boxBlur(shift, nx_, nz_, std::max(1, int(5 / cell_)));
+  boxBlur(level, nx_, nz_, std::max(1, int(6 / cell_)));
+
+  const float midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
+  const float shelf = halfW + std::max(0.6f, 1.45f * cell_);
   h_.resize(N);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
@@ -157,19 +225,21 @@ Terrain::Terrain(const Course& c, const Road& road) {
       float h = base[k];
       float away = smoothstep(halfW + 4, 70, d_[k]);
       // Hills and hollows away from the road, bigger where the land is high.
-      float relief = (22 + 0.25f * (yr[k] - ry0)) * B.relief;
+      float relief = (22 + 0.25f * (yr[k] - ry0)) * B.relief * form.relief;
       h += fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * relief * away;
       // The road runs in a valley: mountains rise towards the block's edges.
       float ex = std::fabs(px - (minX + maxX) / 2) / ((maxX - minX) / 2);
       float ez = std::fabs(pz - (minZ + maxZ) / 2) / ((maxZ - minZ) / 2);
       float edge = smoothstep(0.45f, 1.0f, std::max(ex, ez)) * smoothstep(60, 220, d_[k]);
-      h += edge * edge * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains;
+      h += edge * edge * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
+           form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       // Some hollows sink below the water line and make lakes.
       float hollow = B.lakes <= 0 ? 0.0f
                                   : smoothstep(0.15f + 0.3f * (1 - B.lakes), 0.55f + 0.3f * (1 - B.lakes),
                                                fbm(px * 0.004f, pz * 0.004f, seed + 13, 2));
       hollow = std::min(hollow, 1.0f);
+      hollow *= 1 - smoothstep(0, 15, shift[k]);  // no lake up a balcony's hillside or in a gorge's wall
       h -= hollow * away * (h - waterY + 4) * 0.9f;
       float crest = ridged(px * 0.008f, pz * 0.008f, seed + 7);
       float mtn = h;
@@ -182,6 +252,10 @@ Terrain::Terrain(const Course& c, const Road& road) {
       }
       mtn += ridged(px * 0.03f, pz * 0.03f, seed + 9, 3) * std::min(mtn - h, 40.0f) * 0.35f;
       h += (mtn - h) * smoothstep(25, 90, d_[k]);
+      // (A setting's drop stops at the water: a lake at most, and in the desert not that.)
+      if (shift[k] < 0 && !B.sea) h = std::max(h + shift[k], std::min(h, waterY + (B.lakes > 0 ? -4.0f : 2.5f)));
+      else h += shift[k];
+      h += (yr[k] - 0.1f - h) * level[k];
       if (B.sea) {
         // An island: the land slopes down to beaches and the sea at the edges.
         float coast = smoothstep(0.45f, 0.92f, std::max(ex, ez) + 0.12f * fbm(px * 0.01f, pz * 0.01f, seed + 23, 2));
@@ -197,11 +271,26 @@ Terrain::Terrain(const Course& c, const Road& road) {
         h += (stepped - h) * smoothstep(halfW + 8, halfW + 40, d_[k]);
       }
       // Cut and fill: the ground meets the road edge and blends out.
-      float t = smoothstep(halfW + 0.6f, halfW + 11, d_[k]);
+      // Level out to `shelf`: far enough that no triangle with a corner on
+      // the road has another up a bank, so the land never laps over the tarmac.
+      float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
       float flat = yr[k] - 0.12f;
       h_[k] = flat + (h - flat) * t;
     }
   });
+  // Streams: each cuts its gully down through the land, and through the
+  // road's own bed, which is where the bridge goes.
+  g_.assign(N, 0);
+  for (const Bridge& b : form.bridges)
+    parallelRows(nz_, [&](int z) {
+      for (int x = 0; x < nx_; x++) {
+        float cut = b.cut(minX + x * cell_, minZ + z * cell_);
+        if (cut <= 0) continue;
+        size_t k = size_t(z) * size_t(nx_) + size_t(x);
+        h_[k] -= cut;
+        g_[k] = std::max(g_[k], cut / b.depth);
+      }
+    });
 
   peakY = -FLT_MAX;
   float lowY = FLT_MAX;
@@ -217,7 +306,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
     size_t k = size_t(z) * size_t(nx_) + size_t(x);
     float jx = 0, jz = 0;
     bool edge = x == 0 || z == 0 || x == nx_ - 1 || z == nz_ - 1;
-    if (!edge && d_[k] > halfW + 3) {
+    if (!edge && d_[k] > halfW + std::max(3.0f, 1.45f * cell_)) {  // (not the level shelf by the road)
       jx = (hash01(x, z, seed + 11) - 0.5f) * cell_ * 0.55f;
       jz = (hash01(x, z, seed + 12) - 0.5f) * cell_ * 0.55f;
     }
@@ -238,7 +327,12 @@ Terrain::Terrain(const Course& c, const Road& road) {
   // small patterns (single fields, heather) that would only look like confetti.
   auto colourOf = [&](Vector3 m, Vector3 n, float dist, float fine, float patch, float coarse = 0) {
     Color col;
-    if (dist < halfW + 1.6f) {
+    float gully = coarse > 0 ? 0.0f : gullyAt(m.x, m.z);
+    if (gully > 0.72f) {
+      col = mix(mix(sand, rockB, B.lakes > 0 ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
+    } else if (gully > 0.08f && n.y < 0.9f) {
+      col = mix(mix(rockA, rockB, fine), grassDark, B.terraces ? 0.0f : 0.35f * patch + 0.3f);  // its banks
+    } else if (dist < halfW + 1.6f && n.y > 0.72f) {  // the verge (a cutting's face is rock)
       col = mix(gravel, dirt, fine * 0.3f);
     } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
       col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
@@ -368,11 +462,12 @@ Terrain::Terrain(const Course& c, const Road& road) {
       // The block's own recipe carried on: its hills, and the mountains
       // it raises towards its edges (the same noise, so they run on across
       // the seam), giving way further out to bigger, broader ranges.
-      float h = lieY + fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * (22 + 0.25f * (lieY - ry0)) * B.relief;
-      float nearM = (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains;
+      float h = lieY + fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * (22 + 0.25f * (lieY - ry0)) * B.relief * form.relief;
+      float open = form.mountains(px - cx, pz - cz);
+      float nearM = (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains * open;
       h += nearM * (1 - smoothstep(250, 1400, d));
       float ranges = ridged(px * 0.0011f, pz * 0.0011f, seed + 53, 5);
-      h += smoothstep(400, 2500, d) * B.mountains * (60 + 520 * ranges * ranges);
+      h += smoothstep(400, 2500, d) * B.mountains * (60 + 520 * ranges * ranges) * (0.12f + 0.88f * open);
       if (B.sea) {
         // Open sea, with the odd island.
         float isle = smoothstep(0.62f, 0.85f, ridged(px * 0.0016f, pz * 0.0016f, seed + 55, 3));
@@ -461,6 +556,35 @@ Terrain::Terrain(const Course& c, const Road& road) {
     waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1},
                     B.waterTop);
   }
+  // The streams themselves: a ribbon of water down each gully's bed,
+  // narrowing to nothing at its ends. (None in the desert: a dry wash.)
+  if (B.lakes > 0) {
+    for (const Bridge& b : form.bridges) {
+      const Vector3 across{-b.dir.z, 0, b.dir.x};
+      bool have = false;
+      Vector3 pl{}, pr{};
+      for (float a = -b.up; a <= b.down; a += std::max(3.0f, cell_ * 0.75f)) {
+        Vector3 p = Vector3Add(b.centre, Vector3Scale(b.dir, a));
+        float w = b.bed * 0.85f * smoothstep(0.0f, 0.6f, b.presence(a));
+        if (!inside(p.x, p.z, b.bed + 1) || w < 0.3f) {
+          have = false;
+          continue;
+        }
+        // Level across, on the lowest of the bed here.
+        float y = FLT_MAX;
+        for (float o : {-0.6f, 0.0f, 0.6f}) y = std::min(y, heightAt(p.x + across.x * o * w, p.z + across.z * o * w));
+        y += 0.3f;
+        if (y < waterY + 0.1f) {  // it has reached a lake
+          have = false;
+          continue;
+        }
+        Vector3 l = Vector3Subtract(p, Vector3Scale(across, w)), r = Vector3Add(p, Vector3Scale(across, w));
+        l.y = r.y = y;
+        if (have) waterSoup_.quad(pl, l, r, pr, B.waterTop);
+        pl = l, pr = r, have = true;
+      }
+    }
+  }
 }
 
 void Terrain::upload() {
@@ -498,6 +622,13 @@ float Terrain::sample(const std::vector<float>& v, float x, float z) const {
 
 float Terrain::heightAt(float x, float z) const { return sample(h_, x, z); }
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
+float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
+float Terrain::roadSAt(float x, float z) const {
+  // The nearest grid point's: it jumps between bits of road, so no blending.
+  int ix = std::clamp(int(std::lround((x - minX) / cell_)), 0, nx_ - 1);
+  int iz = std::clamp(int(std::lround((z - minZ) / cell_)), 0, nz_ - 1);
+  return s_[size_t(iz) * size_t(nx_) + size_t(ix)];
+}
 
 Vector3 Terrain::normalAt(float x, float z) const {
   float e = cell_;

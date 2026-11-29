@@ -89,7 +89,7 @@ float msSince(Clock::time_point t) { return std::chrono::duration<float, std::mi
 struct Args {
   std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed", lod = "auto";
   std::string camera;  // --camera: the profile's if not given
-  float secs = 0, zoom = 1, bench = 0;
+  float secs = 0, zoom = 1, bench = 0, at = -1;
   int difficulty = 100;
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
   unsigned seed = 0;
@@ -107,6 +107,7 @@ Args parse(int argc, char** argv) {
     auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
     if (s == "--shot") a.shot = next();
     else if (s == "--secs") a.secs = std::stof(next());
+    else if (s == "--at") a.at = std::stof(next());
     else if (s == "--mode") a.mode = next();
     else if (s == "--seed") a.seed = unsigned(std::stoul(next()));
     else if (s == "--bike") a.bike = next();
@@ -718,6 +719,12 @@ int main(int argc, char** argv) {
     std::printf("stage %d: %s, %.1f km, built in %.0f ms, %ld vertices uploaded over %d frames (worst %.1f ms), old stage freed in %.1f ms\n",
                 stage->index + 1, stage->course.name.c_str(), stage->course.length / 1000, stage->buildMs,
                 stage->uploadVerts, stage->uploadFrames, stage->uploadWorstMs, unloadMs);
+    if (getenv("TRAINER_LAND")) {  // what the road passes through, for finding places to look at
+      const Landform& f = stage->terrain->form;
+      std::printf("  land: open %.2f relief %.2f\n", f.open, f.relief);
+      for (auto& st : f.stretches) std::printf("  %s %.0f-%.0f side %d size %.2f\n", settingName(st.kind), st.from, st.to, st.side, st.size);
+      for (auto& b : f.bridges) std::printf("  bridge %.0f (%.0f-%.0f) depth %.1f\n", b.at, b.from, b.to, b.depth);
+    }
     ride.s = std::max(0.0f, over);
     stageStart = ride.distance - ride.s;
     if (stage->index == 0) firstStageLength = stage->course.length;
@@ -839,6 +846,8 @@ int main(int argc, char** argv) {
           if (stage->course.isClimb() && !summitShown && ride.s > stage->course.summitAt()) summitShown = true, topClimb(nullptr);
           if (ride.s > stage->course.length) adoptNext();
         }
+        // --at: then put the rider that far along the stage, to look at a place.
+        if (args.at >= 0) ride.s = std::min(args.at, stage->course.length - 1);
         if (args.view == "results") endRide();
       }
     }

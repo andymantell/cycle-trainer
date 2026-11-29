@@ -301,6 +301,19 @@ ground, and timed efforts are sized for it.
 
 ![The same climb in each biome, and a mountain bike trail](docs/shots/biomes.png)
 
+Within a biome no two stages are the same sort of place, and nor are two
+kilometres of one. Along the way the road takes to a **balcony** cut
+across a hillside, runs through a **gorge**, along a **ridge** with the
+land falling away on both sides, into **woods** that close in on the
+verge, and down the street of a **village**; here and there it crosses a
+**stream** on a stone bridge (a timber one on the trail). Each biome has
+its own mix: slot canyons and dry washes in the red rock, corniches and
+causeways by the sea, ridge roads in Tuscany. Some stages sit in a closed
+valley, others have mountains on one side and open country to the horizon
+on the other.
+
+![A bridge over a stream, a canyon gorge, a balcony road, a Tuscan village, a trail bridge in the woods, a winter hillside](docs/shots/terrain.png)
+
 ### Your own workouts
 
 The **My workouts** card rides workout files. Put them in
@@ -577,6 +590,7 @@ and two screenshots taken from it.
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom
 #   --seed S   --secs N (ride that long first)   --size WxH   --zoom Z
+#   --at METRES (put the rider that far along the stage; TRAINER_LAND=1 prints what the stage's road passes through)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results|models   --screen 0-6 (which menu; 4 ride history, 5 sound, 6 calibrate)
 #   --camera diorama|chase|cockpit   --difficulty PCT   --trainer-mode hills|erg|resistance   --ghost

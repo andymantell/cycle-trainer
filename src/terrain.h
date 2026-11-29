@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "course.h"
+#include "landform.h"
 #include "meshes.h"
 #include "road.h"
 
@@ -22,13 +23,17 @@ class Terrain {
   std::vector<Tile> layout() const { return soup_.layout(); }  // the tiles, without the GPU
   size_t vertexCount() const;
   size_t skirtVertexCount() const;
+  size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet (6) and the streams
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
+  float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
+  float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
   Vector3 normalAt(float x, float z) const;
   bool inside(float x, float z, float margin = 0) const;
 
+  Landform form;  // what the road passes through: see landform.h
   float minX, maxX, minZ, maxZ;  // the block's extent
   float baseY, peakY, waterY;
   float snowLine, treeLine;
@@ -44,7 +49,7 @@ class Terrain {
  private:
   int nx_, nz_;
   float cell_;
-  std::vector<float> h_, d_;
+  std::vector<float> h_, d_, s_, g_;
   TiledSoup soup_{64};
   TiledSoup skirt_{1024};
   Soup waterSoup_;
