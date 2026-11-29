@@ -243,6 +243,57 @@ int main() {
     CHECK(!std::filesystem::exists(pend + "/1795900000.fit"));
     CHECK(std::filesystem::exists(ps.ridesDir(p) + "/1795900000.fit"));
   }
+  // Refreshed tokens are saved straight away, while the upload is still
+  // going: Strava's old refresh token is dead as soon as a new one is issued.
+  {
+    std::atomic<bool> release{false};
+    FakeApi api;
+    api.reply = [&](const std::string& m, const std::string& path, const std::string& req) -> std::pair<int, std::string> {
+      if (m == "POST" && path == "/oauth/token") {
+        if (req.find("refresh_token=old") == std::string::npos) return {400, "{}"};
+        return {200, R"({"access_token":"tok2","refresh_token":"new","expires_at":4102444800})"};
+      }
+      if (m == "POST" && path == "/uploads") {
+        for (int i = 0; i < 400 && !release; i++) std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        if (req.find("Authorization: Bearer tok2") == std::string::npos) return {401, "{}"};
+        return {201, R"({"id":1,"status":"Your activity is ready.","error":null,"activity_id":4})"};
+      }
+      return {404, "{}"};
+    };
+    api.start();
+    setenv("CYCLE_TRAINER_STRAVA_OAUTH", (api.base() + "/oauth/token").c_str(), 1);
+    Profiles ps;
+    ps.load();
+    ps.app.stravaClientId = "1", ps.app.stravaClientSecret = "s";
+    Profile& p = ps.list[0];
+    p.strava.enabled = true;
+    p.strava.refreshToken = "old";
+    p.strava.accessToken = "tok";
+    p.strava.expiresAt = 0;  // expired: it must refresh first
+    ps.save();
+    std::string pend = pendingDir(ps, p);
+    std::filesystem::create_directories(pend);
+    CHECK(writeFit(pend + "/1795900100.fit", someRide(120), s));
+    StravaQueue q;
+    q.api = api.base();
+    bool savedEarly = false;
+    for (int i = 0; i < 200 && !savedEarly; i++) {
+      q.poll(ps);
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+      Profiles disk;
+      disk.load();
+      savedEarly = disk.list[0].strava.refreshToken == "new" && disk.list[0].strava.accessToken == "tok2";
+    }
+    CHECK(savedEarly);
+    CHECK(q.busy());  // the upload itself hasn't finished
+    release = true;
+    for (int i = 0; i < 200 && q.status(p) != "On Strava"; i++) {
+      q.poll(ps);
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    CHECK(q.status(p) == "On Strava");
+    unsetenv("CYCLE_TRAINER_STRAVA_OAUTH");
+  }
   std::filesystem::remove_all(tmp);
 
   if (failures) std::printf("%d check(s) failed\n", failures);

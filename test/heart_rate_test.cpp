@@ -49,13 +49,13 @@ static void protocol() {
 static void strap() {
   auto mc = std::make_unique<MockCentral>();
   MockCentral* ble = mc.get();
-  ble->dev = {"C0:FF:EE:00:00:01", "Polar H10", -55, {bleUuid("180d"), bleUuid("180f")}};
+  ble->dev = {"C0:FF:EE:00:00:42", "Polar H10", -55, {bleUuid("180d"), bleUuid("180f")}};
   ble->chars = {bleUuid("2a37"), bleUuid("2a38")};
   HeartRateMonitor h(std::move(mc), {});
   h.start();
   ble->advance(1);
   CHECK(h.state() == HeartRateMonitor::State::Ready);
-  CHECK(h.name() == "Polar H10" && h.address() == "C0:FF:EE:00:00:01");
+  CHECK(h.name() == "Polar H10" && h.address() == "C0:FF:EE:00:00:42");
   CHECK(h.bpm() == 0 && !h.live());  // connected, nothing read yet
   auto beat = [&](Bytes b) { ble->subs[bleUuid("2a37")](b); };
   beat({0x06, 128});
