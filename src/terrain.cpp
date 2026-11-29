@@ -74,6 +74,10 @@ Terrain::Terrain(const Course& c, const Road& road) {
     rz0 = std::min(rz0, p.z), rz1 = std::max(rz1, p.z);
     ry0 = std::min(ry0, p.y), ry1 = std::max(ry1, p.y);
   }
+  // The run-in and run-out count for the lowest point too: a stage that
+  // starts steeply has its run-in below the start, and the water line
+  // must be under that or the road would wade in.
+  for (const RoadPoint& p : road.pts) ry0 = std::min(ry0, p.pos.y);
   const bool climb = c.isClimb();
   const float margin = 100;
   minX = rx0 - margin, maxX = rx1 + margin, minZ = rz0 - margin, maxZ = rz1 + margin;
@@ -212,6 +216,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
   boxBlur(level, nx_, nz_, std::max(1, int(6 / cell_)));
 
   const float midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
+  const float shelf = halfW + std::max(0.6f, 1.45f * cell_);
   h_.resize(N);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
@@ -247,7 +252,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
       }
       mtn += ridged(px * 0.03f, pz * 0.03f, seed + 9, 3) * std::min(mtn - h, 40.0f) * 0.35f;
       h += (mtn - h) * smoothstep(25, 90, d_[k]);
-      h += shift[k];
+      // (A setting's drop stops at the water: a lake at most, and in the desert not that.)
+      if (shift[k] < 0 && !B.sea) h = std::max(h + shift[k], std::min(h, waterY + (B.lakes > 0 ? -4.0f : 2.5f)));
+      else h += shift[k];
       h += (yr[k] - 0.1f - h) * level[k];
       if (B.sea) {
         // An island: the land slopes down to beaches and the sea at the edges.
@@ -264,7 +271,9 @@ Terrain::Terrain(const Course& c, const Road& road) {
         h += (stepped - h) * smoothstep(halfW + 8, halfW + 40, d_[k]);
       }
       // Cut and fill: the ground meets the road edge and blends out.
-      float t = smoothstep(halfW + 0.6f, halfW + 11, d_[k]);
+      // Level out to `shelf`: far enough that no triangle with a corner on
+      // the road has another up a bank, so the land never laps over the tarmac.
+      float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
       float flat = yr[k] - 0.12f;
       h_[k] = flat + (h - flat) * t;
     }
@@ -297,7 +306,7 @@ Terrain::Terrain(const Course& c, const Road& road) {
     size_t k = size_t(z) * size_t(nx_) + size_t(x);
     float jx = 0, jz = 0;
     bool edge = x == 0 || z == 0 || x == nx_ - 1 || z == nz_ - 1;
-    if (!edge && d_[k] > halfW + 3) {
+    if (!edge && d_[k] > halfW + std::max(3.0f, 1.45f * cell_)) {  // (not the level shelf by the road)
       jx = (hash01(x, z, seed + 11) - 0.5f) * cell_ * 0.55f;
       jz = (hash01(x, z, seed + 12) - 0.5f) * cell_ * 0.55f;
     }

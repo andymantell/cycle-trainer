@@ -186,8 +186,25 @@ int main() {
         if (!t.form.bridgeAt(s, 1)) worst = std::max(worst, std::fabs(beside(t, r, s, 0)));
       if (worst >= 0.6f) std::printf("biome %d seed %u: road %.2f m off the ground\n", k, seed, worst);
       CHECK(worst < 0.6f);
+      // And the land never comes up over the road's surface, edge to edge,
+      // however steep the wall beside it.
+      float over = 0, overAt = 0;
+      for (float s = 0; s < c.length; s += 3) {
+        if (t.form.bridgeAt(s, 1)) continue;
+        for (float o : {-hw, -hw * 0.6f, 0.0f, hw * 0.6f, hw})
+          if (beside(t, r, s, o) > over) over = beside(t, r, s, o), overAt = s;
+      }
+      if (over >= 0.05f) std::printf("biome %d seed %u: land %.2f m over the road at %.0f\n", k, seed, over, overAt);
+      CHECK(over < 0.05f);
       // A dry wash in the desert, running water everywhere else.
       if (BiomeId(k) == BiomeId::Canyon) CHECK(t.waterVertexCount() == 6);
+      if (BiomeId(k) == BiomeId::Canyon) {
+        // And no setting's drop makes a lake there.
+        int wet = 0, n = 0;
+        for (float x = t.minX + 60; x < t.maxX - 60; x += 12)
+          for (float z = t.minZ + 60; z < t.maxZ - 60; z += 12) wet += t.heightAt(x, z) < t.waterY, n++;
+        CHECK(wet < n / 100 + 1);
+      }
     }
   for (int s = 1; s < kSettings; s++) CHECK(found[s] > 0);  // (woods and villages make no landform of their own)
   CHECK(decks > 10 && streams > decks / 2);
