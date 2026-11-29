@@ -42,7 +42,18 @@ difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
 more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
 each with a FIT file of the ride (power, cadence, speed, distance and
 altitude a second at a time, then a lap, session and activity summary);
-R on the profile screen lists them.
+R on the profile screen shows them.
+
+**Training load and weeks:** each ride gets a training load, hours x IF^2
+x 100 with IF its normalised power over the FTP it was ridden at (an hour
+at FTP is 100). R opens on the week view: rides this week against the
+profile's weekly goal (Edit, rides a week, default 3) with a dot per day,
+the streak of weeks in a row that met it, time each week for 12 weeks
+(starred when the goal was met), and for adults fitness (42-day load),
+fatigue (7-day load) and form (the difference) with their trend. Tab
+switches to the list of rides. Riders under 14 see the goal, streak, time
+and distance but no load numbers. The results screen shows the ride's load
+(adults) and how the week is going. See `src/training.h`.
 
 **To Strava:** for a profile connected to Strava with uploads on, the FIT
 file waits in `rides/<profile id>/pending/` and goes up in the background
