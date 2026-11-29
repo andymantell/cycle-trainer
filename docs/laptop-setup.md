@@ -10,9 +10,9 @@ run once on a fresh install. This page says what to install first, what the
 script does and why, and what is still to be tried on the real laptop.
 
 **What hasn't been tried yet.** Everything here has been checked against
-Debian's own documentation and tested in a Debian 13 container in CI (see
-[How this is tested](#how-this-is-tested)), but none of it has run on the
-Dell itself. The list of things to check there is at the end:
+Debian's own documentation, and there is a script to try the set-up in a
+Debian 13 container (see [How this is tested](#how-this-is-tested)), but
+none of it has run on the Dell itself. The list of things to check there is at the end:
 [Still to try on the laptop](#still-to-try-on-the-laptop).
 
 ## Contents
@@ -309,14 +309,21 @@ then `sudo update-grub` and `sudo systemctl daemon-reload`:
 
 ## How this is tested
 
-The `debian-kiosk` job in `.github/workflows/build.yml` runs on every pull
-request, in a clean `debian:trixie` container. It checks that the
-README's install line resolves on Debian 13, runs `kiosk-setup.sh` twice,
-checks the files it wrote (the firewall rules parse, the services are
-enabled, the rider has no `sudo`, `unattended-upgrade --dry-run` runs),
-installs that pull request's build for the rider, checks `ldd` finds every
-library, and starts the kiosk's X session under Xvfb to see the game come
-up and stay up.
+[`packaging/kiosk-test.sh`](../packaging/kiosk-test.sh) tries the set-up
+in a clean Debian 13 Docker container, on any computer with Docker:
+
+```bash
+packaging/kiosk-test.sh                                      # with the latest release
+packaging/kiosk-test.sh cycle-trainer-linux-x86_64.tar.gz    # with your own build (packaging/package.sh)
+```
+
+It checks that the README's install line resolves on Debian 13, runs
+`kiosk-setup.sh` twice, checks what it wrote (the firewall rules parse,
+the services are enabled, the rider has no `sudo`,
+`unattended-upgrade --dry-run` runs), checks `ldd` finds every library
+the game needs, then starts the kiosk's X session under Xvfb to see the
+game come up and stay up, and saves the menu as Debian 13 drew it in
+`kiosk-test-menu.png`. It isn't part of CI.
 
 A container has no bootloader, console login, GPU or Bluetooth, so the
 boot itself (GRUB, the automatic login, Xorg on the real screen, the
@@ -358,7 +365,7 @@ Read for this page (29 November 2026):
 - GLFW turning the X screensaver off for full-screen windows: [GLFW 3.4 `src/x11_window.c`](https://github.com/glfw/glfw/blob/3.4/src/x11_window.c) (`acquireMonitor`)
 - What `unattended-upgrades` installs by default: [50unattended-upgrades.Debian](https://github.com/mvo5/unattended-upgrades/blob/master/data/50unattended-upgrades.Debian)
 - apt's update timers: `apt-daily.timer` and `apt-daily-upgrade.timer` as shipped in the `debian:trixie` image
-- Debian 13's `libcurl4t64` and other renamed packages: checked by the CI job above
+- Debian 13's `libcurl4t64` and other renamed packages: by running the set-up in a `debian:trixie` container
 - GRUB's hidden menu with a timeout of 0: [Debian bug #902928](https://alioth-lists.debian.net/pipermail/pkg-grub-devel/2018-July/015953.html)
 - Mesa's crocus driver on Ivy Bridge: [Phoronix](https://www.phoronix.com/review/ivy-bridge-crocus)
 - NVIDIA ending Kepler support with R470: [TechPowerUp](https://www.techpowerup.com/282478/nvidia-to-end-kepler-support-with-r470-drivers-9-years-after-release-support-roadmap)

@@ -12,7 +12,7 @@
 # and then installs the game for that user with packaging/install.sh.
 # Running it again is safe: it rewrites its own files and nothing else.
 #
-# KIOSK_SKIP_GAME=1 leaves the game itself out (CI installs its own build).
+# KIOSK_SKIP_GAME=1 leaves the game itself out (kiosk-test.sh installs its own build).
 set -eu
 
 RIDER=${1:-rider}
