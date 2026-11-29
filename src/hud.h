@@ -4,20 +4,35 @@
 #include <string>
 
 #include "course.h"
+#include "guidance.h"
 #include "raylib.h"
 #include "ride.h"
+
+// The mid-workout guidance the HUD shows (see guidance.h), worked out in
+// main each frame.
+struct HudGuide {
+  float power = -1;     // 3 s power, W; below zero: show the ride's own
+  int zone = 0;         // powerZone; 0 none
+  bool young = false;   // under 14: plain words, fewer numbers
+  StepInfo step;        // structured workouts: time left, what's next
+  bool cadenceHint = false;
+};
 
 class Hud {
  public:
   void load();
   void unload();
   void draw(const Course& c, const Ride& r, int stage, float fps, float difficulty = 1, float ftp = 0,
-            const std::string& trainerNote = "");
+            const std::string& trainerNote = "", const HudGuide* guide = nullptr);
   void toast(const std::string& title, const std::string& sub, float secs = 5);
   static Color gradeColour(float grade);
+  static Color zoneColour(int zone);
+  bool toastShowing() const { return toastLeft_ > 0; }
 
   const Font& font() const { return font_; }
   void text(const std::string& s, float x, float y, float size, Color col, int align = 0) const;  // -1 right, 0 left, 1 centre
+  // As text, shrunk (never grown) to fit `width`.
+  void textFit(const std::string& s, float x, float y, float size, float width, Color col, int align = 0) const;
   float measure(const std::string& s, float size) const;
   void panel(Rectangle r, Color fill = {255, 252, 245, 225}) const;
 
