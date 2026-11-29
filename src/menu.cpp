@@ -16,6 +16,7 @@
 #include "paths.h"
 #include "results.h"
 #include "rewards.h"
+#include "graphics.h"
 #include "sound_settings.h"
 #include "strava.h"
 #include "strava_login.h"
@@ -59,6 +60,7 @@ MenuResult Menu::frame() {
     case Screen::History: historyScreen(); break;
     case Screen::Sound: soundScreen(); break;
     case Screen::Calibrate: calibrateScreen(); break;
+    case Screen::Graphics: graphicsScreen(); break;
   }
   return {};
 }
@@ -523,6 +525,46 @@ void Menu::soundScreen() {
   }
 }
 
+void Menu::graphicsScreen() {
+  if (!quality_) {
+    screen_ = Screen::Profiles;
+    return;
+  }
+  float k = K(), W = float(GetScreenWidth());
+  title("Graphics", "For this computer, whoever rides");
+  enum { Choice, Done, Count };
+  if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
+  if (cursor_ == Choice && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
+  const char* about[] = {"For a computer that struggles: fewer pixels and trees", "As the game was made, for an older laptop",
+                         "For a faster computer: sharper shadows, more detail"};
+  float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 80 * k}, kCard);
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i < Count; i++) {
+    float y = y0 + float(i) * rh;
+    Rectangle row{x, y, cw, rh - 10 * k};
+    if (CheckCollisionPointRec(mouse, row) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i;
+    if (i == cursor_) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
+    if (i == Choice) {
+      hud_.text("Quality", x + 24 * k, y + 12 * k, 34 * k, kInk);
+      hud_.text(about[int(*quality_)], x + 24 * k, y + 52 * k, 22 * k, kSoft);
+      hud_.text(std::string("<  ") + qualityName(*quality_) + "  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
+    } else {
+      hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
+    }
+  }
+  hud_.text("The picture behind changes as you choose; the number of trees from the next ride", W / 2,
+            y0 + Count * rh + 8 * k, 22 * k, kSoft, 1);
+  hint("Left/Right: change   Up/Down: choose   Esc: done");
+  if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
+    saveGraphicsSettings(graphicsDir_, *quality_);
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+  }
+}
+
 void Menu::startCalibration() {
   cal_ = Calibration{};
   calLogged_ = Calibration::Step::Failed;
@@ -635,7 +677,7 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   C: calibrate   Delete: remove   Esc: quit");
+  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   Delete: remove   Esc: quit");
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
@@ -669,6 +711,10 @@ void Menu::profilesScreen() {
   }
   if (IsKeyPressed(KEY_C)) {
     show(6);
+    return;
+  }
+  if (IsKeyPressed(KEY_G) && quality_) {
+    show(7);
     return;
   }
   if (IsKeyPressed(KEY_E) && cursor_ < n) {

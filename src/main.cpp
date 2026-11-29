@@ -6,7 +6,8 @@
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
-//   trainer --windowed | --low      a window instead of fullscreen; cheaper shadows
+//   trainer --windowed              a window instead of fullscreen
+//   trainer ... --quality low|medium|high  render quality for this run (the Graphics screen's is kept; --low is low)
 //   trainer ... --fps               start with the frame-time panel (F1) showing
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
 //   trainer ... --trainer-mode M    hills (default), erg or resistance
@@ -57,6 +58,7 @@
 #include "profile.h"
 #include "raylib.h"
 #include "raymath.h"
+#include "graphics.h"
 #include "renderer.h"
 #include "fit.h"
 #include "ftp.h"
@@ -94,7 +96,8 @@ struct Args {
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
   unsigned seed = 0;
   int w = 0, h = 0;
-  bool windowed = false, low = false, noUpdate = false, fps = false, fake = false, noSound = false, ghost = false;
+  std::string quality;  // --quality: the saved one if not given (Medium for --shot)
+  bool windowed = false, noUpdate = false, fps = false, fake = false, noSound = false, ghost = false;
   int screen = 0;  // which menu screen a --view menu shot shows
   std::string model;   // --view models: which models (all of them if empty)
   float yaw = 25, pitch = 24;
@@ -117,7 +120,8 @@ Args parse(int argc, char** argv) {
     else if (s == "--zoom") a.zoom = std::stof(next());
     else if (s == "--size") std::sscanf(next().c_str(), "%dx%d", &a.w, &a.h);
     else if (s == "--windowed") a.windowed = true;
-    else if (s == "--low") a.low = true;
+    else if (s == "--low") a.quality = "low";
+    else if (s == "--quality") a.quality = next();
     else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--fps") a.fps = true;
     else if (s == "--fake") a.fake = true;
@@ -189,7 +193,7 @@ BlockView blockOf(const Stage& st) {
 
 // What the camera changes about what a frame draws.
 struct ViewTuning {
-  float lodDistance = kLodDistance, sceneryReach = 1e9f;
+  float lodDistance = kLodDistance, sceneryReach = 1e9f, farShadow = kFarShadowDistance;
   bool drawRider = true;
 };
 
@@ -219,6 +223,7 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
   v.eye = cam.position;
   v.lodDistance = tune.lodDistance;
   v.sceneryReach = tune.sceneryReach;
+  v.farShadow = tune.farShadow;
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
   auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
@@ -369,7 +374,7 @@ int main(int argc, char** argv) {
   // A graphics driver that can't run the game: stop with an error, so the
   // launcher goes back to the version before if this one is new (run.sh).
   if (!IsWindowReady()) return std::fprintf(stderr, "trainer: couldn't open a window\n"), 3;
-  if (!renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1)) {
+  if (!renderer.init(GetScreenWidth(), GetScreenHeight())) {
     std::fprintf(stderr, "trainer: this graphics driver can't draw the game (%s didn't load)\n", renderer.problem().c_str());
     CloseWindow();
     return 3;
@@ -378,6 +383,16 @@ int main(int argc, char** argv) {
   profiles.load();
   if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);
   sfx::Mix mix = loadSoundSettings(profiles.dir());
+  // Render quality: the machine's (the Graphics screen), or --quality for
+  // this run; screenshots are Medium unless told, so they don't depend on
+  // the machine they're taken on.
+  Quality quality = shotMode ? Quality::Medium : loadGraphicsSettings(profiles.dir());
+  if (!args.quality.empty() && !parseQuality(args.quality, quality))
+    std::fprintf(stderr, "trainer: --quality %s: not low, medium or high; using %s\n", args.quality.c_str(), qualityName(quality));
+  Quality appliedQuality = quality;
+  GraphicsPreset gfx = presetFor(quality);
+  if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale))
+    hud.toast("Graphics", "This graphics card couldn't make the larger shadow map", 8);
   // A ride the last run never ended (it crashed, the power went, or the
   // window was closed mid-ride): file it now, from its journal.
   if (!shotMode && !bench) {
@@ -437,6 +452,7 @@ int main(int argc, char** argv) {
   Lens lens;
   Menu menu(profiles, hud);
   menu.setSound(&mix, profiles.dir());
+  menu.setGraphics(&quality, profiles.dir());
   menu.setTrainer(hub.get());
   StageCues cues;
   menu.show(args.screen);
@@ -454,7 +470,7 @@ int main(int argc, char** argv) {
     show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
     Journey j(show, false);
     j.nextCourse();  // the approach; the climb after it makes the better picture
-    backdropF = buildStageAsync(j.nextCourse(), 0);
+    backdropF = buildStageAsync(j.nextCourse(), 0, gfx.treeDensity);
   }
 
   // The ride.
@@ -582,7 +598,7 @@ int main(int argc, char** argv) {
     ride.v = 4;
     fakeSeconds = 0;
     if (nextF.valid()) nextF.wait();
-    nextF = buildStageAsync(journey->nextCourse(), 0);
+    nextF = buildStageAsync(journey->nextCourse(), 0, gfx.treeDensity);
     tLoad = Clock::now();
     state = State::Loading;
     intro = 0;
@@ -730,12 +746,12 @@ int main(int argc, char** argv) {
     if (stage->index == 0) firstStageLength = stage->course.length;
     climbStart = stage->course.isClimb() ? climbStartAt(stage->course) : -1;
     climbFrom = -1;
-    stage->streamNear(stage->road.at(ride.s).pos, 0);  // normally already done too
+    stage->streamNear(stage->road.at(ride.s).pos, 0, gfx.streamScale);  // normally already done too
     lastSeg = -1;
     summitShown = false;
     if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
     cues.stage(stage->course);
-    nextF = buildStageAsync(journey->nextCourse(), stage->index + 1);
+    nextF = buildStageAsync(journey->nextCourse(), stage->index + 1, gfx.treeDensity);
   };
 
   // Climb timing: from the low point before the summit to the top.
@@ -806,6 +822,14 @@ int main(int argc, char** argv) {
       }
     }
     if (IsWindowResized()) renderer.resize(GetScreenWidth(), GetScreenHeight());
+    if (quality != appliedQuality) {
+      // Changed on the Graphics screen: the picture changes now, behind the
+      // menu; the tree density with the next stage built.
+      appliedQuality = quality;
+      gfx = presetFor(quality);
+      if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale))
+        hud.toast("Graphics", "This graphics card couldn't make the larger shadow map", 8);
+    }
     if (backdropF.valid() &&
         (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
       backdrop = backdropF.get();
@@ -950,11 +974,11 @@ int main(int argc, char** argv) {
       // into range; then, with what's left of the frame's budget, the next
       // stage once it's built: all of it but full detail, then full detail
       // round its start.
-      long left = kUploadBudget - stage->streamNear(stage->road.at(ride.s).pos, shotMode ? 0 : kUploadBudget);
+      long left = kUploadBudget - stage->streamNear(stage->road.at(ride.s).pos, shotMode ? 0 : kUploadBudget, gfx.streamScale);
       if (!next && nextF.valid() && nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
         next = nextF.get();
       if (next && left > 0 && !next->uploadSome(left)) left = 0;
-      if (next && left > 0) next->streamNear(next->road.at(0).pos, left);
+      if (next && left > 0) next->streamNear(next->road.at(0).pos, left, gfx.streamScale);
       // Off the end of the stage: fly out, swap, fly in.
       if (ride.s > stage->course.length && trans < 0 && next && next->uploaded && next->nearPending == 0) trans = 0;
       ride.s = std::min(ride.s, stage->road.last() - 20);
@@ -1052,7 +1076,9 @@ int main(int argc, char** argv) {
         cam.position = Vector3Lerp(overEye, roadRig.shot.eye, blend);
         cam.target = Vector3Lerp(bv.centre, roadRig.shot.target, blend);
         cam.fovy = Lerp(kDioramaFov, roadRig.shot.fovy, blend);
-        lens.depth = lerpDepth(dioramaDepth(Vector3Distance(cam.position, cam.target)), roadDepth(camMode), blend);
+        DepthRange rd = roadDepth(camMode);
+        rd.fogEnd = gfx.roadFogEnd;
+        lens.depth = lerpDepth(dioramaDepth(Vector3Distance(cam.position, cam.target)), rd, blend);
       }
       int sw = GetScreenWidth(), sh = GetScreenHeight();
       Vector2 sp = state == State::Riding ? GetWorldToScreenEx(riderPos, cam, sw, sh) : Vector2{0, sh * 0.55f};
@@ -1101,14 +1127,16 @@ int main(int argc, char** argv) {
       Vector3 shadowCentre = cam.target;
       bool withRider = state == State::Riding;
       ViewTuning tune;
+      tune.lodDistance = kLodDistance * gfx.lodScale;
+      tune.farShadow = gfx.farShadowDistance;
       if (withRider && onTheRoad(camMode)) {
         // From the road the camera sees to the horizon: the land all the
         // way (no view radius), the scenery to where the haze has it, full
         // detail only as far as a wide lens needs it, and shadows round
         // the road ahead.
         viewRadius = 1e9f;
-        tune.lodDistance = lodDistanceFor(cam.fovy);
-        tune.sceneryReach = Lerp(1e9f, kRoadSceneryReach, blend);
+        tune.lodDistance = lodDistanceFor(cam.fovy) * gfx.lodScale;
+        tune.sceneryReach = Lerp(1e9f, gfx.roadSceneryReach, blend);
         tune.drawRider = !(camMode == CamMode::Cockpit && blend > 0.9f);
         Vector3 fwd = Vector3Subtract(cam.target, cam.position);
         fwd.y = 0;
@@ -1252,6 +1280,7 @@ int main(int argc, char** argv) {
     float avg = 0;
     for (float x : v) avg += x;
     avg /= float(v.size());
+    std::printf("bench: %s quality\n", qualityName(quality));
     std::printf("bench: %.0fk triangles a frame in the shadow pass, %.0fk in the scene\n",
                 double(gDrawn[0]) / double(frameMs.size()) / 1000, double(gDrawn[1]) / double(frameMs.size()) / 1000);
     std::printf("bench: %zu frames at %dx%d, average %.1f ms (%.0f fps), median %.1f ms, 95th %.1f ms, worst %.1f ms\n",

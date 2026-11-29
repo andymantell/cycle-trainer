@@ -168,13 +168,14 @@ wheel zooms the camera.
 
 | Screen | Keys |
 |---|---|
-| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, C calibrate the trainer, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
+| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, G graphics, C calibrate the trainer, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
 | Editing a profile | Up/Down (or Tab) field, Left/Right change a choice, Enter save, Esc cancel. On FTP, E uses the FTP your rides suggest. On Strava, Enter connects; once connected, Space turns uploads on or off and D disconnects |
 | Choosing a ride | Left/Right card (or setting), Up/Down settings, T today's ride, Enter start, Esc back |
 | Rides and history | Tab or Right next tab (Weeks, Rides, Bests, Stickers), Left previous, Up/Down scroll, Esc or R back |
 | Results | Left/Right choose how it felt, Enter answer, Esc skip |
 | Strava | Enter open the sign-in, P sign in with your phone instead, Esc back |
 | Sound | Up/Down choose, Left/Right change, Esc done |
+| Graphics | Left/Right render quality, Esc done |
 
 ## Rides and workouts
 
@@ -342,6 +343,26 @@ climb's last 450 m). **S** on the profiles screen sets the volume and the
 ambient, bike and game levels; **M** mutes it mid-ride. Without a sound
 card, or with `--no-sound`, the game is silent.
 
+### Graphics
+
+**G** on the profiles screen sets the render quality for the computer
+(whoever rides), kept in `graphics.json`. Medium is how the game has always
+looked, tuned for an older laptop's Intel HD 4000; the picture behind the
+menu changes as you choose.
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Shadow map | 1024 | 2048 | 4096 |
+| 3D resolution | 75% of the screen, scaled up | full | full |
+| Full detail out to | 0.7 times as far | 800 m (less on the road cameras) | 1.4 times as far, kept loaded 1.4 times further round the rider |
+| Scenery from the road | 1.8 km, haze by 2.4 km | 2.5 km, haze by 3.2 km | to the haze at 3.2 km |
+| Scenery casts shadows to | 800 m | 1.6 km | 2.6 km |
+| Trees | 65%, and fewer flowers and bushes | all | 120% |
+
+The number of trees changes from the next stage built (the next ride).
+`--quality low|medium|high` overrides it for one run; `--low` is
+`--quality low`.
+
 ## Training: FTP, load and suggestions
 
 **FTP.** Every target power is a share of the profile's FTP. Two things set
@@ -508,6 +529,7 @@ Everything the game saves is in `~/.config/cycle-trainer/` (or
 | `profiles.json` | Profiles, their ride settings and Strava connections, and the trainer ridden last (a `.bak` copy is kept, and a damaged file is set aside) |
 | `config.json` | Your Strava API app, and optionally `"browser"` |
 | `sound.json` | Volume and sound levels |
+| `graphics.json` | Render quality (Low, Medium or High) |
 | `workouts/` | Your own workout files |
 | `rides/<profile id>/` | `rides.json` (the ride list), a FIT file per ride, `bests.json`, `ghosts/`, and `pending/` for uploads still to go |
 | `ble-scan.txt`, `ble-test.txt`, `hr-test.txt`, `calibrate.txt` | What the Bluetooth checks and the last calibration printed |
@@ -539,7 +561,7 @@ without the game's window and saves what it prints in
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
 | The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
 | No heart rate | `--ble-test` prints any heart rate the Hub passes on and which way it came, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
-| Low frame rate | `--low` uses a smaller shadow map. `--bench 60` measures it; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
+| Low frame rate | **G** on the profiles screen and Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
 | Sound problems | `--no-sound` leaves the sound card alone |
 | No internet, or don't want updates | `--no-update` |
@@ -563,7 +585,7 @@ CMake downloads raylib and nlohmann/json itself. The game's options:
 ```
 --windowed        a window instead of full screen
 --fake            the fake trainer only; don't look for a real one
---low             a smaller shadow map, for a struggling GPU
+--quality Q       low, medium or high render quality for this run (--low is low); otherwise the Graphics screen's
 --no-sound        leave the sound card alone
 --no-update       don't check GitHub for a new release
 --bench [SECS]    ride a climb unattended (30 s by default), print frame times and triangles drawn
@@ -592,7 +614,8 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --seed S   --secs N (ride that long first)   --size WxH   --zoom Z
 #   --at METRES (put the rider that far along the stage; TRAINER_LAND=1 prints what the stage's road passes through)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu|results|models   --screen 0-6 (which menu; 4 ride history, 5 sound, 6 calibrate)
+#   --view follow|overview|menu|results|models   --screen 0-7 (which menu; 4 ride history, 5 sound, 6 calibrate, 7 graphics)
+#   --quality low|medium|high (screenshots are Medium otherwise)
 #   --camera diorama|chase|cockpit   --difficulty PCT   --trainer-mode hills|erg|resistance   --ghost
 ```
 
@@ -624,7 +647,8 @@ Still to try on the real thing:
 - A real upload to Strava. The FIT files read cleanly with Garmin's FIT
   SDK.
 - Frame rates on the Dell's HD 4000, especially on the chase and first
-  person cameras: `--bench 60 --camera cockpit`.
+  person cameras: `--bench 60 --camera cockpit`, and how much Low and High
+  change them (`--quality low`, `--quality high`).
 
 ## Licence
 

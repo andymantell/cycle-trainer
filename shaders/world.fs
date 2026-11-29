@@ -43,7 +43,9 @@ float shadow(vec3 n) {
   vec3 p = fragLight.xyz / fragLight.w * 0.5 + 0.5;
   if (p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
   float slope = clamp(1.0 - dot(n, sunDir), 0.0, 1.0);
-  float bias = biasUnit * (0.08 + 0.5 * slope);
+  // Tuned at 2048 texels; a coarser map (Low quality) needs it as much
+  // bigger as its texels are, or the ground stripes with its own shadow.
+  float bias = biasUnit * (0.08 + 0.5 * slope) * max(shadowTexel * 2048.0, 1.0);
   float lit = 0.0;
   for (int x = -1; x <= 1; x++)
     for (int y = -1; y <= 1; y++) {

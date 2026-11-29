@@ -439,7 +439,7 @@ void Scenery::unload() {
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
 }
 
-Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim) {
+Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
   const uint32_t seed = c.seed + 101;
@@ -494,7 +494,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           if (lat * float(st->side) < 0) want *= 1 - 0.7f * w3 * near;
         }
       }
-      if (hash01(ix, iz, seed + 3) > want * alt) continue;
+      if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
       bool lowland = p.y < t.treeLine - 140 || p.y < t.waterY + 40;
       std::string kind;
@@ -527,6 +527,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 10) - 0.5f) * 3.5f, pz = z + (hash01(ix, iz, seed + 11) - 0.5f) * 3.5f;
       if (!t.inside(px, pz, 2) || !clear(px, pz, 1.8f)) continue;
+      if (treeDensity < 1 && hash01(ix, iz, seed + 13) > treeDensity) continue;  // Low: thinner
       Vector3 p = ground(px, pz);
       if (!dry(p) || t.normalAt(px, pz).y < 0.8f || (p.y > t.treeLine + 15 && !B.heath && !B.snowy)) continue;
       if (t.gullyAt(px, pz) > 0.6f) continue;
