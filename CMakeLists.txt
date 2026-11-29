@@ -45,6 +45,8 @@ add_executable(trainer
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
+  src/workout_file.cpp
+  src/calibrate.cpp
   src/stage.cpp
   src/sheet.cpp
   src/view.cpp
@@ -59,6 +61,7 @@ add_executable(trainer
   src/suggest.cpp
   src/ftp.cpp
   src/training.cpp
+  src/rewards.cpp
   src/bests.cpp
   src/ghost.cpp
   src/results.cpp
@@ -96,11 +99,17 @@ target_link_libraries(strava_login_test PRIVATE raylib nlohmann_json::nlohmann_j
 target_compile_definitions(strava_login_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME strava_login COMMAND strava_login_test)
 
-add_executable(workout_test test/workout_test.cpp src/workout.cpp src/course.cpp src/ride.cpp src/profile.cpp)
+add_executable(workout_test test/workout_test.cpp src/workout.cpp src/workout_file.cpp src/course.cpp src/ride.cpp src/profile.cpp)
 target_include_directories(workout_test PRIVATE src)
 target_link_libraries(workout_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
+
+add_executable(workout_file_test test/workout_file_test.cpp src/workout_file.cpp src/workout.cpp src/course.cpp src/profile.cpp)
+target_include_directories(workout_file_test PRIVATE src)
+target_link_libraries(workout_file_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_compile_definitions(workout_file_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME workout_file COMMAND workout_file_test)
 
 # The models in assets/models, read with raylib's copy of cgltf (no window).
 add_executable(models_test test/models_test.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
@@ -150,6 +159,11 @@ target_link_libraries(training_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(training_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME training COMMAND training_test)
 
+add_executable(rewards_test test/rewards_test.cpp src/rewards.cpp src/training.cpp src/ride_log.cpp src/ride.cpp src/course.cpp)
+target_include_directories(rewards_test PRIVATE src)
+target_link_libraries(rewards_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME rewards COMMAND rewards_test)
+
 # A ride written to disk as it goes, and picked up after a run that died.
 add_executable(ride_keep_test test/ride_keep_test.cpp src/ride_keep.cpp src/ride_log.cpp src/ride.cpp src/course.cpp
                src/profile.cpp src/fit.cpp)
@@ -177,6 +191,10 @@ add_executable(ftms_test test/ftms_test.cpp src/ftms.cpp)
 target_include_directories(ftms_test PRIVATE src)
 target_link_libraries(ftms_test PRIVATE Threads::Threads)
 add_test(NAME ftms COMMAND ftms_test)
+
+add_executable(calibrate_test test/calibrate_test.cpp src/calibrate.cpp src/ftms.cpp)
+target_include_directories(calibrate_test PRIVATE src test)
+add_test(NAME calibrate COMMAND calibrate_test)
 
 # What each trainer mode (hills, ERG, resistance) asks of the trainer, and
 # FtmsTrainer carrying it out against the same stand-in central.

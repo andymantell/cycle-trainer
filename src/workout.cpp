@@ -18,8 +18,25 @@ const char* modeName(Mode m) {
     case Mode::Endurance: return "Endurance";
     case Mode::Recovery: return "Recovery";
     case Mode::RampTest: return "FTP ramp test";
+    case Mode::Custom: return "My workouts";
   }
   return "";
+}
+
+std::string rideName(const WorkoutSpec& s) {
+  if (s.mode == Mode::Custom && !s.title.empty()) return s.title;
+  return modeName(s.mode);
+}
+
+float gradeForTarget(float pct) { return std::clamp(0.5f + (pct - 60) * 0.12f, -2.0f, 9.0f); }
+
+const char* targetLabel(float pct) {
+  if (pct < 60) return "Easy";
+  if (pct < 76) return "Endurance";
+  if (pct < 88) return "Tempo";
+  if (pct < 95) return "Sweet spot";
+  if (pct < 106) return "Threshold";
+  return "Hard";
 }
 
 int rampSteps(const WorkoutSpec& s) {
@@ -231,6 +248,33 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
         block(1, w / std::max(ftp, 1.0f) * 100, g, "Step " + std::to_string(i + 1) + ": " + std::to_string(int(w)) + " W", true);
       }
       coolDown();
+      break;
+    }
+    case Mode::Custom: {
+      // A workout from a file: each part at its target, on a grade that
+      // matches it. Ramps go up (or down) in steps of a minute or less.
+      // Parts with no target ride as gently rolling road; flat-out parts
+      // as sprints, on the flat.
+      for (const WorkoutStep& st : spec.steps) {
+        if (st.seconds <= 0) continue;
+        const float minutes = st.seconds / 60;
+        auto pct = [&](float v) { return st.watts && v > 0 ? v / std::max(ftp, 1.0f) * 100 : v; };
+        const float a = std::min(pct(st.startPct), 300.0f), b = std::min(pct(st.endPct), 300.0f);
+        if (a < 0) {
+          block(minutes, 250, 0.5f, st.label.empty() ? "Flat out!" : st.label, true);
+          plan_.back().target = -1;
+          continue;
+        }
+        if (a == 0 && b == 0) {
+          add(lengthFor(minutes, ftp * 0.65f, 1), 1, st.label.empty() ? "Free ride" : st.label, false, ftp * 0.65f);
+          continue;
+        }
+        const int n = a == b ? 1 : std::max(2, int(std::ceil(st.seconds / 60)));
+        for (int i = 0; i < n; i++) {
+          float p = a + (b - a) * (float(i) + 0.5f) / float(n);
+          block(minutes / float(n), p, gradeForTarget(p), st.label.empty() ? targetLabel(p) : st.label, p >= 88);
+        }
+      }
       break;
     }
     case Mode::Rolling:

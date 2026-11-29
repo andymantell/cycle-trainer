@@ -2,7 +2,7 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
-//           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp]
+//           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
@@ -44,6 +44,7 @@
 #include "ghost.h"
 #include "hud.h"
 #include "menu.h"
+#include "workout_file.h"
 #include "noise.h"
 #include "paths.h"
 #include "profile.h"
@@ -413,6 +414,7 @@ int main(int argc, char** argv) {
   Lens lens;
   Menu menu(profiles, hud);
   menu.setSound(&mix, profiles.dir());
+  menu.setTrainer(hub.get());
   StageCues cues;
   menu.show(args.screen);
   enum class State { Menu, Loading, Riding, Results } state = State::Menu;
@@ -505,7 +507,7 @@ int main(int argc, char** argv) {
     if (m.classic) rideSpec.mode = Mode::Rolling;
     ftpChange = {};
     confirmEnd = false;
-    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode), p.ftp);
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : rideName(m.spec), p.ftp);
     // Written to disk as it's ridden, in case the game never gets to end it
     // (see recoverRides).
     if (!shotMode && !bench) {
@@ -556,9 +558,13 @@ int main(int argc, char** argv) {
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
     m.start = true;
-    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery", "ramp"};
+    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery", "ramp", "custom"};
     for (int i = 0; i < kRideCards; i++)
       if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
+    if (m.card == kCustomCard) {  // the first workout file there is
+      WorkoutList wl = findWorkouts({userWorkoutsDir(), dataRoot() + "/workouts"});
+      if (!wl.files.empty()) m.spec.title = wl.files[0].name, m.spec.steps = wl.files[0].steps;
+    }
     m.classic = args.mode == "classic";
     m.spec.seed = args.seed ? args.seed : 7;
     m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
@@ -641,6 +647,16 @@ int main(int argc, char** argv) {
       auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
       results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
       if (!p.young()) results.load = rideLoad(sum, p.ftp);
+      if (p.young()) {
+        // Stickers for turning up, and whether tomorrow is a rest day (rewards.h).
+        results.young = true;
+        if (keep) {
+          results.stickers = newStickers(all, p.weeklyGoal);
+          results.weekNote = thisWeek(all, now, p.weeklyGoal).message;
+        } else {
+          results.weekNote = "Ride for a minute or more and it counts towards your stickers";
+        }
+      }
     }
     log.finish();  // filed (or too short to keep): the journal has done its job
     results.bests = said;

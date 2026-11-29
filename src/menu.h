@@ -2,9 +2,12 @@
 // connect it to Strava), then pick a workout. Keyboard first, since the
 // laptop sits in front of a bike; the mouse works too.
 #pragma once
+#include <cstdio>
 #include <future>
+#include <map>
 #include <string>
 
+#include "calibrate.h"
 #include "bests.h"
 #include "hud.h"
 #include "profile.h"
@@ -14,6 +17,7 @@
 #include "synth.h"
 #include "training.h"
 #include "workout.h"
+#include "workout_file.h"
 
 struct MenuResult {
   bool start = false;
@@ -30,12 +34,14 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 calibrate
   // The sound levels the sound screen changes, and where they're kept.
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
+  // The real trainer, for calibrating it; null with --fake.
+  void setTrainer(FtmsTrainer* t) { trainer_ = t; }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Calibrate } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -46,6 +52,8 @@ class Menu {
   int estimate_ = 0;        // its FTP from recent rides, W (ftp.h); 0 if none
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
+  WorkoutList workouts_;          // the "My workouts" card's files, read on coming to the ride screen
+  bool workoutsRead_ = false;
   std::string code_, stravaMsg_;
   std::future<bool> exchange_;
   StravaLink pending_;
@@ -57,14 +65,21 @@ class Menu {
   void profilesScreen();
   void historyScreen();
   void soundScreen();
+  void calibrateScreen();
+  void startCalibration();
+  FtmsTrainer* trainer_ = nullptr;
+  Calibration cal_;
+  FILE* calLog_ = nullptr;  // calibrate.txt in the profiles' folder, to send on
+  Calibration::Step calLogged_ = Calibration::Step::Failed;
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
   Suggestion today_;  // what to ride today, from the profile's rides
   void planToday();
   void openWorkout();  // to the ride screen, on the card last picked
-  // The profile's rides screen: the weekly view, the list of rides, or the personal bests.
-  enum Tab { Weeks, Rides, BestsTab };
+  // The profile's rides screen: the weekly view, the list of rides, the
+  // personal bests, or (under 14) the stickers.
+  enum Tab { Weeks, Rides, BestsTab, StickersTab };
   int tab_ = Weeks;
   Bests bests_;
   void bestsView();
@@ -74,6 +89,12 @@ class Menu {
   int streak_ = 0;
   void weeksView();
   void ridesTable();
+  // Each profile's saved rides, oldest first, read once per visit to the
+  // menus (for young riders' stickers and week strip, rewards.h).
+  std::map<std::string, std::vector<RideSummary>> rides_;
+  const std::vector<RideSummary>& ridesOf(const Profile& p);
+  void stickersView();
+  void weekStrip(float y);  // the young rider's week: rides, rest days, today
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

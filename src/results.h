@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "hud.h"
+#include "rewards.h"
 #include "ride_log.h"
 
 class ResultsScreen {
@@ -19,6 +20,11 @@ class ResultsScreen {
   std::string ftp;     // what the ride did to the rider's FTP (FtpChange::line), if anything
   std::string week;    // how the week's going (set after open)
   float load = -1;     // the ride's training load; below 0 not shown (young riders)
+  // Riders under 14 (rewards.h): stickers this ride earned, and a line on
+  // the week or tomorrow's rest day. Set after open(); open() clears them.
+  bool young = false;
+  std::vector<int> stickers;
+  std::string weekNote;
   std::vector<std::string> bests;  // personal bests this ride set, then how it went against the ghost
   int newBests = 0;                // how many of those lines are personal bests
 
@@ -35,3 +41,6 @@ class ResultsScreen {
 };
 
 std::string clockText(float seconds);  // 4:05 or 1:02:03
+// A sticker (rewards.h) as a round badge at `c`: in its colour once
+// earned, a grey outline until then.
+void drawSticker(const Sticker& s, Vector2 c, float r, bool got, const Hud& hud);
