@@ -135,6 +135,9 @@ int main() {
     CHECK(count[20] == 600);  // records
     CHECK(count[0] == 1 && count[19] == 1 && count[18] == 1 && count[34] == 1);  // file_id, lap, session, activity
     CHECK(count[21] == 2);  // timer start and stop
+    // For test/fit_decode.py: the same ride as a file, to be read back by
+    // Garmin's own FIT SDK (the walk above only knows what this code knows).
+    if (const char* out = std::getenv("FIT_SAMPLE_OUT")) CHECK(writeFit(out, someRide(600), s));
   }
 
   std::string tmp = std::string(TEST_TMP) + "/strava_upload_test.tmp";  // not the test's own name: that is the executable

@@ -657,6 +657,16 @@ int main(int argc, char** argv) {
       auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
       results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
       if (!p.young()) results.load = rideLoad(sum, p.ftp);
+      if (p.young()) {
+        // Stickers for turning up, and whether tomorrow is a rest day (rewards.h).
+        results.young = true;
+        if (keep) {
+          results.stickers = newStickers(all, p.weeklyGoal);
+          results.weekNote = thisWeek(all, now, p.weeklyGoal).message;
+        } else {
+          results.weekNote = "Ride for a minute or more and it counts towards your stickers";
+        }
+      }
     }
     log.finish();  // filed (or too short to keep): the journal has done its job
     results.bests = said;
