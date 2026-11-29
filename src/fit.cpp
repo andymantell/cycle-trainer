@@ -95,21 +95,37 @@ std::vector<uint8_t> encodeFit(const std::vector<RideSample>& samples, const Rid
   const uint32_t ascent = scaled(s.climbed, 1, 0, 0xFFFE);
   const uint32_t avgP = scaled(s.avgPower, 1, 0, 0xFFFE), maxP = scaled(s.maxPower, 1, 0, 0xFFFE),
                  normP = scaled(s.normPower, 1, 0, 0xFFFE);
+  // Speed and cadence: the average speed is distance over time; the
+  // average cadence is over the seconds spent pedalling.
+  double maxV = 0, cadSum = 0, maxCad = 0;
+  int pedalling = 0;
+  for (auto& r : samples) {
+    maxV = std::max(maxV, double(r.speed));
+    maxCad = std::max(maxCad, double(r.cadence));
+    if (r.cadence > 0) cadSum += r.cadence, pedalling++;
+  }
+  const uint32_t avgV = scaled(s.seconds > 0 ? s.distance / s.seconds : 0, 1000, 0, 0xFFFE),
+                 topV = scaled(maxV, 1000, 0, 0xFFFE);
+  const uint32_t avgCad = scaled(pedalling ? cadSum / pedalling : 0, 1, 0, 0xFE), topCad = scaled(maxCad, 1, 0, 0xFE);
   w.define(3, 19, {{253, 4, kUint32}, {2, 4, kUint32}, {7, 4, kUint32}, {8, 4, kUint32}, {9, 4, kUint32},
-                   {21, 2, kUint16}, {19, 2, kUint16}, {20, 2, kUint16}, {33, 2, kUint16}, {0, 1, kEnum},
-                   {1, 1, kEnum}, {25, 1, kEnum}, {39, 1, kEnum}});
+                   {21, 2, kUint16}, {19, 2, kUint16}, {20, 2, kUint16}, {33, 2, kUint16}, {13, 2, kUint16},
+                   {14, 2, kUint16}, {0, 1, kEnum}, {1, 1, kEnum}, {25, 1, kEnum}, {39, 1, kEnum},
+                   {17, 1, kUint8}, {18, 1, kUint8}});
   w.data(3);
   for (uint32_t v : {end, start, elapsed, elapsed, dist}) w.put(v, 4);
-  for (uint32_t v : {ascent, avgP, maxP, normP}) w.put(v, 2);
+  for (uint32_t v : {ascent, avgP, maxP, normP, avgV, topV}) w.put(v, 2);
   for (uint32_t v : {9u, 1u, 2u, 6u}) w.put(v, 1);  // lap, stop, cycling, indoor cycling
+  for (uint32_t v : {avgCad, topCad}) w.put(v, 1);
 
   w.define(4, 18, {{253, 4, kUint32}, {2, 4, kUint32}, {7, 4, kUint32}, {8, 4, kUint32}, {9, 4, kUint32},
                    {22, 2, kUint16}, {20, 2, kUint16}, {21, 2, kUint16}, {34, 2, kUint16}, {25, 2, kUint16},
-                   {26, 2, kUint16}, {0, 1, kEnum}, {1, 1, kEnum}, {5, 1, kEnum}, {6, 1, kEnum}});
+                   {26, 2, kUint16}, {14, 2, kUint16}, {15, 2, kUint16}, {0, 1, kEnum}, {1, 1, kEnum},
+                   {5, 1, kEnum}, {6, 1, kEnum}, {18, 1, kUint8}, {19, 1, kUint8}});
   w.data(4);
   for (uint32_t v : {end, start, elapsed, elapsed, dist}) w.put(v, 4);
-  for (uint32_t v : {ascent, avgP, maxP, normP, 0u, 1u}) w.put(v, 2);
+  for (uint32_t v : {ascent, avgP, maxP, normP, 0u, 1u, avgV, topV}) w.put(v, 2);
   for (uint32_t v : {8u, 1u, 2u, 6u}) w.put(v, 1);  // session, stop, cycling, indoor cycling
+  for (uint32_t v : {avgCad, topCad}) w.put(v, 1);
 
   w.define(5, 34, {{253, 4, kUint32}, {0, 4, kUint32}, {1, 2, kUint16}, {2, 1, kEnum}, {3, 1, kEnum}, {4, 1, kEnum}});
   w.data(5);

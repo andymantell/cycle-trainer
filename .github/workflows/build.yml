@@ -34,6 +34,13 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      # The ride file as Garmin's own FIT SDK reads it, not just as our code does.
+      - name: Read a ride file back with the FIT SDK
+        run: |
+          pip install garmin-fit-sdk
+          FIT_SAMPLE_OUT="$PWD/sample.fit" build/strava_upload_test
+          python3 test/fit_decode.py sample.fit
+
       - name: Package
         run: packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
 
