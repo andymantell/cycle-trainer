@@ -1,5 +1,7 @@
 #include "profile.h"
 
+#include "camera.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <random>
@@ -80,6 +82,9 @@ void Profiles::load() {
         pr.age = p.value("age", 0);
         pr.jersey = p.value("jersey", 0) % kJerseyCount;
         pr.gears = p.value("gears", false);
+        CamMode cm = CamMode::Diorama;
+        camFromKey(p.value("camera", std::string("diorama")), &cm);
+        pr.camera = int(cm);
         pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
         auto rides = p.value("rides", json::array());
         for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
@@ -138,6 +143,7 @@ void Profiles::save() {
                              {"age", p.age},
                              {"jersey", p.jersey},
                              {"gears", p.gears},
+                             {"camera", camKey(CamMode(std::clamp(p.camera, 0, kCamModes - 1)))},
                              {"strava",
                               {{"enabled", p.strava.enabled},
                                {"athlete", p.strava.athlete},

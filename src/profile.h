@@ -37,6 +37,9 @@ struct Profile {
   int jersey = 0;  // index into kJerseys
   // Virtual gears on hills rides: Up/Down shift (see control.h).
   bool gears = false;
+  // The riding camera this rider last chose (C while riding, see camera.h):
+  // 0 the diorama, 1 chase, 2 first person.
+  int camera = 0;
   StravaLink strava;
   // The ride screen's settings as this rider last left them, one per card,
   // and the card they last picked.

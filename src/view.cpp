@@ -29,6 +29,7 @@ const Mesh* tileMesh(const Tile& t, const TileView& v, bool scenery) {
   // The pad is for what the wind sways and for the edge of the shadow blur.
   if (!boxInView(t.box, v.viewProj, 2.0f)) return nullptr;
   float d = distanceTo(t.box, v.eye);
+  if (scenery && d > v.sceneryReach) return nullptr;
   bool close = v.forceNear || (!v.forceFar && d < v.lodDistance);
   if (v.shadow && scenery && !close && d > kFarShadowDistance) return nullptr;
   return t.pick(close);

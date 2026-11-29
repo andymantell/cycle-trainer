@@ -6,6 +6,7 @@
 #include <ctime>
 #include <cstdlib>
 
+#include "camera.h"
 #include "qrcodegen.hpp"
 #include "results.h"
 #include "sound_settings.h"
@@ -247,7 +248,7 @@ void Menu::profilesScreen() {
 void Menu::editScreen() {
   float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
-  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Strava, Done, Count };
+  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Camera, Strava, Done, Count };
   auto numberText = [](float v) {
     char b[16];
     std::snprintf(b, sizeof b, "%g", double(v));
@@ -284,13 +285,17 @@ void Menu::editScreen() {
   }
   if (cursor_ == Gears && (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
     draft_.gears = !draft_.gears;
+  if (cursor_ == Camera && (pressed(KEY_LEFT) || pressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE))) {
+    int step = pressed(KEY_LEFT) ? kCamModes - 1 : 1;
+    draft_.camera = (std::clamp(draft_.camera, 0, kCamModes - 1) + step) % kCamModes;
+  }
   if (cursor_ == Strava && draft_.strava.connected() &&
       (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_SPACE)))
     draft_.strava.enabled = !draft_.strava.enabled;
   if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
 
-  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Strava", ""};
-  float cw = 900 * k, rh = 76 * k, x = W / 2 - cw / 2, y0 = 240 * k;
+  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Camera", "Strava", ""};
+  float cw = 900 * k, rh = 70 * k, x = W / 2 - cw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   for (int i = 0; i < Count; i++) {
     float y = y0 + i * rh;
@@ -315,6 +320,10 @@ void Menu::editScreen() {
       }
       case Gears:
         value = draft_.gears ? "<  On  >   \xC2\xB7  Up/Down shift on hills rides" : "<  Off  >";
+        break;
+      case Camera:
+        value = std::string("<  ") + camName(CamMode(std::clamp(draft_.camera, 0, kCamModes - 1))) +
+                "  >   \xC2\xB7  C while riding";
         break;
       case Strava:
         if (!draft_.strava.connected()) value = "Not connected  (Enter to connect)";
@@ -357,7 +366,7 @@ void Menu::stravaScreen() {
     login_.cancel();
     restoreWindow();
     screen_ = Screen::Edit;
-    cursor_ = 6;  // the Strava row
+    cursor_ = 8;  // the Strava row
   };
   if (!app.stravaReady()) {
     float y = box.y + 50 * k;
