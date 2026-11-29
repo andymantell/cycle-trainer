@@ -8,7 +8,8 @@
 //   previous -> versions/v1.2.0
 //   versions/v1.3.0/     trainer, run.sh, assets/, shaders/, courses/
 //
-// At start-up the game asks GitHub for the latest release. If it is newer
+// At start-up, and again now and then while the menus are up (see
+// checkAgain), the game asks GitHub for the latest release. If it is newer
 // than the running build it downloads the release's tarball, checks it
 // against the .sha256 beside it, unpacks it into versions/<tag>/ and points
 // `current` at it, so the next start runs the new version. A build that
@@ -64,6 +65,8 @@ class Updater {
   enum class State { Idle, Checking, UpToDate, Downloading, Installed, Available, Failed };
   ~Updater();
   // Check in the background. `apiBase` is for tests ("" = api.github.com).
+  // Does nothing while a check or download is still going; after one has
+  // ended it starts another.
   void start(const std::string& running, const std::string& exe, const std::string& apiBase = "");
   void wait();
   State state() const { return state_; }
@@ -80,5 +83,15 @@ class Updater {
   std::string latest_, error_;
   std::thread t_;
 };
+
+// Whether to look again, `seconds` after the last look began: ten minutes
+// after one that failed (the wifi may have been slow to come up), six hours
+// after one that found nothing (the game may be left running for days).
+// Not once a version is installed and waiting, or while one is going.
+inline bool checkAgain(Updater::State s, double seconds) {
+  if (s == Updater::State::Failed) return seconds >= 600;
+  if (s == Updater::State::UpToDate) return seconds >= 6 * 3600;
+  return false;
+}
 
 }  // namespace update

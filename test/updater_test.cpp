@@ -152,6 +152,25 @@ int main() {
       CHECK(u.state() == Updater::State::Failed);
       CHECK(fs::read_symlink(fs::path(home.root) / "current") == "versions/v1.2.0");
     }
+    {
+      // The same updater asked again after a failure looks again (a second
+      // start() used to do nothing), and one that's up to date can too.
+      Updater u;
+      u.start("v1.2.0", exe, base);  // the corrupt download again
+      u.wait();
+      CHECK(u.state() == Updater::State::Failed && !u.error().empty());
+      u.start("v2.0.0", exe, base);
+      u.wait();
+      CHECK(u.state() == Updater::State::UpToDate && u.error().empty());
+      u.start("v2.0.0", exe, base);
+      u.wait();
+      CHECK(u.state() == Updater::State::UpToDate);
+    }
+    // When to look again.
+    CHECK(!checkAgain(Updater::State::Failed, 599) && checkAgain(Updater::State::Failed, 600));
+    CHECK(!checkAgain(Updater::State::UpToDate, 3600) && checkAgain(Updater::State::UpToDate, 6 * 3600));
+    CHECK(!checkAgain(Updater::State::Checking, 1e9) && !checkAgain(Updater::State::Downloading, 1e9));
+    CHECK(!checkAgain(Updater::State::Installed, 1e9) && !checkAgain(Updater::State::Available, 1e9));
     publish(sha256File(tarball.string()));
     {
       Updater u;  // already up to date

@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdio>
 #include <future>
+#include <map>
 #include <string>
 
 #include "calibrate.h"
@@ -76,8 +77,9 @@ class Menu {
   Suggestion today_;  // what to ride today, from the profile's rides
   void planToday();
   void openWorkout();  // to the ride screen, on the card last picked
-  // The profile's rides screen: the weekly view, the list of rides, or the personal bests.
-  enum Tab { Weeks, Rides, BestsTab };
+  // The profile's rides screen: the weekly view, the list of rides, the
+  // personal bests, or (under 14) the stickers.
+  enum Tab { Weeks, Rides, BestsTab, StickersTab };
   int tab_ = Weeks;
   Bests bests_;
   void bestsView();
@@ -87,6 +89,12 @@ class Menu {
   int streak_ = 0;
   void weeksView();
   void ridesTable();
+  // Each profile's saved rides, oldest first, read once per visit to the
+  // menus (for young riders' stickers and week strip, rewards.h).
+  std::map<std::string, std::vector<RideSummary>> rides_;
+  const std::vector<RideSummary>& ridesOf(const Profile& p);
+  void stickersView();
+  void weekStrip(float y);  // the young rider's week: rides, rest days, today
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

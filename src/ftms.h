@@ -182,6 +182,11 @@ class FtmsTrainer : public Trainer {
   enum class Protocol { None, Ftms, Wahoo };
   struct Options {
     std::string address;      // connect to this one; empty: the first trainer seen
+    // The trainer used last time: with two in range, wait for this one
+    // rather than take whichever is seen first. If it hasn't shown after
+    // preferFor seconds of looking, another is taken after all.
+    std::string prefer;
+    double preferFor = 15;
     float crr = 0.005f;       // sent with each grade
     float cw = 0.18f;         // kg/m
     float mass = 80;          // rider and bike, kg (Wahoo's simulation wants it)
@@ -276,6 +281,11 @@ class FtmsTrainer : public Trainer {
   std::string hrSource_;
   ftms::Features features_;
   ftms::ResistanceRange range_;
+  // Looking (central's thread): when it began, and a trainer seen while
+  // waiting for the preferred one.
+  double scanStart_ = 0;
+  std::optional<BleDevice> candidate_;
+  void connectTo(const BleDevice& d);
   // Resistance levels (central's thread): sent as a sint16 rather than a
   // uint8, the last level asked for, and whether the other size has been
   // tried for this trainer after it refused one.

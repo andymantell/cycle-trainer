@@ -179,7 +179,13 @@ int main() {
     CHECK(ps.problem.empty());
     ps.list[0].name = "Andy";
     ps.list[0].strava.refreshToken = "keep-me";
+    ps.trainer = "E0:11:22:33:44:55";  // the trainer ridden last is kept too
     CHECK(ps.save());
+    {
+      Profiles saved;
+      saved.load();
+      CHECK(saved.trainer == "E0:11:22:33:44:55");
+    }
     ps.list[0].ftp = 250;
     CHECK(ps.save());  // the save before this one is now the .bak
     CHECK(fs::exists(path + ".bak"));

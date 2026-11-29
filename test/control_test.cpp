@@ -338,6 +338,9 @@ static void fakeOnlyUntilReal() {
   CHECK(realRide(0));
   CHECK(!realRide(0.02f));  // one frame of fake power is enough
   CHECK(!realRide(1800));
+  // A --shot run's made-up ride is never written, however long it is.
+  CHECK(storeRide(true, false));
+  CHECK(!storeRide(true, true) && !storeRide(false, false) && !storeRide(false, true));
 }
 
 int main() {

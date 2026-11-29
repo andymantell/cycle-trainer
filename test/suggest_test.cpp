@@ -96,6 +96,14 @@ int main() {
     CHECK(suggestRide(rides, kNow, kFtp, false).kind == Suggestion::Rest);
     CHECK(suggestRide(rides, kNow, kFtp, false).card == -1);
   }
+  // Under 14, five of the last six days (with a gap, so never three in a
+  // row): rest, for two days off a week. Adults ride on.
+  {
+    std::vector<RideSummary> rides;
+    for (long d : {6, 5, 4, 3, 1}) rides.push_back(ride(d, "Rolling hills", 100));  // day 2 off
+    CHECK(suggestRide(rides, kNow, kFtp, true).kind == Suggestion::Rest);
+    CHECK(suggestRide(rides, kNow, kFtp, false).kind != Suggestion::Rest);
+  }
   // Ridden today already: rest.
   CHECK(suggestRide({ride(0, "Rolling hills", 120)}, kNow, kFtp, false).kind == Suggestion::Rest);
   // A week off: ease back in, even after a hard ride.

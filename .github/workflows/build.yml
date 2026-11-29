@@ -34,6 +34,14 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      # The ride file as Garmin's own FIT SDK reads it, not just as our code does.
+      - name: Read a ride file back with the FIT SDK
+        run: |
+          pip install garmin-fit-sdk
+          FIT_SAMPLE_OUT="$PWD/sample.fit" FIT_PAUSED_OUT="$PWD/paused.fit" build/strava_upload_test
+          python3 test/fit_decode.py sample.fit
+          python3 test/fit_decode.py --paused paused.fit
+
       - name: Package
         run: packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
 
@@ -45,6 +53,13 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot menu.png --view menu --size 1280x720
           xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot ride.png --mode climb --secs 60 --size 1280x720
           test -s menu.png && test -s ride.png
+          # A screenshot of the results screen shows a made-up ride: it must not
+          # be written to the rider's history (or queued for Strava).
+          XDG_CONFIG_HOME=/tmp/shotcfg xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot results.png --view results --secs 300 --size 1280x720
+          test -s results.png
+          if [ -n "$(find /tmp/shotcfg -type f 2>/dev/null)" ]; then
+            echo "::error::a --shot run wrote to the config folder"; find /tmp/shotcfg -type f; exit 1
+          fi
           # A shader that won't compile must stop the game with an error (so the
           # launcher can roll back), not run with a broken picture.
           cp -r /tmp/packed /tmp/broken
@@ -61,3 +76,29 @@ jobs:
             cycle-trainer-linux-x86_64.tar.gz.sha256
             /tmp/shots/*.png
           retention-days: 14
+
+  # The same tests with the address and undefined-behaviour sanitizers on, so
+  # a read past the end of a buffer or a use after free fails here even when
+  # it happens to give the right answer.
+  sanitizers:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev dbus xvfb
+
+      - name: Configure
+        run: |
+          cmake -S . -B build-san -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build
+        run: cmake --build build-san
+
+      - name: Test
+        run: ctest --test-dir build-san --output-on-failure

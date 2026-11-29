@@ -96,7 +96,11 @@ struct FakeApi {
 static std::vector<RideSample> someRide(int secs) {
   std::vector<RideSample> v;
   // A strap that's on from the 10th second.
-  for (int i = 0; i < secs; i++) v.push_back({float(i), i * 7.5f, 1200 + i * 0.05f, 210, 88, 7.5f, i < 10 ? 0.0f : 130.0f + i % 20});
+  for (int i = 0; i < secs; i++) {
+    RideSample r{float(i), i * 7.5f, 1200 + i * 0.05f, 210, 88, 7.5f};
+    r.heartRate = i < 10 ? 0.0f : 130.0f + i % 20;
+    v.push_back(r);
+  }
   return v;
 }
 
@@ -166,6 +170,20 @@ int main() {
     for (auto& r : plain) r.heartRate = 0;
     auto g = encodeFit(plain, noHr);
     CHECK(fitCrc(g.data(), g.size()) == 0);
+
+    // For test/fit_decode.py: the same ride as a file, to be read back by
+    // Garmin's own FIT SDK (the walk above only knows what this code knows).
+    if (const char* out = std::getenv("FIT_SAMPLE_OUT")) CHECK(writeFit(out, someRide(600), s));
+
+    // A ride paused for two minutes after its 300th second: the records
+    // after the pause are stamped two minutes later, with the timer stopped
+    // and started around the gap.
+    auto paused = someRide(600);
+    for (int k = 0; k < 600; k++) paused[size_t(k)].clock = float(k < 300 ? k : k + 120);
+    auto pf = encodeFit(paused, s);
+    CHECK(pf.size() == f.size() + 2 * 7);  // two more events, seven bytes each
+    CHECK(fitCrc(pf.data(), pf.size()) == 0);
+    if (const char* out = std::getenv("FIT_PAUSED_OUT")) CHECK(writeFit(out, paused, s));
   }
 
   std::string tmp = std::string(TEST_TMP) + "/strava_upload_test.tmp";  // not the test's own name: that is the executable

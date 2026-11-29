@@ -278,6 +278,8 @@ std::vector<std::string> FtmsTrainer::takeLog() {
 void FtmsTrainer::scan() {
   state_ = State::Scanning;
   scanning_ = true;
+  scanStart_ = ble_->now();
+  candidate_.reset();
   log(opt_.address.empty() ? "looking for a trainer" : "looking for " + opt_.address);
   ble_->scan(true, [this](const BleDevice& d) { found(d); });
 }
@@ -287,6 +289,17 @@ void FtmsTrainer::found(const BleDevice& d) {
   bool tried = std::find(notTrainers_.begin(), notTrainers_.end(), d.address) != notTrainers_.end();
   bool match = opt_.address.empty() ? looksLikeTrainer(d) || (mightBeWahoo(d) && !tried) : d.address == opt_.address;
   if (!match) return;
+  if (opt_.address.empty() && !opt_.prefer.empty() && d.address != opt_.prefer &&
+      ble_->now() - scanStart_ < opt_.preferFor) {
+    // Not the one used last time: give that one a little while to show (see tick).
+    if (!candidate_) candidate_ = d;
+    return;
+  }
+  connectTo(d);
+}
+
+void FtmsTrainer::connectTo(const BleDevice& d) {
+  candidate_.reset();
   scanning_ = false;
   ble_->scan(false, nullptr);
   {
@@ -644,6 +657,8 @@ void FtmsTrainer::reply(const Bytes& b) {
 void FtmsTrainer::tick() {
   double t = ble_->now();
   if (state_ == State::Off && t >= retryAt_) return scan();
+  // The trainer used last time hasn't shown: take the one that has.
+  if (scanning_ && candidate_ && t - scanStart_ >= opt_.preferFor) return connectTo(BleDevice(*candidate_));
   if (state_ != State::Ready) return;
   if (inFlight_ && t - sentAt_ > opt_.replyTimeout) {
     if (!queue_.empty() && queue_.front().kind == Command::SpinDown)

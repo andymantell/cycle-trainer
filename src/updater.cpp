@@ -333,7 +333,15 @@ void Updater::wait() {
 }
 
 void Updater::start(const std::string& running, const std::string& exe, const std::string& apiBase) {
-  if (t_.joinable()) return;
+  if (t_.joinable()) {
+    State s = state_;
+    if (s == State::Checking || s == State::Downloading) return;
+    t_.join();  // the last one has ended (its state is set as it leaves)
+  }
+  {
+    std::lock_guard<std::mutex> l(m_);
+    error_.clear();
+  }
   curl_global_init(CURL_GLOBAL_DEFAULT);
   state_ = State::Checking;
   t_ = std::thread(&Updater::run, this, running, exe, apiBase);

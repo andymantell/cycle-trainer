@@ -42,6 +42,7 @@ add_executable(trainer
   src/rider.cpp
   src/renderer.cpp
   src/hud.cpp
+  src/guidance.cpp
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
@@ -61,6 +62,7 @@ add_executable(trainer
   src/suggest.cpp
   src/ftp.cpp
   src/training.cpp
+  src/rewards.cpp
   src/bests.cpp
   src/ghost.cpp
   src/results.cpp
@@ -112,6 +114,11 @@ target_compile_definitions(workout_file_test PRIVATE TEST_TMP="${CMAKE_CURRENT_B
 add_test(NAME workout_file COMMAND workout_file_test)
 
 # The models in assets/models, read with raylib's copy of cgltf (no window).
+add_executable(guidance_test test/guidance_test.cpp src/guidance.cpp src/workout.cpp src/course.cpp src/ride.cpp)
+target_include_directories(guidance_test PRIVATE src)
+target_link_libraries(guidance_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME guidance COMMAND guidance_test)
+
 add_executable(models_test test/models_test.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/external)
 target_link_libraries(models_test PRIVATE raylib nlohmann_json::nlohmann_json)
@@ -158,6 +165,11 @@ target_include_directories(training_test PRIVATE src)
 target_link_libraries(training_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(training_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME training COMMAND training_test)
+
+add_executable(rewards_test test/rewards_test.cpp src/rewards.cpp src/training.cpp src/ride_log.cpp src/ride.cpp src/course.cpp)
+target_include_directories(rewards_test PRIVATE src)
+target_link_libraries(rewards_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME rewards COMMAND rewards_test)
 
 # A ride written to disk as it goes, and picked up after a run that died.
 add_executable(ride_keep_test test/ride_keep_test.cpp src/ride_keep.cpp src/ride_log.cpp src/ride.cpp src/course.cpp

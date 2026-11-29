@@ -44,6 +44,7 @@
 #include "course.h"
 #include "control.h"
 #include "ftms.h"
+#include "guidance.h"
 #include "ghost.h"
 #include "hud.h"
 #include "menu.h"
@@ -381,15 +382,21 @@ int main(int argc, char** argv) {
   if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
   update::Updater updater;
-  if (!shotMode && !bench && !args.noUpdate) {
+  const bool lookForUpdates = !shotMode && !bench && !args.noUpdate;
+  double lookedAt = 0;  // GetTime() when the last look began
+  auto lookForUpdate = [&] {
     const char* api = std::getenv("CYCLE_TRAINER_API");  // a stand-in GitHub, for testing
     updater.start(trainerVersion(), exePath(), api ? api : "");
-  }
+    lookedAt = GetTime();
+  };
+  if (lookForUpdates) lookForUpdate();
   bool restart = false;
   // The real trainer, found and connected in the background.
   std::unique_ptr<FtmsTrainer> hub;
   if (!shotMode && !bench && !args.fake) {
-    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), FtmsTrainer::Options{});
+    FtmsTrainer::Options o;
+    o.prefer = profiles.trainer;  // with two trainers in range, the one ridden last time
+    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), o);
     hub->start();
   }
   // A heart rate strap of its own, if there is one (a strap paired to the
@@ -479,6 +486,11 @@ int main(int argc, char** argv) {
   int intensity = 100;      // that session's intensity (WorkoutSpec::intensity)
   bool young = false;
   int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
+  // Mid-workout guidance (guidance.h).
+  PowerAverage power3s;
+  CadenceHint cadenceHint;
+  DrinkPrompt drink;
+  StepTimer stepTimer;
   WorkoutSpec rideSpec;  // what the ride was asked to be
   FtpChange ftpChange;   // what it did to the rider's FTP (ftp.h)
   // Personal bests and the ghost (bests.h, ghost.h). The ghost is this
@@ -566,6 +578,10 @@ int main(int argc, char** argv) {
     rig.snapped = roadRig.snapped = false;
     lastSeg = -1;
     summitShown = false;
+    power3s.reset();
+    cadenceHint = CadenceHint{};
+    drink = DrinkPrompt{};
+    stepTimer = StepTimer{};
   };
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
@@ -604,9 +620,10 @@ int main(int argc, char** argv) {
   // The ride's over: keep it, then show what it came to.
   auto endRide = [&]() {
     Profile& p = profiles.list[size_t(profiles.last)];
-    if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
+    if (p.id.empty() && !shotMode) profiles.save();  // gives it an id for its ride folder
     RideSummary sum = log.summary(ride);
     bool keep = worthKeeping(sum);
+    const bool store = storeRide(keep, shotMode);  // a --shot shows the results without keeping anything
     // A ramp test sets the FTP; any other ride can raise it. Not on the
     // fake trainer, whose power is made up.
     ftpChange = {};
@@ -615,11 +632,11 @@ int main(int argc, char** argv) {
     if (keep && ftpChange.changed()) {
       std::printf("FTP %d W -> %d W%s\n", ftpChange.from, ftpChange.to, ftpChange.ramp ? " (ramp test)" : "");
       p.ftp = float(ftpChange.to);
-      profiles.save();
+      if (store) profiles.save();
     }
     results.ftp = keep ? ftpChange.line() : "";
-    if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
-    if (keep) {
+    if (store && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
+    if (store) {
       // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
       bool upload = p.strava.connected() && p.strava.enabled && profiles.app.stravaReady() && realRide(fakeSeconds);
       std::string dir = upload ? pendingDir(profiles, p) : profiles.ridesDir(p);
@@ -654,11 +671,22 @@ int main(int argc, char** argv) {
     {
       // How the week's going, and (adults) what this ride added.
       auto all = loadRides(profiles.ridesDir(p));
+      if (keep && !store) all.push_back(sum);  // not saved, but the picture counts it as a saved one would be
       const char* fake = std::getenv("TRAINER_NOW");
       long now = fake ? std::atol(fake) : long(std::time(nullptr));
       auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
       results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
       if (!p.young()) results.load = rideLoad(sum, p.ftp);
+      if (p.young()) {
+        // Stickers for turning up, and whether tomorrow is a rest day (rewards.h).
+        results.young = true;
+        if (keep) {
+          results.stickers = newStickers(all, p.weeklyGoal);
+          results.weekNote = thisWeek(all, now, p.weeklyGoal).message;
+        } else {
+          results.weekNote = "Ride for a minute or more and it counts towards your stickers";
+        }
+      }
     }
     log.finish();  // filed (or too short to keep): the journal has done its job
     results.bests = said;
@@ -723,6 +751,7 @@ int main(int argc, char** argv) {
       hubLive = !hubLive;
       haveSent = false;
       if (hubLive) hubSeen = true;
+      if (hubLive && hub->address() != profiles.trainer) profiles.trainer = hub->address(), profiles.save();
       if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
       else hud.toast("Trainer disconnected", "No power until it's back", 4);
       std::printf("%s\n", hub->status().c_str());
@@ -793,6 +822,8 @@ int main(int argc, char** argv) {
           ride.step(stage->course, fake.watts(stage->course, ride), 1.0f / 60, params);
           ride.heartRate = float(fake.heartRate());
           log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
+          power3s.add(ride.power, 1.0f / 60);
+          if (const Segment* sg = stage->course.segmentAt(ride.s)) stepTimer.elapsed(*sg, ride.time);
           timeClimb();
           if (stage->course.isClimb() && !summitShown && ride.s > stage->course.summitAt()) summitShown = true, topClimb(nullptr);
           if (ride.s > stage->course.length) adoptNext();
@@ -876,6 +907,7 @@ int main(int argc, char** argv) {
       if (!paused && !confirmEnd && !shotMode) {
         ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
         if (source == PowerSource::Fake) fakeSeconds += dt, log.markFake();
+        power3s.add(ride.power, dt);
       }
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       timeClimb();
@@ -937,6 +969,13 @@ int main(int argc, char** argv) {
           hud.toast("Summit!", sub, 6);
         }
         sound::cue(sfx::Cue::Summit);
+      }
+      // Every quarter of an hour, a reminder to drink, once nothing else is
+      // on screen and (mostly) not mid-effort.
+      if (!paused && !confirmEnd && !shotMode && !hud.toastShowing() && drink.update(ride.time, seg && seg->effort)) {
+        if (young) hud.toast("Time for a drink!", "Grab your bottle and have a few sips", 5);
+        else hud.toast("Time for a drink", "A few sips now keeps you going", 5);
+        sound::cue(sfx::Cue::UiSelect);
       }
     }
 
@@ -1068,6 +1107,8 @@ int main(int argc, char** argv) {
       MenuResult m = menu.frame();
       if (m.start) startRide(m);
       float k = GetScreenHeight() / 1080.0f;
+      // Look again now and then: only here, never during a ride.
+      if (lookForUpdates && update::checkAgain(updater.state(), GetTime() - lookedAt)) lookForUpdate();
       std::string note = updater.message();  // top left, clear of the menus' key hints
       hud.text(note.empty() ? trainerVersion() : std::string(trainerVersion()) + "  \xC2\xB7  " + note, 24 * k,
                20 * k, 24 * k, kSoft);
@@ -1113,6 +1154,7 @@ int main(int argc, char** argv) {
         bool holding = seg && seg->target > 0 && (!hubLive || sent.kind == TrainerAsk::Power);
         note = holding ? "ERG: the trainer holds the power" : seg && seg->target < 0 ? "ERG off for the sprint" : "ERG off: riding the hills";
         if (ergPct != 100) note += "  \xC2\xB7  " + std::to_string(ergPct) + "%";
+        cadenceHint.update(ride.cadence, holding && ride.power > 0 && !paused, dt);
       } else if (tmode == TrainerMode::Resistance) {
         note = "Fixed resistance " + std::to_string(resistancePct) + "%";
       } else if (gear > 0) {
@@ -1124,7 +1166,22 @@ int main(int argc, char** argv) {
         note += (note.empty() ? "" : "  \xC2\xB7  ") + std::string("intensity ") + std::to_string(intensity) + "%";
       const bool rampTest = rideSpec.mode == Mode::RampTest;
       if (rampTest) note = "Ramp test: Esc when you can't hold it" + (note.empty() ? "" : "  \xC2\xB7  " + note);
-      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
+      HudGuide guide;
+      guide.power = power3s.value();
+      guide.zone = powerZone(guide.power, profiles.list[size_t(profiles.last)].ftp);
+      guide.young = young;
+      guide.cadenceHint = tmode == TrainerMode::Erg && cadenceHint.showing;
+      if (const Segment* seg = stage->course.segmentAt(ride.s); seg && seg->target != 0) {
+        Pace pace;
+        pace.speed = ride.v;
+        pace.watts = guide.power;
+        pace.ftp = ftp;
+        pace.mass = params.mass, pace.crr = params.crr, pace.cda = params.cda, pace.difficulty = params.difficulty;
+        guide.step = stepAt({&stage->course, next ? &next->course : nullptr}, ride.s, pace);
+        guide.step.progress = StepTimer::progress(stepTimer.elapsed(*seg, ride.time), guide.step.left);
+      }
+      hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note,
+               &guide);
       if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());

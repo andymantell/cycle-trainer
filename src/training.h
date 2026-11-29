@@ -28,6 +28,9 @@ TrainingState trainingAt(const std::vector<RideSummary>& rides, float ftp, long 
 // The same, one per day for the last `days` days, oldest first, ending today.
 std::vector<TrainingState> trainingTrend(const std::vector<RideSummary>& rides, float ftp, long now, int days);
 
+// The local calendar day holding unix time t, as a day number (days since
+// 1970-01-01, so consecutive days differ by 1). Also used by rewards.h.
+long localDay(long t);
 // Midnight at the start of the Monday of t's week, local time.
 long weekStart(long t);
 

@@ -70,6 +70,7 @@ struct AppConfig {
 struct Profiles {
   std::vector<Profile> list;
   int last = 0;  // the one picked last time
+  std::string trainer;  // the Bluetooth address of the trainer ridden last, "" if none yet
   AppConfig app;
 
   // A damaged profiles.json is set aside as profiles.json.damaged and the
