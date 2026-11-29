@@ -238,6 +238,7 @@ const Bed kBeds[] = {
     {0.40f, 520, 0.5f, 0.0f, 600, 0.14f, 0.75f, 0, 0, 0.2f, 0.1f},  // Volcanic island: surf, palms, steam hissing from the vents
     {0.22f, 480, 0.4f, 0.0f, 600, 0.5f, 0, 0.3f, 0.22f, 0.4f, 0.15f},  // Rainforest: falling water, dripping leaves, insects
     {0.42f, 430, 0.5f, 0.0f, 600, 0, 0, 0.5f, 0.4f, 0.12f, 0},      // Savanna: warm wind in dry grass, insects
+    {0.5f, 500, 0.5f, 0.05f, 650, 0.25f, 0.3f, 0, 0, 0.1f, 0.3f},  // Fjords: wind off the water, lapping waves, falls
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
@@ -262,6 +263,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Gull, 10}, {Call::Songbird, 9}, {Call::BoatHorn, 95}},                      // Volcanic island
     {{Call::Songbird, 5}, {Call::Parrot, 9}, {Call::Robin, 8}, {Call::Monkey, 26}, {Call::Woodpecker, 34}},  // Rainforest
     {{Call::Dove, 7}, {Call::Songbird, 11}, {Call::Hawk, 32}, {Call::Lion, 70}},  // Savanna
+    {{Call::Gull, 9}, {Call::Raven, 22}, {Call::Songbird, 12}, {Call::Sheep, 18}, {Call::BoatHorn, 60}},  // Fjords
 };
 
 }  // namespace

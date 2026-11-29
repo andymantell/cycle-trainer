@@ -27,6 +27,20 @@ inline float duneHeight(float x, float z, uint32_t seed) {
   return profile * (3.5f + 11.5f * size);
 }
 
+// A fjord's far shore: a reach of water whose width wanders, then the
+// land comes straight up out of it into mountains that run on to the
+// horizon. d is the distance out from the block's edge; the height is
+// above the sea bed.
+inline float fjordWall(float x, float z, float d, uint32_t seed) {
+  float width = 230 + 300 * std::clamp(0.5f + 0.9f * fbm(x * 0.0011f, z * 0.0011f, seed + 81, 2), 0.0f, 1.0f);
+  if (d <= width) return 0;
+  float top = 330 + 560 * ridged(x * 0.0013f, z * 0.0013f, seed + 83, 4);
+  // Out of the water like a wall, easing off towards the tops; shoulders and gullies on the way up.
+  float up = smoothstep(width, width + 380 + 0.5f * top, d);
+  float rough = 1 + 0.22f * fbm(x * 0.006f, z * 0.006f, seed + 85, 3);
+  return 36 + up * top * rough;
+}
+
 // A volcano: a cone that steepens towards the top, a crater in it, gullies
 // run down its flanks by the rain. r 0: there isn't one.
 struct Cone {

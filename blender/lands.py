@@ -899,8 +899,114 @@ def elephant():
     save("elephant")
 
 
+# ---------------------------------------------------------------- fjords
+
+def fjord_house(i):
+    """A wooden house of the north on a stone footing: planked walls in
+    red, ochre or white, pale trim; the red one under a turf roof."""
+    paint = ["#a8322a", "#d6a23c", "#ecebe4"][i]
+    trim = "#f4f2ec" if i < 2 else "#3f6f8f"
+    lx, ly, wh = [(7.0, 5.0, 2.6), (6.2, 4.6, 3.0), (7.6, 5.2, 2.7)][i]
+    wall = dappled([paint, tone(paint, 0.94), tone(paint, 1.05)], 9700 + i, top=1.08, under=0.75)
+    K.box(lit("#7a7c80", top=1.1), (lx + 0.2, ly + 0.2, 0.5), (0, 0, 0.25), skip="z")
+    if i == 0:
+        roof = dappled(["#5f9a4c", "#6fa852", "#528a42", "#7fae58"], 9710, top=1.12, under=0.6)       # turf
+    else:
+        roof = dappled(["#4a4e56", "#42464e", "#545862"], 9710 + i, top=1.15, under=0.65)             # slate
+    ridge = K.gable_house(wall, roof, (lx, ly), wh, 46 if i == 1 else 40, eave=0.45, verge=0.4, roof_thick=0.3 if i == 0 else 0.16,
+                          base=0.5, under=trim)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            K.box(trim, (0.14, 0.14, wh), (sx * lx / 2, sy * ly / 2, 0.5 + wh / 2), skip="zZ")
+    front = -ly / 2 - 0.02
+    door(-lx * 0.22, front, 0.5, 0.9, 1.9, ["#2f5f4f", "#7a2a22", "#3f6f8f"][i], frame=trim)
+    K.box(lit("#8a8c90", top=1.12), (1.5, 0.7, 0.42), (-lx * 0.22, front - 0.33, 0.21), skip="z")        # the step
+    for x in (lx * 0.1, lx * 0.33):
+        K.window(x, front, 0.5 + wh * 0.55, w=0.85, h=1.05, frame=trim)
+    for x in (-lx * 0.25, lx * 0.25):
+        K.window(x, ly / 2 + 0.02, 0.5 + wh * 0.55, w=0.85, h=1.05, frame=trim, face=1)
+    K.window(lx / 2 + 0.02, 0, 0.5 + wh + 0.55, w=0.7, h=0.8, frame=trim, face=1, along="y")            # under the gable
+    K.box(lit("#8a5a4a", top=1.1), (0.5, 0.5, 1.0), (lx * 0.24, 0.3, ridge - 0.1))                         # the chimney
+    if i == 2:  # a pennant on a white pole
+        K.tube("#f4f2ec", [(-lx / 2 - 1.6, -1.2, 0), (-lx / 2 - 1.6, -1.2, 5.6)], [0.05, 0.035], n=4)
+        K.add("#c8322c", [(-lx / 2 - 1.6, -1.2, 5.5), (-lx / 2 - 1.6, -1.2, 5.1), (-lx / 2 - 0.2, -1.3, 5.0)], [[0, 1, 2], [2, 1, 0]])
+    save("fjordhouse_%d" % i)
+
+
+def naust():
+    """A boathouse at the water's edge: red planks, a turf roof, double
+    doors in the gable facing +X, a rowing boat keel-up beside it."""
+    wall = dappled(["#a8322a", "#9c2e26", "#b23a30"], 9800, top=1.08, under=0.75)
+    turf = dappled(["#5f9a4c", "#6fa852", "#528a42", "#7fae58"], 9801, top=1.12, under=0.6)
+    lx, ly, wh = 6.0, 4.2, 1.9
+    K.box(lit("#7a7c80", top=1.1), (lx + 0.2, ly + 0.2, 0.2), (0, 0, 0.1), skip="z")
+    K.gable_house(wall, turf, (lx, ly), wh, 38, eave=0.4, verge=0.45, roof_thick=0.3, base=0.2, under="#f4f2ec")
+    door(lx / 2 + 0.02, 0, 0.2, 2.4, 1.85, "#ecebe4", frame="#f4f2ec", face=1, along="y", knob=BLACK)
+    K.window(-lx * 0.2, -ly / 2 - 0.02, 0.2 + wh * 0.6, w=0.7, h=0.7, frame="#f4f2ec")
+    log = lit("#7a6248", top=1.15, side=1.0, under=0.75)
+    for y in (-0.8, 0.8):  # the slip the boat is hauled up
+        K.tube(log, [(lx / 2, y, 0.1), (lx / 2 + 4.2, y, 0.08)], 0.08, n=4)
+    for k in range(4):
+        K.tube(log, [(lx / 2 + 0.6 + k * 1.1, -1.0, 0.16), (lx / 2 + 0.6 + k * 1.1, 1.0, 0.16)], 0.06, n=3)
+    hull = lit("#e8e2d0", top=1.05, side=0.98, under=0.8)
+    K.tube([hull] * 4, [(-2.0, -3.2, 0.12), (-1.3, -3.2, 0.3), (0, -3.2, 0.36), (1.3, -3.2, 0.3), (2.0, -3.2, 0.12)],
+           [(0.0, 0.0), (0.3, 0.45), (0.38, 0.6), (0.3, 0.45), (0.0, 0.0)], n=6, up=(0, 0, 1), phase=math.pi / 6)
+    K.box("#3f6f8f", (2.9, 0.06, 0.06), (0, -3.2, 0.74))                                                # its keel
+    save("naust")
+
+
+def fish_rack():
+    """A rack of cod drying in the wind: A-frames of poles, the fish hung
+    in rows from the rails."""
+    pole = lit("#8a7458", top=1.15, side=1.0, under=0.75)
+    for x in (-2.4, 0, 2.4):
+        for s in (-1, 1):
+            K.tube(pole, [(x, s * 1.5, 0), (x, 0, 3.0)], 0.06, n=3, caps=(False, False))
+    K.tube(pole, [(-2.7, 0, 2.95), (2.7, 0, 2.95)], 0.05, n=3)
+    for s in (-1, 1):
+        for z in (1.5, 2.25):
+            y = s * 1.5 * (1 - z / 3.0)
+            K.tube(pole, [(-2.7, y, z), (2.7, y, z)], 0.045, n=3, caps=(False, False))
+            for k in range(7):
+                x = -2.1 + 0.7 * k
+                c = ["#d8cfb8", "#cfc4a8", "#e0d8c2"][(k + int(z * 2)) % 3]
+                K.add(c, [(x - 0.09, y, z), (x + 0.09, y, z), (x + 0.05, y * 0.98, z - 0.55), (x - 0.05, y * 0.98, z - 0.55)],
+                      [[0, 1, 2, 3], [3, 2, 1, 0]])
+    save("fishrack")
+
+
+def lupin(i, far=False):
+    """Lupins by the road: spires of purple, pink and blue over a clump of leaves."""
+    cols = ["#7a4fb0", "#c85a9a", "#5a5ab8", "#e6b8d8", "#8f5fc0"]
+    green = ["#4f9a48", "#62ab52", "#3f8440"]
+    rng = random.Random(9900 + i)
+    if far:
+        for k in range(3):
+            a = k * 2.1 + i
+            blade(cols[(k + i) % 3], (0.12 * math.cos(a), 0.12 * math.sin(a), 0), (0.3 * math.cos(a), 0.3 * math.sin(a), 1.0), 0.3)
+        return save("lupin_%d_far" % i)
+    n = 5 if i == 0 else 4
+    for k in range(n):
+        a = k * 6.283 / n + rng.uniform(-0.3, 0.3)
+        r = rng.uniform(0.1, 0.38)
+        x, y, h = r * math.cos(a), r * math.sin(a), rng.uniform(0.75, 1.05)
+        K.tube(lit(green[2]), [(x * 0.5, y * 0.5, 0), (x, y, h * 0.4)], 0.018, n=3, caps=(False, False))
+        K.lathe(lit(cols[(k + 2 * i) % 5], top=1.12, side=1.0, under=0.8), [(0.03, h * 0.36), (0.085, h * 0.5), (0.06, h * 0.8), (0, h)], n=4,
+                loc=(x, y, 0), caps=(False, False), phase=k)
+    for k in range(7):
+        a = k * 6.283 / 7 + rng.uniform(-0.2, 0.2)
+        blade(green[k % 3], (0.04 * math.cos(a), 0.04 * math.sin(a), 0), (0.5 * math.cos(a), 0.5 * math.sin(a), rng.uniform(0.2, 0.34)), 0.2,
+              bend=(0, 0, 0.12))
+    save("lupin_%d" % i)
+
+
 def main():
     reset_scene()
+    for i in range(3):
+        fjord_house(i)
+    for i in range(2):
+        for far in (False, True):
+            lupin(i, far)
     for i in range(3):
         for far in (False, True):
             sand_rock(i, far)
@@ -911,7 +1017,8 @@ def main():
     for i in range(3):
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
-    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant):
+    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
+               fish_rack):
         build()
 
 

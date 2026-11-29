@@ -240,8 +240,33 @@ Biome savanna() {
   return b;
 }
 
+// Fjords: steep green slopes and dark rock falling into deep, dark water,
+// snow on the tops, mountains straight up out of the far shore; birches
+// by the water, red wooden houses, waterfalls.
+Biome fjord() {
+  Biome b = alpine();
+  b.id = BiomeId::Fjord, b.name = "Fjords", b.key = "fjord";
+  b.grassA = hex(0x62a054), b.grassB = hex(0x528e4a), b.grassDark = hex(0x3f7440), b.meadow = hex(0x82b45c);
+  b.turf = hex(0x6e8e52), b.rockA = hex(0x70747a), b.rockB = hex(0x565a62), b.sand = hex(0x8c8c88);
+  b.verge = hex(0x928c7e);
+  b.strata[0] = hex(0x6a6e74), b.strata[1] = hex(0x5a5e66), b.strata[2] = hex(0x7a7e84), b.strata[3] = hex(0x4e525a);
+  b.waterTop = hex(0x12303f);
+  b.relief = 1.35f, b.mountains = 1.1f, b.lakes = 0.5f, b.sea = true, b.fjord = true, b.falls = true;
+  b.snowLine = 130, b.treeLine = 40;
+  b.trees = {"tree", 3}, b.highTrees = {"pine", 3}, b.forest = 0.7f;
+  b.cover = {"lupin", 2}, b.house = {"fjordhouse", 3}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.clouds = 22;
+  b.light.sunDir = {-0.55f, 0.5f, -0.6f};
+  b.light.sunColor = {1.38f, 1.32f, 1.2f};
+  b.light.skyColor = {0.45f, 0.55f, 0.7f};
+  b.light.groundColor = {0.25f, 0.28f, 0.26f};
+  b.light.skyTop = {96, 140, 190, 255}, b.light.skyHorizon = {208, 222, 232, 255};
+  b.light.haze = 1.25f;
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord()};
   return t;
 }
 
@@ -309,6 +334,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Canopy Col", "Liana Rise"},
       {"Acacia Rise", "Kopje Road", "Baobab Hill", "Lion Rock", "Zebra Crossing Climb", "Red Earth Rise",
        "Giraffe Gap", "Waterhole Hill"},
+      {"Troll Ladder", "Eagle Road", "Fjord View Climb", "Stave Church Hill", "Waterfall Bends", "Glacier Gap",
+       "North Cape Rise", "Seter Pass"},
   };
   if (id == BiomeId::Alpine) return "";
   return kNames[int(id)][seed % 8];
