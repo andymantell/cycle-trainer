@@ -1,10 +1,15 @@
 // Rides waiting to go to Strava, sent one at a time in the background.
 // A finished ride's FIT file goes to <rides dir>/pending/ when its
 // profile uploads to Strava; once Strava has it, it moves up beside the
-// other rides. Offline, or when Strava says no, it waits and tries again
-// (after a minute, then five), and again each time the game starts.
+// other rides. Offline, or when Strava is in trouble, it waits and tries
+// again (after a minute, then five), and again each time the game starts.
+// Each profile waits on its own, so one's trouble doesn't hold up
+// another's rides. A ride Strava reads and turns down moves to
+// pending/refused/ so the rides behind it still go, and a profile whose
+// sign-in Strava no longer accepts is left alone until it's connected again.
 #pragma once
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -20,7 +25,9 @@ class StravaQueue {
   std::string status(const Profile& p) const;
   bool busy() const { return running_.valid(); }
   // Try again now (after a new ride), skipping any wait.
-  void nudge() { waitUntil_ = 0, lastLine_.clear(); }
+  void nudge() {
+    for (auto& [id, s] : state_) s.waitUntil = 0, s.line.clear();
+  }
   // For tests: the API's base URL (see stravaUpload).
   std::string api;
 
@@ -43,9 +50,13 @@ class StravaQueue {
   std::shared_ptr<Fresh> fresh_ = std::make_shared<Fresh>();
   std::future<Done> running_;
   std::string runningProfile_;
-  double waitUntil_ = 0;  // seconds, steady clock
-  int failures_ = 0;
-  std::string lastProfile_, lastLine_;
+  struct State {
+    double waitUntil = 0;  // seconds, steady clock
+    int failures = 0;
+    std::string line;      // how the last upload went
+    std::string deadToken; // the refresh token Strava turned down, if it did
+  };
+  std::map<std::string, State> state_;  // by profile id
 };
 
 // The folder of a profile's rides waiting for Strava.
