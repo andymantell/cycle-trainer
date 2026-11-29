@@ -4,6 +4,7 @@
 // the fake one below, or a real one over Bluetooth (ftms.h). Distance `s` is within the current stage; the totals
 // run across the whole ride.
 #pragma once
+#include <algorithm>
 #include <utility>
 
 #include "course.h"
@@ -26,6 +27,7 @@ struct Ride {
   float v = 0;        // m/s
   float power = 0;    // W
   float cadence = 0;  // rpm
+  float heartRate = 0;  // bpm, 0: no strap (set by whoever reads one)
   float crank = 0;    // crank angle, radians
   float wheel = 0;    // wheel angle, radians
   float time = 0;     // s, whole ride
@@ -44,6 +46,22 @@ struct FakeTrainer : Trainer {
   float target = 240;
   float ftp = 0;  // when set, it rides a structured workout's targets
   std::string name() const override { return "Fake trainer"; }
-  float watts(const Course& c, const Ride& r) override { return std::as_const(*this).power(c, r); }
+  float watts(const Course& c, const Ride& r) override {
+    float p = std::as_const(*this).power(c, r);
+    if (heart) {
+      float dt = lastT_ < 0 ? 0 : std::max(0.0f, r.time - lastT_);
+      lastT_ = r.time;
+      float want = 62 + 0.38f * p;  // ~150 at 230 W
+      hr_ += (want - hr_) * std::min(1.0f, dt / 25.0f);
+    }
+    return p;
+  }
   float power(const Course& c, const Ride& r) const;
+  // A made-up heart rate that follows the power with a lag, for pictures
+  // and demos; only when `heart` is set (a real ride never logs one).
+  bool heart = false;
+  int heartRate() const override { return heart ? int(hr_ + 0.5f) : 0; }
+
+ private:
+  float hr_ = 70, lastT_ = -1;
 };

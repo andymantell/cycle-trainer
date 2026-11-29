@@ -11,6 +11,7 @@
 
 #include "ble.h"
 #include "ftms.h"
+#include "heart_rate.h"
 #include "profile.h"
 
 namespace {
@@ -64,18 +65,21 @@ int bleScan(int secs) {
       seen[d.address] = d;
       if (fresh)
         say("  %s  %-24s %4d dBm%s\n", d.address.c_str(), d.name.empty() ? "(no name)" : d.name.c_str(), d.rssi,
-            looksLikeTrainer(d) ? "  <- FTMS trainer"
-            : mightBeWahoo(d)   ? "  <- cycling power: an older Wahoo KICKR/SNAP, or a power meter"
-                                : "");
+            looksLikeTrainer(d)    ? "  <- FTMS trainer"
+            : mightBeWahoo(d)      ? "  <- cycling power: an older Wahoo KICKR/SNAP, or a power meter"
+            : looksLikeHeartRate(d) ? "  <- heart rate strap"
+                                    : "");
     });
   });
   sleepS(secs);
   ble->post([&] { ble->scan(false, nullptr); });
   sleepS(0.3);
   ble->stop();
-  int trainers = 0, power = 0;
-  for (auto& [a, d] : seen) trainers += looksLikeTrainer(d), power += !looksLikeTrainer(d) && mightBeWahoo(d);
-  say("Saw %zu devices: %d FTMS trainers, %d more with cycling power.\n", seen.size(), trainers, power);
+  int trainers = 0, power = 0, straps = 0;
+  for (auto& [a, d] : seen)
+    trainers += looksLikeTrainer(d), power += !looksLikeTrainer(d) && mightBeWahoo(d), straps += looksLikeHeartRate(d);
+  say("Saw %zu devices: %d FTMS trainers, %d more with cycling power, %d heart rate straps.\n", seen.size(), trainers,
+      power, straps);
   if (power > 0) say("(--ble-test tells an older KICKR from a power meter by connecting.)\n");
   if (trainers + power == 0)
     say("No trainer seen. Is it powered (light on), and not connected to Zwift or another app on another device?\n");
@@ -122,7 +126,7 @@ int bleTest(const std::string& address) {
       {"Resistance 60%. Much harder.", -99, 0.6f, 10},
       {"Back to flat (0%).", 0, 0, 5},
   };
-  int samples = 0, withPower = 0, withCadence = 0;
+  int samples = 0, withPower = 0, withCadence = 0, withHr = 0, maxHr = 0;
   float maxPower = 0, maxCad = 0;
   for (const Step& s : steps) {
     say("\n%s\n", s.what);
@@ -137,7 +141,12 @@ int bleTest(const std::string& address) {
       withCadence += c > 0;
       maxPower = std::max(maxPower, p);
       maxCad = std::max(maxCad, c);
-      say("  %3d W  %3.0f rpm%s\n", int(p), std::max(0.0f, c), t.live() ? "" : "   (no data from the trainer)");
+      int hr = t.heartRate();
+      withHr += hr > 0;
+      maxHr = std::max(maxHr, hr);
+      char hrText[24] = "";
+      if (hr > 0) std::snprintf(hrText, sizeof hrText, "  %3d bpm", hr);
+      say("  %3d W  %3.0f rpm%s%s\n", int(p), std::max(0.0f, c), hrText, t.live() ? "" : "   (no data from the trainer)");
     }
   }
   flush();
@@ -145,7 +154,48 @@ int bleTest(const std::string& address) {
       t.protocol() == FtmsTrainer::Protocol::Wahoo ? "over Wahoo's own protocol (an older KICKR or SNAP)" : "over FTMS");
   say("  power in %d of %d seconds (max %.0f W)\n", withPower, samples, maxPower);
   say("  cadence in %d of %d seconds (max %.0f rpm)\n", withCadence, samples, maxCad);
+  if (withHr > 0)
+    say("  heart rate in %d of %d seconds (max %d bpm), from the trainer's %s\n", withHr, samples, maxHr,
+        t.heartRateSource().c_str());
+  else
+    say("  no heart rate from the trainer (pair the strap to the Hub in Zwift Companion, wear it, and try again)\n");
   say("  Did it get harder at 5%% and 10%%, and at 60%% resistance? That's the control working.\n");
   say("(Saved to %s)\n", say.path.c_str());
   return withPower > 0 ? 0 : 3;
+}
+
+int hrTest(const std::string& address) {
+  Out say("hr-test.txt");
+  HeartRateMonitor::Options o;
+  o.address = address;
+  HeartRateMonitor h(makeBlueZ(), o);
+  auto flush = [&] {
+    for (auto& s : h.takeLog()) say("  [ble] %s\n", s.c_str());
+  };
+  say("Looking for %s. Put the strap on (a dry strap often reads nothing).\n",
+      address.empty() ? "a heart rate strap" : address.c_str());
+  h.start();
+  double waited = 0;
+  while (h.state() != HeartRateMonitor::State::Ready && h.state() != HeartRateMonitor::State::NoBluetooth && waited < 45)
+    flush(), sleepS(0.5), waited += 0.5;
+  flush();
+  if (h.state() != HeartRateMonitor::State::Ready) {
+    say("FAIL: no heart rate strap connected (%s).\n", h.status().c_str());
+    say("A strap paired to the Zwift Hub won't connect here as well: use trainer --ble-test for that one.\n");
+    say("(Saved to %s)\n", say.path.c_str());
+    return 1;
+  }
+  int got = 0, maxHr = 0;
+  for (int i = 0; i < 30; i++) {
+    sleepS(1);
+    flush();
+    int b = h.bpm();
+    got += b > 0;
+    maxHr = std::max(maxHr, b);
+    say(b > 0 ? "  %3d bpm\n" : "  (no reading)\n", b);
+  }
+  say("\nSummary: %s at %s: a reading in %d of 30 seconds (max %d bpm)\n", h.name().c_str(), h.address().c_str(), got,
+      maxHr);
+  say("(Saved to %s)\n", say.path.c_str());
+  return got > 0 ? 0 : 3;
 }

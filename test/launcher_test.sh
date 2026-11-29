@@ -50,7 +50,7 @@ check '[ "$(cat "$DIR/args")" = "--windowed --low" ]'
 printf '#!/bin/sh\nexit 2\n' > "$DIR/versions/v1.1.0/trainer"
 echo v1.1.0 > "$DIR/.fresh"
 rm -f "$DIR/bad-version"
-for opt in --ble-scan --ble-test --version; do
+for opt in --ble-scan --ble-test --hr-test --version; do
   sh "$DIR/run.sh" $opt
   check '[ $? -eq 2 ]'
   check '[ "$(readlink "$DIR/current")" = versions/v1.1.0 ]'

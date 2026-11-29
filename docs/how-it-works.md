@@ -45,6 +45,13 @@ The Wahoo fallback's encodings are in `src/ftms.cpp` (namespace `wahoo`).
 Wahoo doesn't publish its protocol, so they are the ones open trainer apps
 use, and have not met a real KICKR.
 
+Heart rate is in `src/heart_rate.*`, tested by `test/heart_rate_test.cpp`.
+Through the Hub, the game reads it from the Hub's Indoor Bike Data heart
+rate field or a Heart Rate Service on the Hub, whichever the Hub offers.
+Zwift doesn't document which, so `--ble-test` prints it ("from the
+trainer's bike data" or "heart rate service"). Seconds without a reading
+are marked as having none in the FIT file.
+
 `src/calibrate.*` is the spin-down calibration, step by step;
 `test/calibrate_test.cpp` runs both ways (the trainer's own spin-down, and
 the guided coast), including end to end against the stand-in Hub.
@@ -83,7 +90,8 @@ laptop will say.
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
-| `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test`/`--hr-test` checks |
+| `src/heart_rate.*` | Heart rate: the Heart Rate Service protocol, a strap of the computer's own, and the rate the Hub passes on |
 | `src/calibrate.*` | The spin-down calibration, step by step |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |

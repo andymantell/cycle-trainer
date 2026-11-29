@@ -3,7 +3,8 @@
 (pip install garmin-fit-sdk) and checks what it says: an independent
 reading, so a wrong field number or size shows up here rather than on
 Strava. The file is the one strava_upload_test writes when
-FIT_SAMPLE_OUT is set: ten minutes at 210 W, 88 rpm, 7.5 m/s.
+FIT_SAMPLE_OUT is set: ten minutes at 210 W, 88 rpm, 7.5 m/s, with a
+heart rate from the 10th second (130 + i % 20 bpm; averages 139, max 149).
 
   FIT_SAMPLE_OUT=sample.fit build/strava_upload_test && python3 test/fit_decode.py sample.fit
 
@@ -46,6 +47,8 @@ if records:
     check("record speed", near(r.get("speed", r.get("enhanced_speed")), 7.5))
     check("record distance", near(r.get("distance"), 75.0))
     check("record altitude", near(r.get("altitude", r.get("enhanced_altitude")), 1200.5, 0.2))
+    check("record heart rate", r.get("heart_rate") == 140 and records[25].get("heart_rate") == 135)
+    check("no heart rate before the strap", records[0].get("heart_rate") is None)
     gaps = {(b["timestamp"] - a["timestamp"]).total_seconds() for a, b in zip(records, records[1:])}
     if paused:
         check("a record a second but for the pause", gaps == {1.0, 121.0})
@@ -69,6 +72,7 @@ for kind in ("session_mesgs", "lap_mesgs"):
     check(f"{kind} speed", near(m.get("avg_speed", m.get("enhanced_avg_speed")), 4492 / 599, 0.002)
           and near(m.get("max_speed", m.get("enhanced_max_speed")), 7.5))
     check(f"{kind} cadence", m.get("avg_cadence") == 88 and m.get("max_cadence") == 88)
+    check(f"{kind} heart rate", m.get("avg_heart_rate") == 139 and m.get("max_heart_rate") == 149)
 
 check("file_id is an activity", messages.get("file_id_mesgs", [{}])[0].get("type") == "activity")
 check("one activity message", len(messages.get("activity_mesgs", [])) == 1)

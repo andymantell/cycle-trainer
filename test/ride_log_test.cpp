@@ -61,6 +61,28 @@ int main() {
   CHECK(nextDifficulty(150, Feel::TooEasy) == 150);
   CHECK(nextDifficulty(0, Feel::TooHard) == 0);
 
+  // Heart rate: logged a second at a time; average and max over the
+  // seconds that had one (a strap that came and went), none without.
+  {
+    RideLog log;
+    log.start(0, "x");
+    Ride r;
+    for (int s = 0; s < 100; s++) {
+      r.time = float(s);
+      r.heartRate = s < 20 ? 0 : s < 60 ? 120 : 160;
+      log.update(r, 0);
+    }
+    CHECK(log.samples()[10].heartRate == 0 && log.samples()[30].heartRate == 120);
+    RideSummary s = log.summary(r);
+    CHECK(std::fabs(s.avgHeartRate - 140) < 0.01f);  // 40 s at 120, 40 at 160
+    CHECK(s.maxHeartRate == 160);
+    RideLog none;
+    none.start(0, "x");
+    Ride q;
+    for (int s = 0; s < 30; s++) q.time = float(s), none.update(q, 0);
+    CHECK(none.summary(q).avgHeartRate == 0 && none.summary(q).maxHeartRate == 0);
+  }
+
   // Sessions with targets: 5% either way, within 70 to 130%, from the
   // nearest step (a ride with ERG nudged to 105% of 95% lands on 100).
   CHECK(nextIntensity(100, Feel::TooEasy) == 105);
@@ -113,7 +135,14 @@ int main() {
     CHECK(back[0].workout == "Random" && back[0].feel == Feel::Unsaid);
     CHECK(back[1].workout == "Sweet spot" && back[1].feel == Feel::TooHard);
     CHECK(std::fabs(back[0].normPower - 185) < 0.01f);
+    CHECK(back[0].avgHeartRate == 0 && back[0].maxHeartRate == 0);
     CHECK(loadRides(dir + "/rides/none").empty());
+    // With a heart rate it's kept; rides saved before heart rate load as none.
+    RideSummary c = a;
+    c.start = 300, c.avgHeartRate = 141.5f, c.maxHeartRate = 172;
+    CHECK(saveRide(rides, c));
+    back = loadRides(rides);
+    CHECK(back.size() == 3 && std::fabs(back[2].avgHeartRate - 141.5f) < 0.01f && back[2].maxHeartRate == 172);
   }
 
   // Profiles get lasting, distinct ids, so renaming keeps the rides.

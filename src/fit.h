@@ -1,6 +1,6 @@
 // A ride as a FIT activity file, the format Strava (and Garmin) take:
-// file_id, a timer start, a record a second (power, cadence, speed,
-// distance, altitude), a timer stop, then one lap, one session and the
+// file_id, a timer start, a record a second (power, cadence, heart
+// rate, speed, distance, altitude), a timer stop, then one lap, one session and the
 // activity. Field numbers and scales follow Garmin's FIT profile; the
 // file is checked by decoding it with an independent FIT reader.
 #pragma once

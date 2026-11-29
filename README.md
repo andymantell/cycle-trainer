@@ -422,13 +422,18 @@ once and passes over the ones that aren't trainers.
 
 **Heart rate** shows on the HUD, goes into the FIT file (so Strava gets
 it), and its average and maximum go on the results screen and in the ride
-history. It comes from either:
+history (the Rides tab's Heart column). It comes from either of two
+places, a strap of the computer's own first:
 
-- **a strap paired to the Zwift Hub**: pair it in the Zwift Companion app
-  (Equipment, your Hub, Pair device), and the Hub passes it on; or
-- **a Bluetooth heart rate strap of the computer's own**: the game connects
-  to the first one it sees. A strap already connected to the Hub usually
-  won't take a second connection, so use one route or the other.
+- **A strap paired to the Zwift Hub.** Pair it in the Zwift Companion app
+  (Equipment, your Hub, Pair device), and the Hub passes the rate on.
+- **A Bluetooth heart rate strap of the computer's own.** The game connects
+  to the first one it sees, looking for 15 seconds every minute until it
+  has one. A strap already connected to the Hub usually won't take a
+  second connection, so use one route or the other.
+
+A reading of 0, or a strap that says it isn't touching skin, counts as
+none, and after 5 seconds without a reading the HUD hides the rate.
 
 **Calibration (spin-down).** Press **C** on the profiles screen, ideally
 after ten minutes' riding. The game asks the trainer to run its own
@@ -513,7 +518,7 @@ without the game's window and saves what it prints in
 |---|---|
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
 | The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
-| No heart rate | `--ble-test` prints any heart rate the Hub passes on, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
+| No heart rate | `--ble-test` prints any heart rate the Hub passes on and which way it came, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
 | Low frame rate | `--low` uses a smaller shadow map. `--bench 60` measures it; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
 | Sound problems | `--no-sound` leaves the sound card alone |

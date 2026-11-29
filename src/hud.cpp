@@ -174,6 +174,21 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   std::snprintf(b3, sizeof b3, "%d", int(std::lround(r.cadence)));
   stat(px + 440 * k, b3, "rpm", "CADENCE");
 
+  // Heart rate, under the ride totals, when a strap is giving one.
+  if (r.heartRate > 0) {
+    Rectangle hr{28 * k, 266 * k, 250 * k, 84 * k};
+    panel(hr);
+    // A heart: two circles and a point.
+    const Color red{214, 58, 64, 255};
+    float hx = hr.x + 40 * k, hy = hr.y + 36 * k, rr = 10 * k;
+    DrawCircleV({hx - rr * 0.95f, hy}, rr, red);
+    DrawCircleV({hx + rr * 0.95f, hy}, rr, red);
+    DrawTriangle({hx - rr * 1.9f, hy + rr * 0.35f}, {hx, hy + rr * 2.4f}, {hx + rr * 1.9f, hy + rr * 0.35f}, red);
+    std::snprintf(buf, sizeof buf, "%d", int(std::lround(r.heartRate)));
+    text(buf, hr.x + 74 * k, hr.y + 8 * k, 64 * k, kInk);
+    text("bpm", hr.x + 74 * k + measure(buf, 64 * k) + 6 * k, hr.y + 38 * k, 26 * k, kSoft);
+  }
+
   // Grade chip, coloured like a col's profile board.
   float g = c.gradeAt(r.s);
   Rectangle chip{W - 28 * k - 260 * k, py + 170 * k, 260 * k, 84 * k};
