@@ -45,6 +45,13 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot menu.png --view menu --size 1280x720
           xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot ride.png --mode climb --secs 60 --size 1280x720
           test -s menu.png && test -s ride.png
+          # A shader that won't compile must stop the game with an error (so the
+          # launcher can roll back), not run with a broken picture.
+          cp -r /tmp/packed /tmp/broken
+          echo "this is not GLSL" >> /tmp/broken/shaders/world.fs
+          if xvfb-run -a -s "-screen 0 1280x720x24" /tmp/broken/trainer --shot x.png --view menu --size 1280x720; then
+            echo "::error::the game ran with a broken shader"; exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
