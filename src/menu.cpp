@@ -3,6 +3,7 @@
 #include "ftp.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -85,8 +86,10 @@ void Menu::show(int screen) {
     weekList_ = recentWeeks(history_, p.ftp, now_, 12, p.weeklyGoal);
     trend_ = trainingTrend(history_, p.ftp, now_, 84);
     streak_ = weekStreak(history_, now_, p.weeklyGoal);
+    bests_ = p.id.empty() ? Bests{} : loadBests(profiles_.ridesDir(p));
+    if (bests_.longest.value <= 0) seedBests(bests_, history_);
     std::reverse(history_.begin(), history_.end());
-    weeks_ = true;
+    tab_ = Weeks;
   }
 }
 
@@ -120,20 +123,22 @@ void Menu::historyScreen() {
                 history_.size() == 1 ? "" : "s", double(km), clockText(total).c_str());
   title(p.name + "'s rides", history_.empty() ? "None yet: they appear here once ridden" : sub);
 
-  // Two tabs: the weeks, and the list of rides.
-  if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) weeks_ = !weeks_, cursor_ = 0;
-  const char* tabs[] = {"Weeks", "Rides"};
-  float tbw = 220 * k, tbh = 50 * k, ty = 216 * k;
+  // Three tabs: the weeks, the list of rides, and the personal bests.
+  if (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_RIGHT)) tab_ = (tab_ + 1) % 3, cursor_ = 0;
+  if (IsKeyPressed(KEY_LEFT)) tab_ = (tab_ + 2) % 3, cursor_ = 0;
+  const char* tabs[] = {"Weeks", "Rides", "Bests"};
+  float tbw = 220 * k, tbh = 50 * k, ty = 216 * k, tx = W / 2 - (3 * tbw + 2 * 16 * k) / 2;
   Vector2 mouse = GetMousePosition();
-  for (int i = 0; i < 2; i++) {
-    Rectangle r{W / 2 - tbw - 8 * k + float(i) * (tbw + 16 * k), ty, tbw, tbh};
-    bool on = (i == 0) == weeks_;
-    if (CheckCollisionPointRec(mouse, r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) weeks_ = i == 0, cursor_ = 0;
+  for (int i = 0; i < 3; i++) {
+    Rectangle r{tx + float(i) * (tbw + 16 * k), ty, tbw, tbh};
+    bool on = i == tab_;
+    if (CheckCollisionPointRec(mouse, r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) tab_ = i, cursor_ = 0;
     hud_.panel(r, on ? kAccent : kCard);
     hud_.text(tabs[i], r.x + tbw / 2, r.y + 9 * k, 30 * k, on ? WHITE : kInk, 1);
   }
-  if (weeks_) weeksView();
-  else ridesTable();
+  if (tab_ == Weeks) weeksView();
+  else if (tab_ == Rides) ridesTable();
+  else bestsView();
   if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_R)) {
     screen_ = Screen::Profiles;
     cursor_ = profiles_.last;
@@ -260,7 +265,7 @@ void Menu::weeksView() {
     hud_.text("12 weeks ago", gx, base + 10 * k, 18 * k, kSoft);
     hud_.text("Today", gx + gw, base + 10 * k, 18 * k, kSoft, -1);
   }
-  hint("Tab: rides   Esc: back");
+  hint("Tab: rides, then bests   Esc: back");
 }
 
 void Menu::ridesTable() {
@@ -300,7 +305,59 @@ void Menu::ridesTable() {
     if (load) cells.insert(cells.end() - 1, v[5]);
     for (int c = 0; c < nc; c++) hud_.text(cells[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y + 6 * k, 28 * k, kInk);
   }
-  hint(n > shown ? "Up/Down: scroll   Tab: weeks   Esc: back" : "Tab: weeks   Esc: back");
+  hint(n > shown ? "Up/Down: scroll   Tab: bests   Esc: back" : "Tab: bests   Esc: back");
+}
+
+void Menu::bestsView() {
+  float k = K(), W = float(GetScreenWidth());
+  const Bests& b = bests_;
+  auto day = [](long when) {
+    char d[32] = "";
+    std::time_t t = std::time_t(when);
+    if (when > 0)
+      if (std::tm* lt = std::localtime(&t)) std::strftime(d, sizeof d, "%e %b %Y", lt);
+    return std::string(d);
+  };
+  // The numbers, as tiles: power over four lengths of time, the longest
+  // ride and the most climbing.
+  const float tw = 250 * k, th = 150 * k, gap = 20 * k, x0 = W / 2 - (6 * tw + 5 * gap) / 2, y0 = 296 * k;
+  for (int i = 0; i < 6; i++) {
+    const Best& v = i < kBestCount ? b.power[i] : i == 4 ? b.longest : b.climbed;
+    char val[32] = "-";
+    if (v.value > 0) {
+      if (i < kBestCount) std::snprintf(val, sizeof val, "%d W", int(std::lround(v.value)));
+      else if (i == 4) std::snprintf(val, sizeof val, "%.1f km", double(v.value / 1000));
+      else std::snprintf(val, sizeof val, "%d m", int(std::lround(v.value)));
+    }
+    std::string label = i < kBestCount ? std::string(bestLabel(i)) + " POWER" : i == 4 ? "LONGEST RIDE" : "MOST CLIMBING";
+    for (char& ch : label) ch = char(std::toupper(static_cast<unsigned char>(ch)));
+    Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
+    hud_.panel(r, kCard);
+    hud_.text(val, r.x + tw / 2, r.y + 16 * k, 54 * k, kInk, 1);
+    hud_.text(label, r.x + tw / 2, r.y + 82 * k, 20 * k, kSoft, 1);
+    hud_.text(day(v.when), r.x + tw / 2, r.y + 110 * k, 20 * k, kSoft, 1);
+  }
+  // The fastest time up each climb, the latest ridden first.
+  const int shown = 8, n = int(b.climbs.size());
+  int maxTop = std::max(0, n - shown);
+  if (pressed(KEY_DOWN)) cursor_ = std::min(maxTop, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  cursor_ = std::clamp(cursor_ - int(GetMouseWheelMove()), 0, maxTop);
+  const float cw = 1560 * k, cx = W / 2 - cw / 2, cy = 486 * k, rh = 52 * k;
+  hud_.panel({cx - 20 * k, cy - 16 * k, cw + 40 * k, (std::max(1, std::min(n, shown)) + 1) * rh + 30 * k}, kCard);
+  const char* heads[] = {"Climb", "Best time", "Height gained", "Difficulty", "When"};
+  const float cols[] = {0, 620, 860, 1100, 1300};
+  for (int c = 0; c < 5; c++) hud_.text(heads[c], cx + cols[c] * k + 16 * k, cy, 24 * k, kSoft);
+  if (n == 0) hud_.text("No climbs yet: reach a summit and its time goes here", cx + 16 * k, cy + rh + 6 * k, 28 * k, kSoft);
+  for (int i = 0; i < std::min(shown, n - cursor_); i++) {
+    const ClimbTime& c = b.climbs[size_t(n - 1 - cursor_ - i)];
+    float y = cy + float(i + 1) * rh;
+    std::string cells[] = {c.name, clockText(c.seconds), std::to_string(int(std::lround(c.metres))) + " m",
+                           std::to_string(c.difficulty) + "%", day(c.when)};
+    for (int col = 0; col < 5; col++) hud_.text(cells[col], cx + cols[col] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+  }
+  hint(n > shown ? "Up/Down: scroll   Tab: weeks   Esc: back  \xC2\xB7  ride a route again to race your ghost"
+                 : "Tab: weeks   Esc: back  \xC2\xB7  ride a route again to race your ghost");
 }
 
 void Menu::soundScreen() {
