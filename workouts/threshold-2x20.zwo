@@ -1,0 +1,13 @@
+<workout_file>
+  <author>Cycle trainer</author>
+  <name>Threshold 2 x 20</name>
+  <description>Two 20 minute blocks at threshold with 5 minutes easy between: the classic FTP builder.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.50" PowerHigh="0.75"/>
+    <SteadyState Duration="1200" Power="0.97"/>
+    <SteadyState Duration="300" Power="0.55"/>
+    <SteadyState Duration="1200" Power="0.97"/>
+    <Cooldown Duration="600" PowerLow="0.65" PowerHigh="0.45"/>
+  </workout>
+</workout_file>

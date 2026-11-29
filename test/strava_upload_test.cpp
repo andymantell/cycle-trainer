@@ -294,6 +294,99 @@ int main() {
     CHECK(q.status(p) == "On Strava");
     unsetenv("CYCLE_TRAINER_STRAVA_OAUTH");
   }
+  // A ride Strava reads and turns down is moved out of the way, so the one
+  // behind it still goes; and a second profile isn't held up by the first
+  // one's trouble.
+  {
+    std::atomic<int> uploads{0};
+    FakeApi api;
+    api.reply = [&](const std::string& m, const std::string&, const std::string& req) -> std::pair<int, std::string> {
+      if (m != "POST") return {404, "{}"};
+      uploads++;
+      if (req.find("Bearer down") != std::string::npos) return {503, "busy"};
+      if (req.find("-1795900200\r\n") != std::string::npos)
+        return {201, R"({"id":7,"status":"There was an error processing your activity.","error":"The file is malformed","activity_id":null})"};
+      return {201, R"({"id":8,"status":"Your activity is ready.","error":null,"activity_id":5})"};
+    };
+    api.start();
+    Profiles ps;
+    ps.load();
+    ps.app.stravaClientId = "1", ps.app.stravaClientSecret = "s";
+    ps.list.resize(2);
+    ps.list[0].id = "one", ps.list[1].id = "two";
+    for (auto& p : ps.list) {
+      p.strava.enabled = true;
+      p.strava.refreshToken = "r";
+      p.strava.expiresAt = long(std::time(nullptr)) + 6 * 3600;
+      std::filesystem::remove_all(ps.ridesDir(p));
+      std::filesystem::create_directories(pendingDir(ps, p));
+    }
+    ps.list[0].strava.accessToken = "down";  // Strava is "busy" for the first profile
+    ps.list[1].strava.accessToken = "tok";
+    std::string one = pendingDir(ps, ps.list[0]), two = pendingDir(ps, ps.list[1]);
+    CHECK(writeFit(one + "/1795900150.fit", someRide(120), s));
+    CHECK(writeFit(two + "/1795900200.fit", someRide(120), s));  // the one Strava refuses
+    CHECK(writeFit(two + "/1795900300.fit", someRide(120), s));
+    StravaQueue q;
+    q.api = api.base();
+    for (int i = 0; i < 400 && q.status(ps.list[1]) != "On Strava"; i++) {
+      q.poll(ps);
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    CHECK(q.status(ps.list[1]) == "On Strava");
+    CHECK(q.status(ps.list[0]).find("try again") != std::string::npos);
+    CHECK(std::filesystem::exists(one + "/1795900150.fit"));  // still waiting
+    CHECK(std::filesystem::exists(two + "/refused/1795900200.fit"));
+    CHECK(!std::filesystem::exists(two + "/1795900200.fit"));
+    CHECK(std::filesystem::exists(ps.ridesDir(ps.list[1]) + "/1795900300.fit"));
+    CHECK(uploads == 3);
+  }
+  // A profile whose sign-in Strava no longer accepts is left alone (not
+  // asked every few minutes) until it's connected again.
+  {
+    std::atomic<int> refreshes{0};
+    FakeApi api;
+    api.reply = [&](const std::string& m, const std::string& path, const std::string& req) -> std::pair<int, std::string> {
+      if (m == "POST" && path == "/oauth/token") {
+        refreshes++;
+        if (req.find("refresh_token=fresh") == std::string::npos) return {400, R"({"message":"Bad Request"})"};
+        return {200, R"({"access_token":"tok3","refresh_token":"fresh2","expires_at":4102444800})"};
+      }
+      if (m == "POST") return {201, R"({"id":9,"status":"Your activity is ready.","error":null,"activity_id":6})"};
+      return {404, "{}"};
+    };
+    api.start();
+    setenv("CYCLE_TRAINER_STRAVA_OAUTH", (api.base() + "/oauth/token").c_str(), 1);
+    Profiles ps;
+    ps.load();
+    ps.app.stravaClientId = "1", ps.app.stravaClientSecret = "s";
+    Profile& p = ps.list[0];
+    p.strava.enabled = true;
+    p.strava.refreshToken = "revoked";
+    p.strava.accessToken = "";
+    p.strava.expiresAt = 0;
+    std::filesystem::remove_all(ps.ridesDir(p));
+    std::string pend = pendingDir(ps, p);
+    std::filesystem::create_directories(pend);
+    CHECK(writeFit(pend + "/1795900400.fit", someRide(120), s));
+    StravaQueue q;
+    q.api = api.base();
+    for (int i = 0; i < 80; i++) {
+      q.poll(ps);
+      q.nudge();  // even when asked to try again
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    CHECK(refreshes == 1);
+    CHECK(q.status(p) == "Strava needs connecting again");
+    CHECK(std::filesystem::exists(pend + "/1795900400.fit"));
+    p.strava.refreshToken = "fresh";  // connected again
+    for (int i = 0; i < 200 && q.status(p) != "On Strava"; i++) {
+      q.poll(ps);
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    CHECK(q.status(p) == "On Strava");
+    unsetenv("CYCLE_TRAINER_STRAVA_OAUTH");
+  }
   std::filesystem::remove_all(tmp);
 
   if (failures) std::printf("%d check(s) failed\n", failures);

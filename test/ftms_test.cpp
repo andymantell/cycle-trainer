@@ -338,6 +338,112 @@ static void notATrainer() {
   }
 }
 
+static void spinDownProtocol() {
+  CHECK((ftms::spinDown(true) == Bytes{0x13, 0x01}));
+  CHECK((ftms::spinDown(false) == Bytes{0x13, 0x02}));
+  ftms::Reply r;
+  // Success with the speed range: 30.00 to 35.50 km/h.
+  CHECK(ftms::parseReply({0x80, 0x13, 0x01, 0xb8, 0x0b, 0xde, 0x0d}, &r) && r.op == 0x13 && r.params.size() == 4);
+  float lo = 0, hi = 0;
+  CHECK(ftms::parseSpinDownSpeeds(r.params, &lo, &hi));
+  NEAR(lo, 30.0f);
+  NEAR(hi, 35.5f);
+  CHECK(!ftms::parseSpinDownSpeeds({0xb8, 0x0b, 0xde}, &lo, &hi));
+  ftms::Features f;
+  CHECK(ftms::parseFeatures({0, 0, 0, 0, 0x00, 0x80, 0, 0}, &f) && f.spinDown() && !f.simulation());
+}
+
+// A trainer that runs its own spin-down: asked, gives the speeds, says
+// when to stop pedalling, says it worked. No grades go meanwhile.
+static void spinDownRuns() {
+  Rig r;
+  r.ble->replyParams[0x13] = {0xb8, 0x0b, 0xde, 0x0d};
+  r.t->start();
+  r.ble->advance(0.5);
+  r.ble->bikeData(150, 85, 28.5f);
+  NEAR(r.t->speedKmh(), 28.5f);
+  r.t->setGrade(3);
+  r.ble->advance(1.5);
+  r.ble->writes.clear();
+  r.t->startSpinDown();
+  r.ble->run();
+  CHECK(r.ble->count(0x13) == 1 && r.ble->writes.back() == ftms::spinDown(true));
+  ftms::SpinDown sd = r.t->spinDown();
+  CHECK(sd.phase == ftms::SpinDown::Phase::SpeedUp);
+  NEAR(sd.lowKmh, 30.0f);
+  NEAR(sd.highKmh, 35.5f);
+  r.t->setGrade(6);
+  r.ble->advance(3);
+  CHECK(r.ble->count(0x11) == 0);
+  r.ble->status({0x14, 0x04});
+  CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Coast);
+  r.ble->status({0x14, 0x02});
+  CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Done);
+  // Over: the grade goes again.
+  r.ble->advance(1.5);
+  CHECK(r.ble->count(0x11) == 1 && r.ble->writes.back() == ftms::simulation(6));
+  // Statuses after it's over change nothing.
+  r.ble->status({0x14, 0x03});
+  CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Done);
+}
+
+static void spinDownRefusedOrFails() {
+  {  // Not supported.
+    Rig r;
+    r.ble->resultForOp[0x13] = ftms::NotSupported;
+    r.t->start();
+    r.ble->advance(0.5);
+    r.t->startSpinDown();
+    r.ble->run();
+    CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Unsupported);
+  }
+  {  // No answer at all.
+    Rig r;
+    r.ble->silentFor = {0x13};
+    r.t->start();
+    r.ble->advance(0.5);
+    r.t->startSpinDown();
+    r.ble->advance(4);
+    CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Unsupported);
+  }
+  {  // The trainer says it failed.
+    Rig r;
+    r.t->start();
+    r.ble->advance(0.5);
+    r.t->startSpinDown();
+    r.ble->run();
+    r.ble->status({0x14, 0x03});
+    CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Failed);
+  }
+  {  // It drops out halfway; and the rider giving up stops it too.
+    Rig r;
+    r.t->start();
+    r.ble->advance(0.5);
+    r.t->startSpinDown();
+    r.ble->run();
+    r.ble->drop();
+    CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Failed);
+    r.t->stopSpinDown();
+    r.ble->run();
+    CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Idle);
+  }
+  {  // Not connected yet.
+    Rig r;
+    r.t->startSpinDown();
+    r.ble->run();
+    CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Failed);
+  }
+  {  // Control lost mid-way through: asked for again.
+    Rig r;
+    r.t->start();
+    r.ble->advance(0.5);
+    r.ble->writes.clear();
+    r.ble->status({0xff});
+    r.ble->run();
+    CHECK(r.ble->count(0x00) == 1);
+  }
+}
+
 static void wahooBytes() {
   CHECK((wahoo::unlock() == Bytes{0x20, 0xee, 0xfc}));
   CHECK((wahoo::erg(250) == Bytes{0x42, 0xfa, 0x00}));
@@ -407,6 +513,11 @@ static void ridesAnOldKickr() {
   // Stopped pedalling: the counter stops moving, cadence goes to zero.
   for (int i = 0; i < 4; i++) r.ble->advance(1), r.ble->powerData(0, 101, 683);
   NEAR(r.t->cadence(), 0.0f);
+  // No FTMS spin-down to ask for: the game guides the coast instead.
+  r.t->startSpinDown();
+  r.ble->run();
+  CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Unsupported);
+  CHECK(r.ble->count(0x13) == 0);
 }
 
 static void kickrWithoutCadence() {
@@ -468,6 +579,9 @@ static void passesOverPowerMeters() {
 
 int main() {
   protocol();
+  spinDownProtocol();
+  spinDownRuns();
+  spinDownRefusedOrFails();
   connectsAndRides();
   gradesAreThrottled();
   gearsShift();

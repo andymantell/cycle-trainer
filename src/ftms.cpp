@@ -128,10 +128,21 @@ Bytes targetPower(int watts) {
   return b;
 }
 
+Bytes spinDown(bool start) { return {SpinDownControl, uint8_t(start ? 0x01 : 0x02)}; }
+
 bool parseReply(const Bytes& b, Reply* out) {
   if (b.size() < 3 || b[0] != Response) return false;
   out->op = b[1];
   out->result = b[2];
+  out->params.assign(b.begin() + 3, b.end());
+  return true;
+}
+
+bool parseSpinDownSpeeds(const Bytes& params, float* low, float* high) {
+  Reader r{params};
+  float lo = r.u16() * 0.01f, hi = r.u16() * 0.01f;
+  if (!r.ok) return false;
+  *low = lo, *high = hi;
   return true;
 }
 
@@ -363,11 +374,7 @@ void FtmsTrainer::setup(int step) {
       if (!ble_->has(ftms::kStatus)) return next();
       ble_->subscribe(
           ftms::kStatus,
-          [this](const Bytes& b) {
-            char s[64];
-            std::snprintf(s, sizeof s, "status 0x%02x (%zu bytes)", b.empty() ? 0 : b[0], b.size());
-            log(s);
-          },
+          [this](const Bytes& b) { machineStatus(b); },
           [next](bool, const std::string&) { next(); });
       return;
     case 4:
@@ -379,6 +386,7 @@ void FtmsTrainer::setup(int step) {
             std::lock_guard<std::mutex> l(m_);
             if (d.power) power_ = float(std::max(0, *d.power));
             if (d.cadence) cadence_ = *d.cadence;
+            if (d.speedKmh) speed_ = *d.speedKmh;
             dataAt_ = ble_->now();
             // A Hub with a strap paired passes the rate on; 0 means none.
             if (d.heartRate && *d.heartRate >= 25 && *d.heartRate <= 250 && hrSource_ != "heart rate service") {
@@ -534,6 +542,7 @@ void FtmsTrainer::done() {
 
 void FtmsTrainer::dropped() {
   log("trainer disconnected");
+  if (spinDown().active()) setSpinDown(ftms::SpinDown::Phase::Failed, "the trainer disconnected");
   state_ = State::Off;
   proto_ = Protocol::None;
   inFlight_ = false;
@@ -543,6 +552,7 @@ void FtmsTrainer::dropped() {
     std::lock_guard<std::mutex> l(m_);
     power_ = 0;
     cadence_ = -1;
+    speed_ = -1;
     dataAt_ = -1e9;
     hr_ = 0;
     hrAt_ = -1e9;
@@ -594,6 +604,23 @@ void FtmsTrainer::reply(const Bytes& b) {
   std::snprintf(s, sizeof s, "command 0x%02x: %s", r.op, ftms::resultName(r.result));
   bool quiet = c.kind == Command::Grade && r.result == ftms::Success;
   if (!quiet || opt_.verbose) log(s);
+  if (c.kind == Command::SpinDown && r.result != ftms::NotPermitted) {
+    float lo = 0, hi = 0;
+    if (r.result == ftms::Success) {
+      ftms::SpinDown sd = spinDown();
+      if (ftms::parseSpinDownSpeeds(r.params, &lo, &hi)) sd.lowKmh = lo, sd.highKmh = hi;
+      {
+        std::lock_guard<std::mutex> l(m_);
+        spin_.lowKmh = sd.lowKmh, spin_.highKmh = sd.highKmh;
+      }
+      std::snprintf(s, sizeof s, "spin-down started: get to %.1f to %.1f km/h", sd.lowKmh, sd.highKmh);
+      log(s);
+      setSpinDown(ftms::SpinDown::Phase::SpeedUp);
+    } else {
+      setSpinDown(r.result == ftms::NotSupported ? ftms::SpinDown::Phase::Unsupported : ftms::SpinDown::Phase::Failed,
+                  ftms::resultName(r.result));
+    }
+  }
   if (c.kind == Command::Control) {
     haveControl_ = r.result == ftms::Success;
     if (!haveControl_ && ++controlTries_ < 5) queue_.push_front({Command::Control, ftms::requestControl()});
@@ -619,6 +646,8 @@ void FtmsTrainer::tick() {
   if (state_ == State::Off && t >= retryAt_) return scan();
   if (state_ != State::Ready) return;
   if (inFlight_ && t - sentAt_ > opt_.replyTimeout) {
+    if (!queue_.empty() && queue_.front().kind == Command::SpinDown)
+      setSpinDown(ftms::SpinDown::Phase::Unsupported, "no reply to the spin-down");
     if (proto_ == Protocol::Wahoo && !ackByWrite_) {
       log("no reply from the trainer; not waiting for replies from now on");
       ackByWrite_ = true;
@@ -632,6 +661,8 @@ void FtmsTrainer::tick() {
     if (!queue_.empty() && !again) queue_.pop_front();
     inFlight_ = false;
   }
+  // The trainer is in charge during a spin-down: no grades.
+  if (spinDown().active()) return pump();
   // Grade, at most once per minGap, and only when it's moved; a gear
   // change goes at once, so a shift is felt as it's made.
   bool shifted = wantGear_ != sentGear_;
@@ -678,6 +709,87 @@ void FtmsTrainer::setTargetPower(int watts) {
     log("target power " + std::to_string(watts) + " W");
     enqueue({Command::Power, proto_ == Protocol::Wahoo ? wahoo::erg(watts) : ftms::targetPower(watts)});
   });
+}
+
+void FtmsTrainer::machineStatus(const Bytes& b) {
+  char s[96];
+  std::snprintf(s, sizeof s, "status 0x%02x (%zu bytes)", b.empty() ? 0 : b[0], b.size());
+  log(s);
+  if (b.empty()) return;
+  if (b[0] == ftms::ControlLost) {
+    // Ask for it back, after whatever is waiting on a reply.
+    haveControl_ = false;
+    queue_.insert(queue_.begin() + (inFlight_ && !queue_.empty() ? 1 : 0), {Command::Control, ftms::requestControl()});
+    pump();
+    return;
+  }
+  if (b[0] != ftms::SpinDownStatus || b.size() < 2) return;
+  using P = ftms::SpinDown::Phase;
+  switch (b[1]) {
+    case ftms::StopPedalling: setSpinDown(P::Coast); break;
+    case ftms::SpinDownSuccess: setSpinDown(P::Done); break;
+    case ftms::SpinDownError: setSpinDown(P::Failed, "the trainer said the spin-down failed"); break;
+    case ftms::SpinDownRequested:
+      // The trainer would like one; the rider starts it from the menu.
+      if (!spinDown().active()) log("the trainer asks for a spin-down");
+      break;
+  }
+}
+
+void FtmsTrainer::setSpinDown(ftms::SpinDown::Phase p, const std::string& why) {
+  bool wasActive;
+  {
+    std::lock_guard<std::mutex> l(m_);
+    wasActive = spin_.active();
+    if (!wasActive && p != ftms::SpinDown::Phase::Asking) return;  // not ours, or already over
+    spin_.phase = p;
+    spin_.why = why;
+  }
+  const char* names[] = {"idle", "asking", "speed up", "coast", "done", "failed", "not supported"};
+  log(std::string("spin-down: ") + names[int(p)] + (why.empty() ? "" : " (" + why + ")"));
+  if (!spinDown().active()) sentGrade_.reset();  // send the grade again
+}
+
+void FtmsTrainer::startSpinDown() {
+  ble_->post([this] {
+    {
+      std::lock_guard<std::mutex> l(m_);
+      spin_ = {};
+    }
+    if (state_ != State::Ready) {
+      std::lock_guard<std::mutex> l(m_);
+      spin_.phase = ftms::SpinDown::Phase::Failed;
+      spin_.why = "the trainer isn't connected";
+      return;
+    }
+    setSpinDown(ftms::SpinDown::Phase::Asking);
+    if (proto_ == Protocol::Wahoo) {  // Wahoo's own protocol has its own spin-down, not done here
+      setSpinDown(ftms::SpinDown::Phase::Unsupported, "not over Wahoo's protocol");
+      return;
+    }
+    enqueue({Command::SpinDown, ftms::spinDown(true)});
+  });
+}
+
+void FtmsTrainer::stopSpinDown() {
+  ble_->post([this] {
+    {
+      std::lock_guard<std::mutex> l(m_);
+      spin_ = {};
+    }
+    sentGrade_.reset();
+  });
+}
+
+ftms::SpinDown FtmsTrainer::spinDown() const {
+  std::lock_guard<std::mutex> l(m_);
+  return spin_;
+}
+
+float FtmsTrainer::speedKmh() const {
+  if (!fresh()) return -1;
+  std::lock_guard<std::mutex> l(m_);
+  return speed_;
 }
 
 bool FtmsTrainer::fresh() const {
