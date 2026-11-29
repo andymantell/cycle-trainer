@@ -19,6 +19,8 @@ class ResultsScreen {
   std::string ftp;     // what the ride did to the rider's FTP (FtpChange::line), if anything
   std::string week;    // how the week's going (set after open)
   float load = -1;     // the ride's training load; below 0 not shown (young riders)
+  std::vector<std::string> bests;  // personal bests this ride set, then how it went against the ghost
+  int newBests = 0;                // how many of those lines are personal bests
 
  private:
   Hud& hud_;

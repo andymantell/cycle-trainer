@@ -68,6 +68,27 @@ switches to the list of rides. Riders under 14 see the goal, streak, time
 and distance but no load numbers. The results screen shows the ride's load
 (adults) and how the week is going. See `src/training.h`.
 
+**Personal bests and the ghost:** each profile keeps its best power over
+5 s, 1, 5 and 20 minutes, its longest ride, its most climbing in a ride,
+and its fastest time up every climb it has topped (timed from the low
+point before the summit to the top; the latest 60 climbs are kept). The
+results screen says which ones a ride beat, a summit that beats the climb's
+time says so as you cross it, and Right on the rides list (R on the profile
+screen) shows them all. They're kept in `rides/<profile id>/bests.json`;
+the first time, the longest ride and most climbing are filled in from the
+rides already saved. The ghost is your fastest ride of a route: ride it
+again ("Route: Same as last" on the ride screen, or the Col des Marmottes
+card) and a pale, see-through rider rides it beside you, with how far
+you're ahead or behind under the ride clock and a pale dot on the profile.
+A ride replaces the ghost if it got as far and got there sooner. Ghosts
+are kept as the time to every 10 m, in `rides/<profile id>/ghosts/`, for the
+40 routes ridden most recently. Only rides a real trainer powered count
+for bests and ghosts: time on the fake trainer isn't anybody's. The
+difficulty isn't part of a route, so a ghost or climb time set at 80%
+still stands at 100% (the climb list shows what each was ridden at). The
+ghost is one more rider, about 4,700 triangles in the lit pass only, with
+no shadow; `--bench 60 --ghost` rides with a made-up one to measure it.
+
 **To Strava:** for a profile connected to Strava with uploads on, the FIT
 file waits in `rides/<profile id>/pending/` and goes up in the background
 (`POST /api/v3/uploads` as a VirtualRide marked trainer, then polled every
@@ -85,7 +106,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
 #   --camera diorama|chase|cockpit
-#   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
+#   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance   --ghost (race a made-up ghost)
 ```
 
 ## Workouts become road
@@ -459,6 +480,8 @@ crowd and every cue.
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
+| `src/ride_log.*`, `src/results.*` | The ride a second at a time, saved rides, the results screen |
+| `src/bests.*`, `src/ghost.*` | Personal bests, and the ghost of a route's fastest ride |
 | `src/suggest.*` | Today's ride, from the rides a profile has done |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/camera.*` | The chase and first-person cameras: where they sit on the road, their lens, depth range and level of detail |
