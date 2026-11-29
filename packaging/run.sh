@@ -8,6 +8,15 @@
 # the old one. Exit code 42 from the game means "start me again".
 ROOT=$(dirname "$(readlink -f "$0")")
 
+# The checks that print and exit (--version, --ble-scan, --ble-test) aren't
+# a start of the game: their exit codes say nothing about whether a new
+# version works, so they neither roll it back nor use up its first start.
+for arg in "$@"; do
+  case $arg in
+    --version | --ble-scan | --ble-test) exec "$ROOT/current/trainer" "$@" ;;
+  esac
+done
+
 while :; do
   fresh=""
   if [ -f "$ROOT/.fresh" ]; then

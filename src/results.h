@@ -16,6 +16,7 @@ class ResultsScreen {
   bool frame();
   Feel feel() const { return feel_; }
   std::string strava;  // a line about the Strava upload, set each frame
+  std::string ftp;     // what the ride did to the rider's FTP (FtpChange::line), if anything
   std::string week;    // how the week's going (set after open)
   float load = -1;     // the ride's training load; below 0 not shown (young riders)
   // Riders under 14 (rewards.h): stickers this ride earned, and a line on
@@ -23,6 +24,8 @@ class ResultsScreen {
   bool young = false;
   std::vector<int> stickers;
   std::string weekNote;
+  std::vector<std::string> bests;  // personal bests this ride set, then how it went against the ghost
+  int newBests = 0;                // how many of those lines are personal bests
 
  private:
   Hud& hud_;

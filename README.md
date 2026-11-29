@@ -31,9 +31,16 @@ cmake --build build
 ```
 
 **Riding:** Up/Down change the fake trainer's power by 10 W (no effect once a real trainer is connected), + and - change
-the difficulty by 10% (in ERG every target power by 5%, with a fixed resistance the resistance by 5%; see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
+the difficulty by 10% (in ERG every target power by 5%, with a fixed resistance the resistance by 5%; see below), C changes the camera (see below), O toggles the overview, the mouse wheel zooms, Space pauses, M mutes the sound, F1 shows the frame rate, Esc
 asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 50 m just goes back to the menus).
+
+**Cameras:** C goes round three: the tilt-shift diorama (the default),
+chase (a few bike lengths behind the rider, with the mouse wheel moving it
+nearer or further) and first person (from the rider's eyes, looking down
+the road). Each profile keeps the camera it last used, and it can also be
+set on the profile's edit screen. `--camera diorama|chase|cockpit` picks
+one for `--shot` and `--bench`.
 
 **After a ride:** the results screen shows the time, distance, climbing,
 average, normalised and maximum power and the road's profile, then asks
@@ -55,6 +62,27 @@ switches to the list of rides. Riders under 14 see the goal, streak, time
 and distance but no load numbers. The results screen shows the ride's load
 (adults) and how the week is going. See `src/training.h`.
 
+**Personal bests and the ghost:** each profile keeps its best power over
+5 s, 1, 5 and 20 minutes, its longest ride, its most climbing in a ride,
+and its fastest time up every climb it has topped (timed from the low
+point before the summit to the top; the latest 60 climbs are kept). The
+results screen says which ones a ride beat, a summit that beats the climb's
+time says so as you cross it, and Right on the rides list (R on the profile
+screen) shows them all. They're kept in `rides/<profile id>/bests.json`;
+the first time, the longest ride and most climbing are filled in from the
+rides already saved. The ghost is your fastest ride of a route: ride it
+again ("Route: Same as last" on the ride screen, or the Col des Marmottes
+card) and a pale, see-through rider rides it beside you, with how far
+you're ahead or behind under the ride clock and a pale dot on the profile.
+A ride replaces the ghost if it got as far and got there sooner. Ghosts
+are kept as the time to every 10 m, in `rides/<profile id>/ghosts/`, for the
+40 routes ridden most recently. Only rides a real trainer powered count
+for bests and ghosts: time on the fake trainer isn't anybody's. The
+difficulty isn't part of a route, so a ghost or climb time set at 80%
+still stands at 100% (the climb list shows what each was ridden at). The
+ghost is one more rider, about 4,700 triangles in the lit pass only, with
+no shadow; `--bench 60 --ghost` rides with a made-up one to measure it.
+
 **To Strava:** for a profile connected to Strava with uploads on, the FIT
 file waits in `rides/<profile id>/pending/` and goes up in the background
 (`POST /api/v3/uploads` as a VirtualRide marked trainer, then polled every
@@ -68,10 +96,11 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
-#   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
+#   --camera diorama|chase|cockpit
+#   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance   --ghost (race a made-up ghost)
 ```
 
 ## Workouts become road
@@ -95,8 +124,9 @@ diorama each time, for as long as you keep pedalling:
 | Sprints | 8 flat-out sprints of about 10 s between gantries, 3 min easy between |
 | Endurance | One long steady ride (60 min) at 65% of FTP on gentle road rising and falling round 1%, with a 5 min warm-up and cool-down no harder than the ride; no gantries or countdowns |
 | Recovery | A short, very easy spin (30 min) at 50% of FTP on flat road, no warm-up needed |
+| FTP ramp test | A 5 min warm-up, then one-minute steps from 100 W, 20 W more each minute, until you can't hold it (see FTP below) |
 
-The last eight are for adults (see Profiles) and come from the usual
+The last nine are for adults (see Profiles) and come from the usual
 coaching recipes: power levels as
 [TrainingPeaks](https://www.trainingpeaks.com/learn/articles/power-training-levels/)
 gives them, interval types from
@@ -123,6 +153,7 @@ left them:
 | Sprints | Sprints, time between, warm-up, cool-down |
 | Endurance | Length, power (56 to 75% of FTP), grade, warm-up, cool-down |
 | Recovery | Length, power (40 to 55% of FTP), warm-up, cool-down |
+| FTP ramp test | First step (W), W more each minute, warm-up, cool-down; ERG by default |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only
@@ -134,13 +165,55 @@ Leaving the age blank counts as an adult.
 Riders under 14 also collect stickers for turning up, never for power or
 speed: rides, kilometres, metres climbed (the Eiffel Tower up to Everest),
 hours, weeks in a row meeting the profile's weekly goal (the same streak
-as the Weeks tab), and weeks with at least two rest days. They are a third
-tab, Stickers, on the rides screen (R), and the results screen shows the
-ones a ride just earned. The ride screen shows the week so far, Monday to
+as the Weeks tab), and weeks with at least two rest days. They are the
+Stickers tab on the rides screen (R), after Weeks, Rides and Bests, and the
+results screen shows the ones a ride just earned. The ride screen shows the week so far, Monday to
 Sunday, with each day a ride or a rest day, and suggests a rest day after
 three days of riding in a row or when riding would leave fewer than two
-days off in seven (British Cycling's advice for 12 to 14 year olds). It
-only suggests: the ride still starts. See `src/rewards.h`.
+days off in seven (British Cycling's advice for 12 to 14 year olds), as
+today's ride suggestion does for them. It only suggests: the ride still
+starts. See `src/rewards.h`.
+
+**Today's ride:** the top of the ride screen suggests what to ride today
+from the profile's saved rides, and T (or a click on it) picks that card.
+An easy day follows a hard ride yesterday (a Recovery ride), the first
+ride or a week off (an Endurance ride); under 14 it's 30 minutes of
+Rolling hills at 60% difficulty. A Recovery ride is also the suggestion when
+the last few days' load has run well ahead of fitness (form below -30;
+see training load). A
+rest day follows three days riding in a row, or a ride already today (and
+under 14, five rides in the last six days).
+Otherwise it's a hard day: the harder card ridden longest ago, from Sweet
+spot, Over-unders, Intervals, 30/30s, Big climb and Pyramid, or for under
+14s Random and the Col des Marmottes. A ride counts as hard at 85% of FTP
+or more (normalised power, against the FTP kept with the ride), a
+training load of 75 or more, or when it felt too hard.
+
+### FTP
+
+Every target power is a share of the profile's FTP, so it's worth keeping
+right. Two things set it:
+
+- **The FTP ramp test** (adults only, since it's a ride to failure). After
+  the warm-up the target goes up 20 W every minute from 100 W; in ERG the
+  trainer holds each step, as hills each step is steeper at the same pace.
+  Ride until you can't hold it, then Esc and Enter to end. FTP is 75% of
+  your best minute's power, the usual ramp-test recipe
+  ([TrainerRoad](https://support.trainerroad.com/hc/en-us/articles/360006903031-Ramp-Test-FAQs),
+  [TrainRight](https://trainright.com/ftp-tests-how-to-perform-20-minute-8-minute-and-ramp-tests/)),
+  and it replaces the profile's FTP, up or down. Stopping in the first
+  three steps gives no result.
+- **Any ride of 20 minutes or more**, for every profile including young
+  riders: 95% of the best 20 minutes' average power, as from a 20-minute
+  test. It only ever raises the FTP, since an easy ride says nothing about
+  how hard you could go.
+
+The results screen says when the FTP changes. Rides with any time on the
+fake trainer leave it alone. Each saved ride keeps its
+best 20 minutes and the FTP it showed, and the profile screen's FTP row
+shows the best from the last six weeks' rides ("your rides say 205 W");
+E there types it in, which is how to bring an FTP set too high back down
+without a ramp test.
 
 Difficulty is how much of each uphill the rider feels, from 0% (flat) to
 150%; downhills stay as they are. It works like a smart trainer's
@@ -191,7 +264,8 @@ screen falls back to the phone: a QR code for the sign-in, then the code
 from the address of the page the phone can't load, typed in.
 
 `ctest --test-dir build` runs the tests: `test/workout_test.cpp` checks the
-workout plans follow their settings, the difficulty control and ride
+workout plans follow their settings, `test/ftp_test.cpp` the ramp test's
+steps and result and the FTP estimate from rides, the difficulty control and ride
 settings surviving a save and load; `test/world_test.cpp` checks the
 Mixed biome order, trail grades keeping the climbing, the trail never
 running over itself, each biome's land (the road on it, the sea round the
@@ -401,6 +475,7 @@ crowd and every cue.
 | File | What it does |
 |---|---|
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
+| `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
@@ -411,7 +486,11 @@ crowd and every cue.
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
+| `src/ride_log.*`, `src/results.*` | The ride a second at a time, saved rides, the results screen |
+| `src/bests.*`, `src/ghost.*` | Personal bests, and the ghost of a route's fastest ride |
+| `src/suggest.*` | Today's ride, from the rides a profile has done |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
+| `src/camera.*` | The chase and first-person cameras: where they sit on the road, their lens, depth range and level of detail |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
 | `src/synth.*`, `src/sound.*` | The sound, made in code; played through raylib's audio device |
@@ -501,6 +580,29 @@ the stats tool, 56 stages (vertices; a triangle is three):
 
 The riding frame was already lean (view culling); the win is in the
 zoomed-out views, which were what made the fly-out slow.
+
+The chase and first-person cameras (`src/camera.*`) sit on the road and
+see to the horizon through a wide lens (55 and 68 degrees against the
+diorama's 18), so they draw more: the land all the way out, and the
+scenery's far layer up to 2.5 km off (`kRoadSceneryReach`), past which
+the haze has it. A tree the same size on screen as at 800 m through the
+long lens is much nearer through a wide one, so full detail gives way to
+the far layer from 300 m (`lodDistanceFor`; full detail is streamed in to
+420 m). The tilt-shift blur is off from the road, which saves its two
+half-resolution passes, and the near clip plane comes in to 0.3-0.5 m
+with the far plane at 30 km. Shadows cover 220 m round a point 70 m
+ahead of the camera. `test/lod_test.cpp` counts what each camera draws
+along the big rolling stages (vertices, scene and shadow passes, worst
+frame per biome):
+
+| | diorama | chase | first person |
+|---|---|---|---|
+| worst riding frame | 0.18-0.79M | 1.07-2.33M | 1.22-2.59M |
+
+That's three to five times the diorama's riding frame, but under the
+zoomed-out frame the fly-out already draws (up to 3.6M). Whether the
+HD 4000 holds 60 fps on the road cameras is still to be measured:
+`--bench 60 --camera cockpit` on the laptop.
 
 The bikes and riders are exported in parts (frame, wheel, crank, pedal,
 body, thigh, shin, foot), each with its origin at its pivot;
