@@ -56,7 +56,7 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   right = Vector3RotateByAxisAngle(right, fwd, -lean);
   Vector3 up = Vector3Normalize(Vector3CrossProduct(right, fwd));
   right = Vector3Normalize(Vector3CrossProduct(fwd, up));
-  float lane = bike_ == Bike::Mtb ? 0.0f : laneOffset;  // singletrack: ride the middle
+  float lane = bike_ == Bike::Mtb ? trailOffset : laneOffset;  // singletrack: the middle, normally
   Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, lane));
   p.y += 0.03f;
   Matrix m = MatrixIdentity();

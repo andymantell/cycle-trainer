@@ -5,6 +5,7 @@
 #include <future>
 #include <string>
 
+#include "bests.h"
 #include "hud.h"
 #include "profile.h"
 #include "ride_log.h"
@@ -62,8 +63,11 @@ class Menu {
   Suggestion today_;  // what to ride today, from the profile's rides
   void planToday();
   void openWorkout();  // to the ride screen, on the card last picked
-  // The profile's rides screen: the weekly view, or the list of rides.
-  bool weeks_ = true;
+  // The profile's rides screen: the weekly view, the list of rides, or the personal bests.
+  enum Tab { Weeks, Rides, BestsTab };
+  int tab_ = Weeks;
+  Bests bests_;
+  void bestsView();
   long now_ = 0;
   std::vector<WeekSummary> weekList_;      // last 12 weeks, oldest first
   std::vector<TrainingState> trend_;       // last 84 days, oldest first
