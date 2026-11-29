@@ -16,8 +16,9 @@ class Trainer {
   // Pedal cadence, rpm; below zero if the trainer doesn't say (the ride
   // then makes one up from the grade).
   virtual float cadence() const { return -1; }
-  // Simulation: the grade the rider should feel, %.
-  virtual void setGrade(float /*pct*/) {}
+  // Simulation: the grade the rider should feel, %, in a virtual gear
+  // that pushes `gear` times as hard (1: the bike's own gear).
+  virtual void setGrade(float /*pct*/, float /*gear*/ = 1) {}
   // Plain resistance, 0 (none) to 1 (the trainer's most). Leaves
   // simulation until setGrade is called again.
   virtual void setResistance(float /*level*/) {}

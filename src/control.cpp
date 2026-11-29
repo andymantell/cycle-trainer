@@ -16,7 +16,7 @@ const char* trainerModeName(TrainerMode m) {
 bool TrainerAsk::differs(const TrainerAsk& last) const {
   if (kind != last.kind) return true;
   switch (kind) {
-    case Grade: return std::fabs(grade - last.grade) >= 0.05f;
+    case Grade: return std::fabs(grade - last.grade) >= 0.05f || std::fabs(gear - last.gear) >= 0.001f;
     case Power: return watts != last.watts;
     case Level: return std::fabs(level - last.level) >= 0.005f;
   }
@@ -45,5 +45,10 @@ TrainerAsk trainerAsk(const ControlInput& in) {
     }
   }
   a.grade = feltGrade(in.course->gradeAt(in.s), in.difficulty);
+  if (mode == TrainerMode::Hills && in.gear > 0) a.gear = gearFactor(in.gear);
   return a;
+}
+
+float gearFactor(int gear) {
+  return std::pow(1.1f, float(std::clamp(gear, 1, kGears) - kNeutralGear));
 }

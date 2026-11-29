@@ -184,6 +184,8 @@ static void savedWithTheProfile() {
   ps.list[0].rides[5].control = 1;
   ps.list[0].rides[0].control = 2;
   ps.list[0].rides[0].resistance = 45;
+  CHECK(!ps.list[0].gears);  // virtual gears start off
+  ps.list[0].gears = true;
   ps.save();
   Profiles back;
   back.load();
@@ -192,6 +194,51 @@ static void savedWithTheProfile() {
   CHECK(back.list[0].rides[5].control == 1);
   CHECK(back.list[0].rides[0].control == 2 && back.list[0].rides[0].resistance == 45);
   CHECK(back.list[0].rides[1].control == 0 && back.list[0].rides[1].resistance == 30);
+  CHECK(back.list[0].gears);
+}
+
+// Virtual gears: about 10% a gear either side of the bike's own, on hills
+// only; a shift is a change worth sending even on the same grade.
+static void gears() {
+  NEAR(gearFactor(kNeutralGear), 1.0f);
+  NEAR(gearFactor(kNeutralGear + 1), 1.1f);
+  NEAR(gearFactor(kNeutralGear - 1), 1 / 1.1f);
+  CHECK(gearFactor(1) < gearFactor(2) && gearFactor(kGears - 1) < gearFactor(kGears));
+  NEAR(gearFactor(0), gearFactor(1));  // out of range: the end gears
+  NEAR(gearFactor(99), gearFactor(kGears));
+  CHECK(gearFactor(1) > 0.5f && gearFactor(kGears) < 2.0f);
+
+  WorkoutSpec w = defaultSpec(Mode::SweetSpot);
+  Course c = firstStage(w);
+  ControlInput in;
+  in.course = &c;
+  in.ftp = 200;
+  in.s = middleOf(c, [](const Segment& s) { return s.effort; });
+  // Gears off: the bike's own.
+  NEAR(trainerAsk(in).gear, 1.0f);
+  in.gear = 9;
+  TrainerAsk hard = trainerAsk(in);
+  CHECK(hard.kind == TrainerAsk::Grade);
+  NEAR(hard.gear, gearFactor(9));
+  NEAR(hard.grade, feltGrade(c.gradeAt(in.s), 1));  // the grade itself is untouched
+  in.gear = 8;
+  CHECK(trainerAsk(in).differs(hard));
+  // Paused: a flat road and the bike's own gear, so the pedals turn freely.
+  in.paused = true;
+  NEAR(trainerAsk(in).gear, 1.0f);
+  in.paused = false;
+  // ERG holds the power whatever the gear; resistance is a fixed lever.
+  in.mode = TrainerMode::Erg;
+  CHECK(trainerAsk(in).kind == TrainerAsk::Power);
+  in.s = middleOf(c, [](const Segment& s) { return !s.effort && s.target <= 0; });
+  if (in.s > 0) NEAR(trainerAsk(in).gear, 1.0f);  // ERG's parts without a target
+  in.mode = TrainerMode::Resistance;
+  CHECK(trainerAsk(in).kind == TrainerAsk::Level);
+  // Young riders ride hills, gears and all.
+  in.mode = TrainerMode::Erg;
+  in.young = true;
+  in.gear = 4;
+  NEAR(trainerAsk(in).gear, gearFactor(4));
 }
 
 // Following the asks through a sweet spot session on the stand-in Hub, as
@@ -288,6 +335,7 @@ int main() {
   resistance();
   differs();
   savedWithTheProfile();
+  gears();
   drivesTheHub();
   fakeTrainerRidesTargets();
   if (failures) std::printf("%d failures\n", failures);
