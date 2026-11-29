@@ -3,6 +3,7 @@
 // laptop sits in front of a bike; the mouse works too.
 #pragma once
 #include <future>
+#include <map>
 #include <string>
 
 #include "hud.h"
@@ -27,12 +28,12 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 stickers
   // The sound levels the sound screen changes, and where they're kept.
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Stickers } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -56,6 +57,12 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
+  // Each profile's saved rides, oldest first, read once per visit to the
+  // menus (for young riders' stickers and week strip, rewards.h).
+  std::map<std::string, std::vector<RideSummary>> rides_;
+  const std::vector<RideSummary>& ridesOf(const Profile& p);
+  void stickersScreen();
+  void weekStrip(float y);  // the young rider's week: rides, rest days, today
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

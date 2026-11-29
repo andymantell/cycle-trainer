@@ -116,6 +116,16 @@ just length, steepest hill, difficulty and route, rides up to 90 minutes.
 British Cycling advises no set training sessions until about that age.
 Leaving the age blank counts as an adult.
 
+Riders under 14 also collect stickers for turning up, never for power or
+speed: rides, kilometres, metres climbed (the Eiffel Tower up to Everest),
+hours, weeks in a row with a ride, and weeks with at least two rest days.
+T on the profile screen shows them all, and the results screen shows the
+ones a ride just earned. The ride screen shows the week so far, Monday to
+Sunday, with each day a ride or a rest day, and suggests a rest day after
+three days of riding in a row or when riding would leave fewer than two
+days off in seven (British Cycling's advice for 12 to 14 year olds). It
+only suggests: the ride still starts.
+
 Difficulty is how much of each uphill the rider feels, from 0% (flat) to
 150%; downhills stay as they are. It works like a smart trainer's
 "trainer difficulty": the road on screen doesn't change, only the speed it

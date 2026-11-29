@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "hud.h"
+#include "rewards.h"
 #include "ride_log.h"
 
 class ResultsScreen {
@@ -15,6 +16,11 @@ class ResultsScreen {
   bool frame();
   Feel feel() const { return feel_; }
   std::string strava;  // a line about the Strava upload, set each frame
+  // Riders under 14 (rewards.h): stickers this ride earned, and a line on
+  // the week or tomorrow's rest day. Set after open(); open() clears them.
+  bool young = false;
+  std::vector<int> stickers;
+  std::string weekNote;
 
  private:
   Hud& hud_;
@@ -28,3 +34,6 @@ class ResultsScreen {
 };
 
 std::string clockText(float seconds);  // 4:05 or 1:02:03
+// A sticker (rewards.h) as a round badge at `c`: in its colour once
+// earned, a grey outline until then.
+void drawSticker(const Sticker& s, Vector2 c, float r, bool got, const Hud& hud);

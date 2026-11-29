@@ -444,6 +444,17 @@ int main(int argc, char** argv) {
     }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
+    if (p.young()) {
+      // Stickers for turning up, and whether tomorrow is a rest day (rewards.h).
+      results.young = true;
+      if (keep) {
+        auto rides = loadRides(profiles.ridesDir(p));
+        results.stickers = newStickers(rides);
+        results.weekNote = thisWeek(rides, sum.start + long(sum.seconds)).message;
+      } else {
+        results.weekNote = "Ride for a minute or more and it counts towards your stickers";
+      }
+    }
     sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;
