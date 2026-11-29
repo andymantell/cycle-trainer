@@ -26,12 +26,29 @@ struct Scenery {
   TiledSoup soup{64, true};  // full detail and far stand-ins
   float nearReach = 0;       // full detail kept this far from the road (metres)
   std::map<std::string, int> placed;  // how many of each model stand on the stage (a "_far" twin counts as its own)
+  // On a trail: the trees within a few metres of it (where each stands and
+  // how far out it reaches below head height), and how many ferns, tufts,
+  // stones and stumps crowd its edges.
+  struct Tree {
+    Vector3 pos;
+    float girth;
+  };
+  std::vector<Tree> trees;
+  int undergrowth = 0;
 
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   // (Both send the far layer only: Stage::streamNear sends full detail.)
   void unload();
 };
+
+// How wide a trail's worn line is (the pale dirt the tyres keep bare), and
+// how close to its centre a tree's trunk and low branches may come: room
+// for the handlebars and the ghost riding beside you.
+constexpr float kTrailLine = 0.26f;
+constexpr float kTrailClear = 0.95f;
+// Half the width of an obstacle across a trail (see obstacle.h).
+constexpr float kObstacleHalf = 0.7f;
 
 // Full detail out from the road: always as far as the riding camera sees
 // at its usual zoom (it draws tiles up to about 210 m from the road), then

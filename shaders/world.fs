@@ -20,6 +20,7 @@ uniform vec3 camPos;
 uniform float water;  // 1 while drawing the lakes
 uniform float time;
 uniform float ghost;  // > 0 while drawing the ghost rider: how solid it is
+uniform vec4 peek;    // xyz: the rider; w: metres (0: off). See below.
 uniform float smoothShade;  // 1 while drawing land that has a normal per vertex
 
 out vec4 finalColor;
@@ -58,6 +59,23 @@ float shadow(vec3 n) {
 }
 
 void main() {
+  // Looking down on singletrack in the woods, the trees between the camera
+  // and the rider would hide them: so a tube of clear air is kept along
+  // that line of sight. Only the parts of plants that sway (alpha below 1:
+  // a tree from its trunk's first metre up) are cut, so the trunks' feet
+  // still stand where the trees are, and their shadows still fall.
+  if (peek.w > 0.0 && fragColor.a < 0.995) {
+    vec3 ray = peek.xyz - camPos;
+    float len = length(ray);
+    ray /= len;
+    float along = dot(fragWorld - camPos, ray);
+    if (along < len + 1.0) {
+      float off = length(fragWorld - camPos - ray * along);
+      // A ragged edge, two pixels coarse, rather than a hard circle.
+      float dither = mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 2.0);
+      if (off < peek.w * (0.8 + 0.2 * dither)) discard;
+    }
+  }
   vec3 toCam = camPos - fragWorld;
   vec3 n;
   if (smoothShade > 0.5) {

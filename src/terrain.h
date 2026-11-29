@@ -39,6 +39,7 @@ class Terrain {
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
   Vector3 normalAt(float x, float z) const;
   bool inside(float x, float z, float margin = 0) const;
+  float cell() const { return cell_; }  // the grid's spacing
 
   Landform form;  // what the road passes through: see landform.h
   float minX, maxX, minZ, maxZ;  // the block's extent

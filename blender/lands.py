@@ -103,7 +103,7 @@ def dry_grass(i, far=False):
         for k in range(3):
             a = k * 2.1
             blade(cols[k], (0.1 * math.cos(a), 0.1 * math.sin(a), 0), (0.5 * math.cos(a), 0.5 * math.sin(a), 0.7), 0.5)
-        return save("drygrass_%d_far" % i)
+        return save("dunegrass_%d_far" % i)
     for cx, cy, n, r in ([(0, 0, 13, 0.55)] if i == 0 else [(-0.25, 0.1, 8, 0.42), (0.3, -0.12, 7, 0.36)]):
         for k in range(n):
             a = k * 6.283 / n + rng.uniform(-0.25, 0.25)
@@ -111,7 +111,7 @@ def dry_grass(i, far=False):
             blade(cols[k % 4], (cx + 0.05 * math.cos(a), cy + 0.05 * math.sin(a), 0),
                   (cx + out * math.cos(a), cy + out * math.sin(a), rng.uniform(0.45, 0.85) * (1.5 - out)), 0.075,
                   bend=(0.1 * math.cos(a), 0.1 * math.sin(a), 0.1))
-    save("drygrass_%d" % i)
+    save("dunegrass_%d" % i)
 
 
 def camel():

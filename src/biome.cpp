@@ -16,7 +16,7 @@ Biome alpine() {
   b.sand = hex(0xd8c79a), b.verge = hex(0xc9b48f);
   b.strata[0] = hex(0xb08a63), b.strata[1] = hex(0x96714f), b.strata[2] = hex(0xc4a27a), b.strata[3] = hex(0x8a6a50);
   b.waterTop = hex(0x5fb0d8);
-  b.trailDirt = hex(0x8a6646), b.trailWorn = hex(0xa98560);
+  b.trailDirt = hex(0x775438), b.trailWorn = hex(0xa98560);
   b.trees = {"pine", 3}, b.highTrees = {"pine", 3};
   b.rocks = {"rock", 3}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 0};
   b.light = Light{};
@@ -53,7 +53,7 @@ Biome canyon() {
   b.trees = {"cactus", 2}, b.highTrees = {"cactus", 2}, b.forest = 0.22f;
   b.rocks = {"redrock", 3}, b.cover = {"scrub", 2}, b.house = {"adobe", 0}, b.animal = {};
   b.clouds = 5;
-  b.trailDirt = hex(0xb86a42), b.trailWorn = hex(0xd08a5a);
+  b.trailDirt = hex(0xa85c38), b.trailWorn = hex(0xd08a5a);
   b.light.sunDir = {-0.5f, 0.7f, -0.5f};
   b.light.sunColor = {1.75f, 1.42f, 1.05f};
   b.light.skyColor = {0.42f, 0.55f, 0.74f};
@@ -70,7 +70,7 @@ Biome winter() {
   b.sand = hex(0xd5dde4), b.verge = hex(0xb8b2a8);
   b.waterTop = hex(0xbfe0ee);
   b.snowy = true, b.frozen = true, b.snowLine = -2000;
-  b.trailDirt = hex(0x9c8f80), b.trailWorn = hex(0xb8ab9a);
+  b.trailDirt = hex(0x8c7f70), b.trailWorn = hex(0xb8ab9a);
   b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 0.85f;
   b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
   b.light.sunDir = {-0.62f, 0.42f, -0.6f};
@@ -151,7 +151,7 @@ Biome dunes() {
   b.relief = 0.45f, b.mountains = 0.22f, b.lakes = 0.42f, b.dunes = true, b.oasis = 7;
   b.snowLine = 3000, b.treeLine = 600;
   b.trees = {"datepalm", 2}, b.highTrees = {"datepalm", 2}, b.forest = 1.0f;
-  b.rocks = {"sandrock", 3}, b.cover = {"drygrass", 2}, b.house = {"kasbah", 0}, b.animal = {"camel", 0};
+  b.rocks = {"sandrock", 3}, b.cover = {"dunegrass", 2}, b.house = {"kasbah", 0}, b.animal = {"camel", 0};
   b.animalScale = 1.0f;
   b.clouds = 2;
   b.trailDirt = hex(0xb98e58), b.trailWorn = hex(0xd4b07a);
@@ -241,7 +241,7 @@ std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed) {
     bool up = u(rng) < 0.5f;
     while (left > 0) {
       // A pair: the same length steeper then easier (or the other way).
-      float piece = 40 + 120 * u(rng);
+      float piece = 30 + 85 * u(rng);
       if (left < 2 * piece + 60) piece = left / 2;
       if (piece < 25) {  // too short to split: keep it as it is
         Segment t = s;
@@ -249,7 +249,7 @@ std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed) {
         out.push_back(t);
         break;
       }
-      float j = 1.0f + 2.5f * u(rng);
+      float j = 1.5f + 3.0f * u(rng);
       // Keep both halves inside what a trainer can sensibly do.
       j = std::min({j, 15.0f - s.grade, s.grade + 12.0f});
       j = std::max(0.0f, j);

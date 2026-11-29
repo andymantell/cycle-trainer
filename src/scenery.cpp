@@ -53,34 +53,102 @@ float faceYaw(Vector3 dir) { return std::atan2(dir.x, dir.z); }
 // The yaw that turns a model's +X along dir.
 float alongYaw(Vector3 dir) { return std::atan2(-dir.z, dir.x); }
 
-// A mountain bike trail: packed dirt with a paler worn line, the outside
-// of each switchback banked up into a berm.
+// How far (x, z) is from the trail's centre line, exactly: the land's own
+// figure is read off its grid, which is too coarse within a few metres of
+// a line a foot wide.
+float trailDist(const Road& road, const Terrain& t, float x, float z) {
+  float best = 1e9f;
+  const float e = t.cell() * 0.5f;
+  const int n = int(road.pts.size());
+  for (float dx : {-e, e})
+    for (float dz : {-e, e}) {
+      int mid = int(std::lround(t.roadSAt(x + dx, z + dz) + road.lead));
+      for (int i = std::max(0, mid - 14); i < std::min(n - 1, mid + 14); i++) {
+        Vector3 a = road.pts[size_t(i)].pos, b = road.pts[size_t(i) + 1].pos;
+        float abx = b.x - a.x, abz = b.z - a.z;
+        float f = std::clamp(((x - a.x) * abx + (z - a.z) * abz) / std::max(1e-6f, abx * abx + abz * abz), 0.0f, 1.0f);
+        best = std::min(best, std::hypot(x - a.x - abx * f, z - a.z - abz * f));
+      }
+    }
+  return best;
+}
+
+// How far out from its foot a model reaches below head height at this
+// scale: a broadleaf's trunk, but a pine's lowest boughs.
+float girth(const std::string& name, float scale) {
+  float r = 0;
+  for (const Vector3& v : part(name).pos)
+    if (v.y * scale < 2.2f) r = std::max(r, std::hypot(v.x, v.z) * scale);
+  return r;
+}
+
+// A trail's packed dirt, and the paler line the tyres keep bare.
+// (Each biome has its own: biome.h.)
 Color trailDirt(const Biome& b) { return b.trailDirt; }
 Color trailWorn(const Biome& b) { return b.trailWorn; }
 
+// Singletrack: a line of dirt worn about a foot wide, pale down the
+// middle where the tyres run and dark soil at its ragged edges, with the
+// ground coming right up to it. It is its own ribbon laid on the land (the
+// land's triangles are metres across, far too big to draw it), its
+// shoulders sloping down under the turf so no edge floats. The outside of
+// each switchback is banked up into a berm. Over a bridge the deck's
+// planks are the trail.
 void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
-  const float hw = road.width / 2;
   Color dirt = trailDirt(b), worn = trailWorn(b);
-  auto lift = [](Vector3 p, float y) { return Vector3{p.x, p.y + y, p.z}; };
-  for (size_t i = 0; i + 2 < road.pts.size(); i += 2) {
-    const RoadPoint &a = road.pts[i], &c = road.pts[i + 2];
-    if (!t.inside(a.pos.x, a.pos.z, hw + 0.5f) || !t.inside(c.pos.x, c.pos.z, hw + 0.5f)) continue;
-    // Bank: the outside edge rises with the hairpin weight.
-    auto edge = [&](const RoadPoint& p, float off) {
-      float bank = p.outside != 0 && off * float(p.outside) > 0 ? p.hairpin * 0.7f * std::fabs(off) / hw : 0.0f;
-      return lift(Vector3Add(p.pos, Vector3Scale(p.right, off)), 0.04f + bank);
+  // The shoulders: soil with the ground's own colour worked in.
+  Color turf = mix3(dirt, b.snowy ? b.snow : b.grassDark, b.terraces ? 0.25f : 0.6f);
+  // The cross-section at a road point, by offsets to the right of the centre line.
+  struct Section {
+    Vector3 p[8];  // left foot, left crest (a berm's), soil, worn | worn, soil, right crest, right foot
+    float berm;    // how much of a berm (0..1), and on which side
+    int outside;
+  };
+  auto section = [&](size_t k) {
+    const RoadPoint& rp = road.pts[k];
+    auto at = [&](float off, float y) {
+      Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
+      p.y += y;
+      return p;
     };
+    float f = float(k);
+    // The worn line stays under the wheels, narrowing and widening a little;
+    // the soil either side of it comes and goes.
+    float mid = 0.03f * noise2(f / 9.0f, 0.5f, 77), w = kTrailLine / 2 + 0.025f * noise2(f / 6.0f, 2.5f, 78);
+    float sl = 0.06f + 0.05f * noise2(f / 3.5f, 4.5f, 79), sr = 0.06f + 0.05f * noise2(f / 3.5f, 6.5f, 80);
+    Section sec;
+    sec.berm = rp.outside != 0 ? rp.hairpin : 0.0f;
+    sec.outside = rp.outside;
+    float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
+    sec.p[0] = at(-(mid + w + sl + 0.55f + 0.75f * bl), -0.22f);
+    sec.p[1] = at(-(mid + w + sl + 0.22f + 0.55f * bl), -0.05f + 0.5f * bl);
+    sec.p[2] = at(mid - w - sl, 0.015f);
+    sec.p[3] = at(mid - w, 0.04f);
+    sec.p[4] = at(mid + w, 0.04f);
+    sec.p[5] = at(mid + w + sr, 0.015f);
+    sec.p[6] = at(mid + w + sr + 0.22f + 0.55f * br, -0.05f + 0.5f * br);
+    sec.p[7] = at(mid + w + sr + 0.55f + 0.75f * br, -0.22f);
+    return sec;
+  };
+  for (size_t i = 0; i + 1 < road.pts.size(); i++) {
+    const RoadPoint& a = road.pts[i];
+    if (!t.inside(a.pos.x, a.pos.z, 2.5f) || !t.inside(road.pts[i + 1].pos.x, road.pts[i + 1].pos.z, 2.5f)) continue;
+    if (t.form.bridgeAt(float(i) - road.lead + 0.5f)) continue;
+    Section A = section(i), C = section(i + 1);
     float var = 0.9f + 0.18f * hash01(int(i), 9, 5);
+    // A berm's face is bare dirt; otherwise the shoulders are turf.
+    Color left = mix3(turf, dirt, std::min(1.0f, (A.outside < 0 ? A.berm : 0.0f) * 1.5f));
+    Color right = mix3(turf, dirt, std::min(1.0f, (A.outside > 0 ? A.berm : 0.0f) * 1.5f));
     Soup s;
-    // The worn line wanders across the trail and narrows and widens.
-    auto line = [&](size_t k, float side) {
-      float m = 0.45f * noise2(float(k) / 30.0f, 0.5f, 77), w = 0.22f + 0.12f * noise2(float(k) / 11.0f, 2.5f, 78);
-      return m + side * w;
-    };
-    float al = line(i, -1), ar = line(i, 1), cl = line(i + 2, -1), cr = line(i + 2, 1);
-    s.quad(edge(a, -hw), edge(c, -hw), edge(c, cl), edge(a, al), shade(dirt, var));
-    s.quad(edge(a, ar), edge(c, cr), edge(c, hw), edge(a, hw), shade(dirt, var * 0.97f));
-    s.quad(edge(a, al), edge(c, cl), edge(c, cr), edge(a, ar), shade(worn, var));
+    // (Only a berm has a crest; elsewhere the shoulder is one face down to its foot.)
+    bool bl = A.outside < 0 && std::max(A.berm, C.berm) > 0.02f, br = A.outside > 0 && std::max(A.berm, C.berm) > 0.02f;
+    if (bl) s.quad(A.p[0], C.p[0], C.p[1], A.p[1], shade(left, var * 0.94f)), s.quad(A.p[1], C.p[1], C.p[2], A.p[2], shade(left, var));
+    else s.quad(A.p[0], C.p[0], C.p[2], A.p[2], shade(left, var));
+    s.quad(A.p[2], C.p[2], C.p[3], A.p[3], shade(dirt, var));
+    s.quad(A.p[3], C.p[3], C.p[4], A.p[4], shade(worn, var));
+    s.quad(A.p[4], C.p[4], C.p[5], A.p[5], shade(dirt, var * 0.97f));
+    if (br) s.quad(A.p[5], C.p[5], C.p[6], A.p[6], shade(right, var)), s.quad(A.p[6], C.p[6], C.p[7], A.p[7], shade(right, var * 0.94f));
+    else s.quad(A.p[5], C.p[5], C.p[7], A.p[7], shade(right, var));
     putBoth(out, a.pos, s);
   }
 }
@@ -342,7 +410,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
   for (float s = road.first() + 2; s < road.last() - 2; s += 5) {
     if (u(rng) > 0.35f) continue;
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
-    Vector3 p = beside(s, side, hw + 0.25f + 0.9f * u(rng));
+    Vector3 p = beside(s, side, 0.55f + 0.9f * u(rng));
     if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(s, 2)) continue;
     p.y = t.heightAt(p.x, p.z) - 0.05f;
     put(B.rocks.pick(u(rng)), place(p, u(rng) * 6.283f, 0.18f + 0.22f * u(rng)), p);
@@ -361,7 +429,8 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     if (!t.inside(rp.pos.x, rp.pos.z, hw + 1)) continue;
     Vector3 p = rp.pos;
     p.y += 0.06f;
-    put("boardwalk", place(p, alongYaw(rp.forward), 1.05f), p);
+    // (The model is 2 m wide: two planks' width is plenty for singletrack.)
+    put("boardwalk", MatrixMultiply(MatrixScale(1.05f, 1.05f, 0.42f), place(p, alongYaw(rp.forward))), p);
   }
 }
 
@@ -369,7 +438,10 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
 // trail, pitched with it; the rollers heaped up out of the trail's own
 // dirt; and a warning post a few seconds before each.
 void trailObstacles(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup) {
-  const float hw = road.width / 2;
+  // An obstacle is wider than the worn line it sits across, but no wider
+  // than the gap in the trees (kTrailClear): the models, made 2.2 m wide,
+  // are narrowed to fit, and a roller's hump is this far across each way.
+  const float hw = kObstacleHalf;
   for (const Obstacle& o : c.obstacles) {
     Vector3 p0 = road.at(o.at).pos, p1 = road.at(o.at + o.length).pos;
     if (!t.inside(p0.x, p0.z, 3) || !t.inside(p1.x, p1.z, 3)) continue;
@@ -382,6 +454,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     m.m4 = up.x, m.m5 = up.y, m.m6 = up.z;
     m.m8 = right.x, m.m9 = right.y, m.m10 = right.z;
     m.m12 = p0.x, m.m13 = p0.y + 0.04f, m.m14 = p0.z;  // on the trail's surface
+    Matrix narrow = MatrixMultiply(MatrixScale(1, 1, kObstacleHalf / 1.1f), m);
     if (o.kind == ObstacleKind::Rollers) {
       // Humps of packed dirt across the whole trail, their sides spilling
       // out past its edges; the worn line runs on over the top.
@@ -395,7 +468,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
         if (i + 1 == int(o.length)) h1 = -0.03f;
         // Painted light: the faces that tip towards the sky are brightest.
         float tip = 1.06f - 0.5f * std::fabs(h1 - h0), var = 0.97f + 0.06f * hash01(i, int(o.at), 3);
-        const float in = 0.34f, out = hw + 0.75f;
+        const float in = kTrailLine / 2 + 0.03f, out = hw + 0.6f;
         s.quad(at(x0, -hw, h0), at(x1, -hw, h1), at(x1, -in, h1), at(x0, -in, h0), shade(dirt, tip * var));
         s.quad(at(x0, -in, h0), at(x1, -in, h1), at(x1, in, h1), at(x0, in, h0), shade(worn, tip * var));
         s.quad(at(x0, in, h0), at(x1, in, h1), at(x1, hw, h1), at(x0, hw, h0), shade(dirt, tip * var * 0.97f));
@@ -409,12 +482,12 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     } else {
       std::string name = obstacleModel(o.kind);
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
-      putModel(soup, name, m, p0);
+      putModel(soup, name, narrow, p0);
     }
     // The warning: on the left, where the waymarkers aren't.
     const float ws = o.at - 26;
     RoadPoint rp = road.at(ws);
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -(hw + 0.55f)));
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -0.8f));
     if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(ws, 3)) continue;
     p.y = std::min(t.heightAt(p.x, p.z), rp.pos.y);
     putModel(soup, "trail_warn", place(p, faceYaw(Vector3Negate(rp.forward))), p);
@@ -426,7 +499,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
 // road; for a trail, timber with a handrail on trestles.
 void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome& B, bool trail, TiledSoup& out) {
   const float hw = road.width / 2;
-  const float ow = hw + (trail ? 0.35f : 0.95f);          // the deck's edge
+  const float ow = trail ? 0.62f : hw + 0.95f;            // the deck's edge
   const float slab = trail ? 0.3f : 0.9f;                 // the deck's thickness at its thinnest
   const float wallH = trail ? 1.0f : 0.95f, wallT = trail ? 0.1f : 0.4f;
   Color stone = trail ? hex(0x8a6a48) : mix3(B.rockA, hex(0xcfc6b4), B.id == BiomeId::Coast ? 0.7f : 0.35f);
@@ -454,7 +527,8 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
     Soup s;
     float u0 = soffit(s0 + 0.01f), u1 = soffit(s1 - 0.01f);
     for (float side : {-1.0f, 1.0f}) {
-      float e = side * ow, in = side * (ow - wallT), k = side * hw;
+      // (A trail's deck is planks right across: there's no dirt on it.)
+      float e = side * ow, in = side * (ow - wallT), k = trail ? 0.0f : side * hw;
       // The deck beside the road, the parapet (inner face, top, outer face), and the side down to the arch.
       s.quad(at(s0, k, 0.02f), at(s1, k, 0.02f), at(s1, in, 0.02f), at(s0, in, 0.02f), stone);
       if (trail) {
@@ -578,12 +652,32 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     return t.roadDistAt(x, z) < hw + kFullDetail || !hasPart(name + "_far") ? name : name + "_far";
   };
 
+  // A tree of the biome's kind for this height, unless (on a trail) its
+  // trunk or low boughs would be in the rider's way.
+  auto plant = [&](Vector3 p, float r, float sc, const std::function<std::string(const std::string&, float, float)>& pick) {
+    bool lowland = p.y < t.treeLine - 140 || p.y < t.waterY + 40;
+    std::string kind;
+    if (B.id == BiomeId::Alpine)
+      kind = lowland && r < 0.35f ? "tree_" + std::to_string(int(r * 10) % 3) : "pine_" + std::to_string(int(r * 97) % 3);
+    else if (B.id == BiomeId::Coast)
+      kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
+    else
+      kind = (lowland ? r < 0.7f : r < 0.3f) ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
+    if (p.y > t.treeLine - 30) sc *= 0.75f;  // stunted high up
+    if (trail && t.roadDistAt(p.x, p.z) < 9) {
+      float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc);
+      if (d < kTrailClear + g) return;
+      if (d < 12) out.trees.push_back({p, g});
+    }
+    put(pick(kind, p.x, p.z), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, 0.92f + 0.16f * r, true);
+  };
+
   // Trees: forests in patches, thinning out to nothing at the tree line.
   for (float z = t.minZ; z < t.maxZ; z += 5.5f)
     for (float x = t.minX; x < t.maxX; x += 5.5f) {
       int ix = int(std::lround(x)), iz = int(std::lround(z));
       float px = x + (hash01(ix, iz, seed) - 0.5f) * 5, pz = z + (hash01(ix, iz, seed + 1) - 0.5f) * 5;
-      if (!t.inside(px, pz, 2.5f) || !clear(px, pz, trail ? 1.6f : 3.5f)) continue;
+      if (!t.inside(px, pz, 2.5f) || (!trail && !clear(px, pz, 3.5f))) continue;
       Vector3 p = ground(px, pz);
       if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;  // (not in a stream)
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
@@ -610,17 +704,78 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
-      bool lowland = p.y < t.treeLine - 140 || p.y < t.waterY + 40;
-      std::string kind;
-      if (B.id == BiomeId::Alpine)
-        kind = lowland && r < 0.35f ? "tree_" + std::to_string(int(r * 10) % 3) : "pine_" + std::to_string(int(r * 97) % 3);
-      else if (B.id == BiomeId::Coast)
-        kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
-      else
-        kind = (lowland ? r < 0.7f : r < 0.3f) ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
-      if (p.y > t.treeLine - 30) sc *= 0.75f;  // stunted high up
-      put(lod(kind, px, pz), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, 0.92f + 0.16f * r, true);
+      plant(p, r, sc, lod);
     }
+
+  // Singletrack runs through the trees, not past them: more of them right
+  // beside it wherever there's forest, and in the woods a wall of trunks
+  // a couple of metres either side, with ferns, grass, stumps and stones
+  // crowding the worn line.
+  if (trail) {
+    std::mt19937 trng(seed + 555);
+    auto woodsAt = [&](float s) { return F.weight(Setting::Woods, s); };
+    auto openAt = [&](float s) { return F.weight(Setting::Ridge, s) + F.weight(Setting::Village, s); };
+    auto forestAt = [&](float x, float z) {
+      return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * std::min(1.0f, B.forest);
+    };
+    auto full = [](const std::string& name, float, float) { return name; };
+    for (float s = road.first() + 3; s < road.last() - 3; s += 1.25f)
+      for (float side : {-1.0f, 1.0f}) {
+        float r0 = u(trng), r1 = u(trng), r2 = u(trng), r3 = u(trng);
+        if (F.bridgeAt(s, 3)) continue;
+        RoadPoint rp = road.at(s);
+        float off = kTrailClear + 0.3f + 6.5f * r1 * r1;
+        float px = rp.pos.x + rp.right.x * side * off, pz = rp.pos.z + rp.right.z * side * off;
+        if (!t.inside(px, pz, 2.5f)) continue;
+        Vector3 p = ground(px, pz);
+        if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;
+        float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
+        float want = std::max(0.16f * forestAt(px, pz), 0.5f * woodsAt(s)) * (1 - 0.8f * openAt(s));
+        if (r0 > want * alt * treeDensity) continue;
+        plant(p, r2, 0.75f + 0.6f * r3, full);
+      }
+
+    // Green things where the grass is green; dry grass on sand, snow and rock.
+    const bool lush = !B.snowy && !B.terraces && B.grassA.g > B.grassA.r;
+    const std::string fern = B.id == BiomeId::Autumn ? "bracken_" : "fern_", tuft = lush ? "tuft_" : "drygrass_";
+    const float thin = std::min(1.0f, treeDensity);
+    for (float s = road.first() + 2; s < road.last() - 2; s += 0.8f)
+      for (float side : {-1.0f, 1.0f}) {
+        float r0 = u(trng), r1 = u(trng), r2 = u(trng), r3 = u(trng);
+        if (F.bridgeAt(s, 1.5f)) continue;
+        RoadPoint rp = road.at(s);
+        float off = 0.5f + 2.6f * r1 * r1;
+        float px = rp.pos.x + rp.right.x * side * off, pz = rp.pos.z + rp.right.z * side * off;
+        if (!t.inside(px, pz, 2.5f)) continue;
+        float woody = std::max(woodsAt(s), forestAt(px, pz));
+        if (r0 > (0.34f + 0.36f * woody) * thin) continue;
+        Vector3 p = ground(px, pz);
+        if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
+        if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
+        bool onObstacle = false;
+        for (const Obstacle& o : c.obstacles) onObstacle |= s > o.at - 1 && s < o.at + o.length + 1 && off < kObstacleHalf + 0.5f;
+        if (onObstacle) continue;
+        // A berm's face is bare.
+        if (rp.hairpin > 0.1f && side * float(rp.outside) > 0 && off < 2.2f) continue;
+        std::string name;
+        float sc = 0.9f + 0.7f * r3;
+        int v = int(r3 * 977) % 2;
+        if (lush && r2 < 0.62f * woody) name = fern + std::to_string(v);
+        else if (r2 < 0.86f) name = tuft + std::to_string(v), sc *= 0.8f + 0.5f * (1 - woody);
+        else if (r2 < 0.93f) {
+          // A stone: the few-triangle one does, at this size.
+          name = B.rocks.pick(r3), sc = 0.12f + 0.2f * r3, p.y -= 0.04f;
+          if (hasPart(name + "_far")) name += "_far";
+        }
+        else if (off < 1.4f) continue;
+        else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
+        else if (r2 < 0.985f && woody > 0.4f && !B.terraces) name = "stump", sc = 0.7f + 0.5f * r3;
+        else continue;
+        // (Too small to need a far stand-in.)
+        soup.at(p).append(part(name), place(p, r1 * 40, sc), 0.92f + 0.16f * r0, false);
+        out.undergrowth++;
+      }
+  }
 
   // Rocks on steep ground and above the trees.
   for (float z = t.minZ; z < t.maxZ; z += 8)
@@ -705,7 +860,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       bool atSummit = c.isClimb() && std::fabs(a - c.summitAt()) < 80;  // the arch is there
       if (seg.effort != prevEffort && a > 5 && !atSummit) {
         RoadPoint rp = road.at(a);
-        put(seg.effort ? "gantry_red" : "gantry_blue", place(rp.pos, faceYaw(rp.right)), rp.pos);
+        // (Over singletrack, a small one: just wide enough to ride through.)
+        put(seg.effort ? "gantry_red" : "gantry_blue", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
       }
       prevEffort = seg.effort;
       a += seg.length;
@@ -716,12 +872,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   for (size_t i = 0; i < road.pts.size(); i += 4) {
     const RoadPoint& rp = road.pts[i];
     if (rp.hairpin < 0.55f || rp.outside == 0) continue;
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (hw + 0.7f)));
+    // (A trail's berm is banked up outside the worn line: its boards hold the top of it.)
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (trail ? 1.15f : hw + 0.7f)));
     if (!t.inside(p.x, p.z, 2)) continue;
     p.y = rp.pos.y - 0.05f;
     if (trail) {
       if (i % 8) continue;  // a timber edge every other few metres round the berm
-      p.y += 0.5f * rp.hairpin;
+      p.y += 0.42f * rp.hairpin;
       put("bermboard", place(p, alongYaw(rp.forward)), p);
     } else {
       put("barrier", place(p, alongYaw(rp.forward)), p);

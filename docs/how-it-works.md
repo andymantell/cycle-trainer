@@ -129,7 +129,7 @@ laptop will say.
 | `src/meshes.*`, `src/view.*` | Models as GPU meshes, scenery tiles, their far stand-ins and view culling |
 | `tools/stage_stats.cpp` | What each kind of stage puts on the GPU, before and after level of detail |
 | `src/sheet.*` | `--view models`: a sheet of any models, lit as in the game, for checking them |
-| `blender/assets.py`, `blender/biomes.py`, `blender/lands.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
+| `blender/assets.py`, `blender/biomes.py`, `blender/lands.py`, `blender/woods.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
 
 The look is a tilt-shift diorama: low-poly, flat-shaded, a long lens
 looking down at the mountain, with the blur band on the rider. Each stage
@@ -143,8 +143,10 @@ on to a hazy horizon, which you see in the overview and at the start.
 
 Every model is made by `blender/assets.py` (the alpine set, the road bike
 and its rider), `blender/biomes.py` (the next six biomes, trail furniture,
-the mountain bike) or `blender/lands.py` (the biomes since: desert dunes), so they can be changed and rebuilt rather than edited
-by hand. They run in Blender, or in plain Python with the `bpy` wheel:
+the mountain bike), `blender/lands.py` (the biomes since: desert dunes) or
+`blender/woods.py` (the ferns, grass and stumps along a trail), so they can
+be changed and rebuilt rather than edited by hand. They run in Blender, or
+in plain Python with the `bpy` wheel:
 
 ```bash
 blender -b --factory-startup -P blender/assets.py -- assets/models [names...]

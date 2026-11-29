@@ -49,8 +49,9 @@ to license or download.
   gears** on hills rides: twelve gears on Up and Down.
 - **Eight biomes and two bikes.** Alpine, autumn woods, red rock canyon,
   winter, coast, Tuscan hills, highland moor and desert dunes, or Mixed
-  for a new one each stage. Every biome can be ridden on either bike. A mountain bike rides dirt singletrack with switchbacks,
-  berms, waymarkers and boardwalks.
+  for a new one each stage. Every biome can be ridden on either bike. A
+  mountain bike rides narrow singletrack winding through the woods, with
+  switchbacks, berms, waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
   rider, and first person.
 - **Sound made in code.** Each biome's ambience, the bike (air, tyres,
@@ -297,11 +298,17 @@ used, and it can be set on the profile's edit screen.
 round again. A climb outside the Alps gets a name to match (Lizard Butte,
 Passo del Grano, Black Fell...).
 
-The **mountain bike** rides a dirt singletrack instead of the road:
-twistier, with tight switchbacks and berms on the climbs, a trailhead
+The **mountain bike** rides singletrack instead of the road: a line of
+dirt worn a foot wide that weaves through the trees, with ferns, grass
+and stumps crowding its edges and the woods closing in around it,
+tight switchbacks and berms on the climbs, plank bridges, a trailhead
 board at each stage, waymarkers in trail-centre colours (green, blue, red,
 black by the steepest 50 m ahead) and boardwalk over wet ground. Climbs
-come in steeper and easier pitches with the same total climbing. Dirt
+come in short steeper and easier pitches with the same total climbing.
+From the diorama camera the trees between you and the rider are cut away,
+so the rider is never lost in the woods.
+
+![Singletrack through the woods: chase, first person and the diorama](docs/shots/singletrack.jpg) Dirt
 and an upright position cost more watts, so the same effort covers less
 ground, and timed efforts are sized for it.
 

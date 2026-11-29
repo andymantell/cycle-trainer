@@ -46,6 +46,10 @@ struct CamShot {
   float fovy = kDioramaFov;
 };
 
+// Over singletrack the diorama keeps its line of sight to the rider clear
+// of trees for this many metres round it.
+constexpr float kPeekRadius = 2.6f;
+
 // Height of the ground at (x, z), to keep the chase camera above it.
 using GroundFn = std::function<float(float, float)>;
 
