@@ -36,7 +36,7 @@ add_executable(trainer
   src/main.cpp
   src/course.cpp
   src/road.cpp
-  src/terrain.cpp
+  src/terrain.cpp src/landform.cpp
   src/scenery.cpp
   src/meshes.cpp
   src/rider.cpp
@@ -124,11 +124,18 @@ target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/exte
 target_link_libraries(models_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(models_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME models COMMAND models_test)
-add_executable(world_test test/world_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+add_executable(world_test test/world_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(world_test PRIVATE src)
 target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
+
+# What the road passes through: balconies, gorges, ridges, woods, villages, bridges.
+add_executable(landform_test test/landform_test.cpp src/landform.cpp src/biome.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(landform_test PRIVATE src)
+target_link_libraries(landform_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(landform_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME landform COMMAND landform_test)
 
 add_executable(upload_queue_test test/upload_queue_test.cpp)
 target_include_directories(upload_queue_test PRIVATE src)
@@ -229,14 +236,14 @@ target_compile_definitions(sound_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_D
 add_test(NAME sound COMMAND sound_test)
 
 # How many vertices each kind of stage makes (no window needed).
-add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp
+add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(stage_stats PRIVATE src)
 target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Level of detail and the per-stage GPU budget, on real stages (no window).
-add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp
+add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(lod_test PRIVATE src)
 target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
@@ -245,7 +252,7 @@ add_test(NAME lod COMMAND lod_test)
 
 # The chase and first-person cameras on a real road (no window).
 add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp
-               src/terrain.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+               src/terrain.cpp src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(camera_test PRIVATE src)
 target_link_libraries(camera_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(camera_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
