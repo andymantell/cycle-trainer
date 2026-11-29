@@ -1,5 +1,6 @@
 #!/bin/sh
-# Puts the latest release on this computer, ready to update itself:
+# Puts the latest release on this computer, ready to update itself, once
+# it has checked the release is signed with our key:
 #
 #   curl -fsSL https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh | sh
 #
@@ -10,8 +11,12 @@ REPO=andymantell/cycle-trainer
 ASSET=cycle-trainer-linux-x86_64.tar.gz
 ROOT=${CYCLE_TRAINER_HOME:-$HOME/cycle-trainer}
 API=${CYCLE_TRAINER_API:-https://api.github.com}
+# The public keys releases are signed with: the same list as
+# src/release_key.h (a test checks they match), one per line.
+KEYS=${CYCLE_TRAINER_KEYS:-"
+"}
 
-for tool in curl tar sha256sum; do
+for tool in curl tar sha256sum openssl base64; do
   command -v "$tool" >/dev/null || { echo "install: needs $tool" >&2; exit 1; }
 done
 
@@ -29,6 +34,19 @@ echo "Downloading $tag..."
 curl -fSL --progress-bar -o "$tmp/$ASSET" "$url"
 curl -fsSL -o "$tmp/$ASSET.sha256" "$url.sha256"
 (cd "$tmp" && sha256sum -c "$ASSET.sha256" >/dev/null) || { echo "install: checksum mismatch" >&2; exit 1; }
+# Signed with one of our keys, for this tarball and this tag (packaging/sign.sh).
+curl -fsSL -o "$tmp/$ASSET.sig" "$url.sig" || { echo "install: $tag isn't signed, so it won't be installed" >&2; exit 1; }
+printf '%s %s %s\n' "$ASSET" "$tag" "$(sha256sum "$tmp/$ASSET" | cut -d' ' -f1)" > "$tmp/signed"
+base64 -d "$tmp/$ASSET.sig" > "$tmp/sig.bin" 2>/dev/null || { echo "install: $tag's signature is damaged" >&2; exit 1; }
+signed=""
+for key in $KEYS; do
+  printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$key" > "$tmp/key.pub"
+  if openssl pkeyutl -verify -rawin -pubin -inkey "$tmp/key.pub" -in "$tmp/signed" -sigfile "$tmp/sig.bin" >/dev/null 2>&1; then
+    signed=yes
+    break
+  fi
+done
+[ -n "$signed" ] || { echo "install: $tag isn't signed with the release key, so it won't be installed" >&2; exit 1; }
 
 rm -rf "$ROOT/versions/.$tag.partial"
 mkdir -p "$ROOT/versions/.$tag.partial"

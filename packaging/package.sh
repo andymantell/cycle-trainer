@@ -1,7 +1,8 @@
 #!/bin/sh
 # Packs a release: packaging/package.sh <build dir> <out.tar.gz>
-# The tarball holds the game, its data and the launcher, flat, and a
-# .sha256 beside it is what the updater checks the download against.
+# The tarball holds the game, its data and the launcher, flat, with a
+# .sha256 beside it. The Release workflow then signs it (sign.sh), and the
+# .sig is what the updater checks.
 set -eu
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=$1

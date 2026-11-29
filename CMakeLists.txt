@@ -7,7 +7,8 @@
 # raylib 5.5 and nlohmann/json are fetched by CMake. Linux needs the X11 and
 # GL development headers for raylib (libx11-dev libxrandr-dev libxinerama-dev
 # libxcursor-dev libxi-dev libgl1-mesa-dev), libcurl (libcurl4-openssl-dev),
-# and GLib's GIO for talking to BlueZ over D-Bus (libglib2.0-dev).
+# OpenSSL's libcrypto for checking release signatures (libssl-dev), and
+# GLib's GIO for talking to BlueZ over D-Bus (libglib2.0-dev).
 cmake_minimum_required(VERSION 3.20)
 project(cycle_trainer LANGUAGES C CXX)
 
@@ -81,11 +82,12 @@ add_executable(trainer
   src/sound_settings.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
+find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 target_include_directories(trainer PRIVATE src third_party/qrcodegen)
-target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads PkgConfig::GIO)
+target_link_libraries(trainer PRIVATE raylib nlohmann_json::nlohmann_json CURL::libcurl OpenSSL::Crypto Threads::Threads PkgConfig::GIO)
 target_compile_definitions(trainer PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 # meshes.cpp reads the models with raylib's copy of cgltf. Only that file
 # gets raylib's external headers: they include a Windows-only dirent.h.
@@ -150,12 +152,15 @@ add_test(NAME upload_queue COMMAND upload_queue_test)
 
 add_executable(updater_test test/updater_test.cpp src/updater.cpp)
 target_include_directories(updater_test PRIVATE src)
-target_link_libraries(updater_test PRIVATE nlohmann_json::nlohmann_json CURL::libcurl Threads::Threads)
-target_compile_definitions(updater_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(updater_test PRIVATE nlohmann_json::nlohmann_json CURL::libcurl OpenSSL::Crypto Threads::Threads)
+target_compile_definitions(updater_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}"
+  SIGN_SH="${CMAKE_CURRENT_SOURCE_DIR}/packaging/sign.sh")
 add_test(NAME updater COMMAND updater_test)
 
 # The launcher's rollback, with stand-in game builds.
 add_test(NAME launcher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/launcher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/run.sh ${CMAKE_CURRENT_BINARY_DIR}/launcher_test.tmp)
+add_test(NAME install COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/install_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/install.sh
+  ${CMAKE_CURRENT_SOURCE_DIR}/packaging/sign.sh ${CMAKE_CURRENT_SOURCE_DIR}/src/release_key.h ${CMAKE_CURRENT_BINARY_DIR}/install_test.tmp)
 
 add_executable(ride_log_test test/ride_log_test.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)
 target_include_directories(ride_log_test PRIVATE src)

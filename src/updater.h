@@ -10,15 +10,18 @@
 //
 // At start-up, and again now and then while the menus are up (see
 // checkAgain), the game asks GitHub for the latest release. If it is newer
-// than the running build it downloads the release's tarball, checks it
-// against the .sha256 beside it, unpacks it into versions/<tag>/ and points
-// `current` at it, so the next start runs the new version. A build that
+// than the running build it downloads the release's tarball, checks the
+// .sig beside it is a signature by one of the keys in release_key.h of the
+// tarball's SHA-256 and the release's tag, unpacks it into versions/<tag>/
+// and points `current` at it, so the next start runs the new version. An
+// unsigned release, or one signed with any other key, is never installed. A build that
 // isn't laid out like this (one in build/, say) only reports what's out.
 #pragma once
 #include <atomic>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace update {
 
@@ -35,17 +38,26 @@ Version parseVersion(const std::string& s);
 bool newer(const Version& a, const Version& b);
 
 struct Release {
-  std::string tag, assetUrl, sumUrl;
+  std::string tag, assetUrl, sigUrl;
 };
 // From the JSON of GET /repos/{repo}/releases/latest. False if it isn't a
-// release or lacks the asset or its .sha256 (still uploading, perhaps).
+// release or lacks the asset or its .sig (still uploading, perhaps, or a
+// release from before they were signed).
 bool parseRelease(const std::string& json, const std::string& asset, Release& out);
 
 // SHA-256 of bytes, and of a file ("" if it can't be read), in lower-case hex.
 std::string sha256Hex(const std::string& bytes);
 std::string sha256File(const std::string& path);
-// The hash from a sha256sum line ("<hex>  name"), lower-cased; "" if none.
-std::string parseSumFile(const std::string& text);
+
+// What a release's .sig signs: "<asset> <tag> <sha256 hex>\n", the line
+// packaging/sign.sh makes.
+std::string signedText(const std::string& tag, const std::string& sha256);
+// The public keys in release_key.h.
+std::vector<std::string> releaseKeys();
+// Whether `sig` (the .sig file: base64, perhaps with a newline) is an
+// Ed25519 signature of `text` by one of `keys` (each the base64 line of
+// `openssl pkey -pubout`). False for anything malformed.
+bool verifySignature(const std::string& text, const std::string& sig, const std::vector<std::string>& keys);
 
 struct Install {
   bool managed = false;
@@ -69,6 +81,8 @@ class Updater {
   // ended it starts another.
   void start(const std::string& running, const std::string& exe, const std::string& apiBase = "");
   void wait();
+  // The keys a release must be signed with (tests); releaseKeys() otherwise.
+  void setKeys(std::vector<std::string> keys) { keys_ = std::move(keys); }
   State state() const { return state_; }
   std::string latest() const;
   std::string error() const;
@@ -81,6 +95,7 @@ class Updater {
   std::atomic<bool> stop_{false};
   mutable std::mutex m_;
   std::string latest_, error_;
+  std::vector<std::string> keys_ = releaseKeys();
   std::thread t_;
 };
 

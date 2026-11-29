@@ -1,5 +1,6 @@
 // The self-updater without GitHub: versions, the release JSON, SHA-256,
-// installing a tarball into the versions/current/previous layout, and a
+// release signatures (made with packaging/sign.sh, as the Release workflow
+// makes them), installing a tarball into the versions/current/previous layout, and a
 // whole check-download-install run against file:// URLs standing in for
 // the API and the release's assets.
 #include <unistd.h>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "updater.h"
 
@@ -80,17 +82,68 @@ int main() {
   write(tmp / "abc.txt", "abc");
   CHECK(sha256File((tmp / "abc.txt").string()) == sha256Hex("abc"));
   CHECK(sha256File((tmp / "missing").string()).empty());
-  CHECK(parseSumFile("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  x.tar.gz\n") ==
-        sha256Hex("abc"));
-  CHECK(parseSumFile("nope").empty());
+
+  // Signatures. RFC 8032's first Ed25519 example (the empty message), its
+  // public key wrapped as `openssl pkey -pubout` writes one.
+  {
+    std::string rfcKey = "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=";
+    std::string rfcSig =
+        "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw==";
+    CHECK(verifySignature("", rfcSig, {rfcKey}));
+    CHECK(verifySignature("", rfcSig + "\n", {"junk", rfcKey}));  // any listed key will do
+    CHECK(!verifySignature("x", rfcSig, {rfcKey}));
+    CHECK(!verifySignature("", rfcSig, {}));
+    CHECK(!verifySignature("", rfcSig.substr(4), {rfcKey}));
+    CHECK(!verifySignature("", "not base64!", {rfcKey}));
+    CHECK(!verifySignature("", rfcSig, {"MCowBQYDK2VwAyEA"}));
+  }
+  CHECK(signedText("v1.2.0", sha256Hex("abc")) == std::string(kAsset) + " v1.2.0 " + sha256Hex("abc") + "\n");
+  // The game's own build carries a key (a build without one can't update).
+  std::vector<std::string> shipped = releaseKeys();
+  if (shipped.empty()) std::printf("note: src/release_key.h has no key yet\n");
+
+  // packaging/sign.sh with a throwaway key, checked as the updater checks.
+  fs::path keyPem = tmp / "release.pem";
+  CHECK(std::system(("openssl genpkey -algorithm ed25519 -out '" + keyPem.string() + "'").c_str()) == 0);
+  std::string pub;
+  {
+    std::string cmd = "openssl pkey -in '" + keyPem.string() + "' -pubout > '" + (tmp / "release.pub").string() + "'";
+    CHECK(std::system(cmd.c_str()) == 0);
+    std::ifstream f(tmp / "release.pub");
+    std::string line;
+    while (std::getline(f, line))
+      if (line.find("-----") != 0) pub += line;
+  }
+  fs::path otherPem = tmp / "other.pem";
+  CHECK(std::system(("openssl genpkey -algorithm ed25519 -out '" + otherPem.string() + "'").c_str()) == 0);
+  auto sign = [&](const fs::path& tarball, const std::string& tag, const fs::path& key) {
+    std::string cmd = std::string("sh '") + SIGN_SH + "' '" + tarball.string() + "' '" + tag + "' '" + key.string() + "' >/dev/null";
+    CHECK(std::system(cmd.c_str()) == 0);
+    return read(tarball.string() + ".sig");
+  };
+  {
+    write(tmp / "signme.tar.gz", "pretend tarball");
+    std::string sum = sha256File((tmp / "signme.tar.gz").string());
+    std::string sig = sign(tmp / "signme.tar.gz", "v1.2.0", keyPem);
+    CHECK(verifySignature(signedText("v1.2.0", sum), sig, {pub}));
+    CHECK(!verifySignature(signedText("v1.3.0", sum), sig, {pub}));  // an old release passed off as new
+    CHECK(!verifySignature(signedText("v1.2.0", sha256Hex("other")), sig, {pub}));
+    CHECK(!verifySignature(signedText("v1.2.0", sum), sign(tmp / "signme.tar.gz", "v1.2.0", otherPem), {pub}));
+  }
 
   // The release JSON.
   std::string json = R"({"tag_name":"v1.3.0","draft":false,"prerelease":false,"assets":[
     {"name":"cycle-trainer-linux-x86_64.tar.gz","browser_download_url":"https://x/a.tar.gz"},
-    {"name":"cycle-trainer-linux-x86_64.tar.gz.sha256","browser_download_url":"https://x/a.tar.gz.sha256"}]})";
+    {"name":"cycle-trainer-linux-x86_64.tar.gz.sha256","browser_download_url":"https://x/a.tar.gz.sha256"},
+    {"name":"cycle-trainer-linux-x86_64.tar.gz.sig","browser_download_url":"https://x/a.tar.gz.sig"}]})";
   Release r;
   CHECK(parseRelease(json, kAsset, r));
-  CHECK(r.tag == "v1.3.0" && r.assetUrl == "https://x/a.tar.gz" && r.sumUrl == "https://x/a.tar.gz.sha256");
+  CHECK(r.tag == "v1.3.0" && r.assetUrl == "https://x/a.tar.gz" && r.sigUrl == "https://x/a.tar.gz.sig");
+  // A release from before signing (v0.1.0): not one to take.
+  CHECK(!parseRelease(R"({"tag_name":"v0.1.0","assets":[
+    {"name":"cycle-trainer-linux-x86_64.tar.gz","browser_download_url":"https://x/a.tar.gz"},
+    {"name":"cycle-trainer-linux-x86_64.tar.gz.sha256","browser_download_url":"https://x/a.tar.gz.sha256"}]})",
+                      kAsset, r));
   CHECK(!parseRelease(R"({"tag_name":"v1.3.0","assets":[]})", kAsset, r));  // still uploading
   CHECK(!parseRelease(R"({"message":"Not Found"})", kAsset, r));
   CHECK(!parseRelease("not json", kAsset, r));
@@ -132,31 +185,61 @@ int main() {
     Install home = makeInstall(tmp / "home2", "v1.2.0");
     fs::path tarball = makeTarball(tmp, "v2.0.0");
     fs::path api = tmp / "api";
-    auto publish = [&](const std::string& sum) {
-      write(tmp / "dl" / "game.tar.gz.sha256", sum + "  game.tar.gz\n");
+    // `signWith` empty publishes no .sig; `sigTag` is the tag the .sig was made for.
+    auto publish = [&](const fs::path& signWith, const std::string& sigTag = "v2.0.0") {
       fs::create_directories(tmp / "dl");
       fs::copy_file(tarball, tmp / "dl" / "game.tar.gz", fs::copy_options::overwrite_existing);
+      fs::remove(tmp / "dl" / "game.tar.gz.sig");
       std::string url = "file://" + (tmp / "dl" / "game.tar.gz").string();
-      write(api / "repos" / kRepo / "releases" / "latest",
-            std::string(R"({"tag_name":"v2.0.0","assets":[{"name":")") + kAsset + R"(","browser_download_url":")" +
-                url + R"("},{"name":")" + kAsset + R"(.sha256","browser_download_url":")" + url + R"(.sha256"}]})");
+      std::string assets = std::string(R"([{"name":")") + kAsset + R"(","browser_download_url":")" + url + R"("})";
+      if (!signWith.empty()) {
+        sign(tmp / "dl" / "game.tar.gz", sigTag, signWith);
+        assets += std::string(R"(,{"name":")") + kAsset + R"(.sig","browser_download_url":")" + url + R"(.sig"})";
+      }
+      write(api / "repos" / kRepo / "releases" / "latest", R"({"tag_name":"v2.0.0","assets":)" + assets + "]}");
     };
+    auto updater = [&](Updater& u) { u.setKeys({pub}); };
     std::string exe = (fs::path(home.root) / "versions" / "v1.2.0" / "trainer").string();
     std::string base = "file://" + api.string();
 
-    publish(std::string(64, '0'));  // a corrupt download
-    {
+    auto failsAndKeeps = [&](const char* what) {
       Updater u;
+      updater(u);
+      u.start("v1.2.0", exe, base);
+      u.wait();
+      if (u.state() != Updater::State::Failed) std::printf("FAIL: %s was taken\n", what), failures++;
+      CHECK(fs::read_symlink(fs::path(home.root) / "current") == "versions/v1.2.0");
+      CHECK(!fs::exists(fs::path(home.root) / "versions" / "v2.0.0"));
+    };
+    publish(otherPem);
+    failsAndKeeps("a release signed with another key");
+    publish(keyPem, "v1.0.0");
+    failsAndKeeps("a release signed for another tag");
+    {
+      Updater u;  // the right signature, but this copy holds no key
+      u.setKeys({});
+      publish(keyPem);
       u.start("v1.2.0", exe, base);
       u.wait();
       CHECK(u.state() == Updater::State::Failed);
       CHECK(fs::read_symlink(fs::path(home.root) / "current") == "versions/v1.2.0");
     }
     {
+      Updater u;  // no .sig at all: as if there were no release
+      updater(u);
+      publish(fs::path());
+      u.start("v1.2.0", exe, base);
+      u.wait();
+      CHECK(u.state() == Updater::State::UpToDate);
+      CHECK(fs::read_symlink(fs::path(home.root) / "current") == "versions/v1.2.0");
+    }
+    publish(otherPem);
+    {
       // The same updater asked again after a failure looks again (a second
       // start() used to do nothing), and one that's up to date can too.
       Updater u;
-      u.start("v1.2.0", exe, base);  // the corrupt download again
+      updater(u);
+      u.start("v1.2.0", exe, base);  // the badly signed download again
       u.wait();
       CHECK(u.state() == Updater::State::Failed && !u.error().empty());
       u.start("v2.0.0", exe, base);
@@ -171,15 +254,17 @@ int main() {
     CHECK(!checkAgain(Updater::State::UpToDate, 3600) && checkAgain(Updater::State::UpToDate, 6 * 3600));
     CHECK(!checkAgain(Updater::State::Checking, 1e9) && !checkAgain(Updater::State::Downloading, 1e9));
     CHECK(!checkAgain(Updater::State::Installed, 1e9) && !checkAgain(Updater::State::Available, 1e9));
-    publish(sha256File(tarball.string()));
+    publish(keyPem);
     {
       Updater u;  // already up to date
+      updater(u);
       u.start("v2.0.0", exe, base);
       u.wait();
       CHECK(u.state() == Updater::State::UpToDate);
     }
     {
       Updater u;  // a build in build/: says so, touches nothing
+      updater(u);
       u.start("v1.2.0", (tmp / "build" / "trainer").string(), base);
       u.wait();
       CHECK(u.state() == Updater::State::Available);
@@ -188,13 +273,15 @@ int main() {
     write(fs::path(home.root) / "bad-version", "v2.0.0\n");
     {
       Updater u;  // the launcher rolled back from it before
+      updater(u);
       u.start("v1.2.0", exe, base);
       u.wait();
       CHECK(u.state() == Updater::State::UpToDate);
     }
     fs::remove(fs::path(home.root) / "bad-version");
     {
-      Updater u;
+      Updater u;  // signed with the key it holds: installed
+      updater(u);
       u.start("v1.2.0", exe, base);
       u.wait();
       CHECK(u.state() == Updater::State::Installed);

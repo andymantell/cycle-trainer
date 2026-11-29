@@ -1,6 +1,10 @@
 #include "updater.h"
 
+#include "release_key.h"
+
 #include <curl/curl.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -64,9 +68,9 @@ bool parseRelease(const std::string& json, const std::string& asset, Release& ou
     for (auto& a : j["assets"]) {
       std::string name = a.value("name", ""), url = a.value("browser_download_url", "");
       if (name == asset) r.assetUrl = url;
-      if (name == asset + ".sha256") r.sumUrl = url;
+      if (name == asset + ".sig") r.sigUrl = url;
     }
-  if (r.assetUrl.empty() || r.sumUrl.empty()) return false;
+  if (r.assetUrl.empty() || r.sigUrl.empty()) return false;
   out = r;
   return true;
 }
@@ -155,13 +159,84 @@ std::string sha256File(const std::string& path) {
   return s.hex();
 }
 
-std::string parseSumFile(const std::string& text) {
-  std::string h;
-  for (char c : text) {
-    if (std::isxdigit((unsigned char)c)) h += char(std::tolower((unsigned char)c));
-    else break;
+// ---- signatures -----------------------------------------------------------
+
+std::string signedText(const std::string& tag, const std::string& sha256) {
+  return std::string(kAsset) + " " + tag + " " + sha256 + "\n";
+}
+
+std::vector<std::string> releaseKeys() {
+  std::vector<std::string> out;
+  for (const char* k : kReleaseKeys)
+    if (k && *k) out.push_back(k);
+  return out;
+}
+
+namespace {
+
+// Strict base64 (with padding); whitespace at the ends is ignored. False
+// for anything else.
+bool base64Decode(const std::string& in, std::string& out) {
+  size_t b = 0, e = in.size();
+  while (b < e && std::isspace((unsigned char)in[b])) b++;
+  while (e > b && std::isspace((unsigned char)in[e - 1])) e--;
+  if ((e - b) % 4 != 0) return false;
+  out.clear();
+  auto val = [](char c) -> int {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+  };
+  for (size_t i = b; i < e; i += 4) {
+    int v[4];
+    int pad = 0;
+    for (int k = 0; k < 4; k++) {
+      char c = in[i + k];
+      if (c == '=' && i + 4 == e && k >= 2) {
+        v[k] = 0, pad++;
+      } else {
+        if (pad) return false;  // '=' only at the very end
+        v[k] = val(c);
+        if (v[k] < 0) return false;
+      }
+    }
+    uint32_t n = uint32_t(v[0]) << 18 | uint32_t(v[1]) << 12 | uint32_t(v[2]) << 6 | uint32_t(v[3]);
+    out += char(n >> 16);
+    if (pad < 2) out += char(n >> 8 & 0xff);
+    if (pad < 1) out += char(n & 0xff);
   }
-  return h.size() == 64 ? h : "";
+  return true;
+}
+
+bool verifyOne(const std::string& text, const std::string& sig, const std::string& key) {
+  std::string der;
+  if (!base64Decode(key, der)) return false;
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
+  EVP_PKEY* pk = d2i_PUBKEY(nullptr, &p, long(der.size()));
+  if (!pk) return false;
+  bool ok = false;
+  if (EVP_PKEY_id(pk) == EVP_PKEY_ED25519) {
+    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    ok = ctx && EVP_DigestVerifyInit(ctx, nullptr, nullptr, nullptr, pk) == 1 &&
+         EVP_DigestVerify(ctx, reinterpret_cast<const unsigned char*>(sig.data()), sig.size(),
+                          reinterpret_cast<const unsigned char*>(text.data()), text.size()) == 1;
+    EVP_MD_CTX_free(ctx);
+  }
+  EVP_PKEY_free(pk);
+  return ok;
+}
+
+}  // namespace
+
+bool verifySignature(const std::string& text, const std::string& sig, const std::vector<std::string>& keys) {
+  std::string raw;
+  if (!base64Decode(sig, raw) || raw.size() != 64) return false;
+  for (auto& k : keys)
+    if (verifyOne(text, raw, k)) return true;
+  return false;
 }
 
 // ---- the install ----------------------------------------------------------
@@ -407,11 +482,11 @@ void Updater::run(std::string running, std::string exe, std::string apiBase) {
     return state_ = State::UpToDate, void();
   }
 
+  if (keys_.empty()) return fail("this build has no release key, so it can't check an update");
+
   state_ = State::Downloading;
-  std::string sums;
-  if (!fetch(r.sumUrl, &sums, nullptr, 30, &stop_, err)) return fail("couldn't download the checksum (" + err + ")");
-  std::string want = parseSumFile(sums);
-  if (want.empty()) return fail("the checksum file is empty");
+  std::string sig;
+  if (!fetch(r.sigUrl, &sig, nullptr, 30, &stop_, err)) return fail("couldn't download the signature (" + err + ")");
 
   fs::path dl = fs::path(in.root) / ("." + std::string(kAsset) + ".download");
   FILE* f = std::fopen(dl.c_str(), "wb");
@@ -420,7 +495,9 @@ void Updater::run(std::string running, std::string exe, std::string apiBase) {
   std::fclose(f);
   std::error_code ec;
   if (!ok) return fs::remove(dl, ec), fail("download failed (" + err + ")");
-  if (sha256File(dl.string()) != want) return fs::remove(dl, ec), fail("the download didn't match its checksum");
+  // Signed by our key, for this tarball and this tag; nothing else is unpacked.
+  if (!verifySignature(signedText(r.tag, sha256File(dl.string())), sig, keys_))
+    return fs::remove(dl, ec), fail("the download isn't signed with the release key");
 
   bool installed = installTarball(in, r.tag, dl.string(), err);
   fs::remove(dl, ec);

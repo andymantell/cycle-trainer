@@ -250,9 +250,12 @@ it did: `/var/log/unattended-upgrades/`.
 13 is supported until 2030; the release notes for the next one say how.
 
 **The game's own updates** come from this repository's GitHub releases,
-checked against the `.sha256` published with each release. That catches a
-broken download but not someone with access to the GitHub account, so
-keep two-factor sign-in on that account.
+and are only installed if they're signed with the release key, which only
+the Release workflow (through the `RELEASE_SIGNING_KEY` secret) and your
+own safe copy hold. Someone who could replace a release's files can't get
+their build onto the laptop without that key. Someone with full access to
+the GitHub account could still change the workflow or the secret, so keep
+two-factor sign-in on that account.
 
 **At the keyboard.** The automatic login gives whoever is at the laptop
 the rider's account: the game, and a shell with no `sudo`. Your admin

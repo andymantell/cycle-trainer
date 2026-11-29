@@ -98,13 +98,13 @@ also needs OpenGL 3.3, Bluetooth with BlueZ, and an internet connection
 for updates and Strava.
 
 ```bash
-sudo apt install curl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libglib2.0-0 bluez
+sudo apt install curl openssl libcurl4 libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libglib2.0-0 bluez
 curl -fsSL https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh | sh
 ~/cycle-trainer/run.sh
 ```
 
-`install.sh` downloads the latest release from GitHub, checks it against
-its `.sha256`, and unpacks it into `~/cycle-trainer` (or
+`install.sh` downloads the latest release from GitHub, checks it is
+signed with the release key, and unpacks it into `~/cycle-trainer` (or
 `$CYCLE_TRAINER_HOME`). Running it again is safe. If the game needs a
 library the computer doesn't have, it says which.
 
@@ -115,7 +115,7 @@ command a kiosk set-up should launch at login. It opens full screen; add
 **Updates.** At start-up, and every six hours while the menus are up (ten
 minutes after a check that failed), the game asks GitHub for the latest
 release. A newer one downloads in the background, is checked against its
-`.sha256`, and is unpacked into `~/cycle-trainer/versions/`. The menus say
+signature (see [Making a release](#making-a-release)), and is unpacked into `~/cycle-trainer/versions/`. The menus say
 so in the top left, and the new version starts the next time the game
 does, or straight away with **F5**. If a new version fails within 30
 seconds of its first start, `run.sh` goes back to the previous one and
@@ -551,7 +551,7 @@ without the game's window and saves what it prints in
 On Debian 12 or Ubuntu 22.04 or newer:
 
 ```bash
-sudo apt install build-essential cmake ninja-build git libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev dbus
+sudo apt install build-essential cmake ninja-build git libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libssl-dev libglib2.0-dev dbus
 git clone https://github.com/andymantell/cycle-trainer.git && cd cycle-trainer
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
@@ -606,11 +606,29 @@ models, the sound, the trainer protocol, and a map of the source) is in
 
 On GitHub: **Releases › Draft a new release**, create a new tag such as
 `v1.2.0` on `main`, and **Publish release**. The Release workflow
-(`.github/workflows/release.yml`) builds that tag, runs the tests, and
-attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256`, which
-takes a couple of minutes. Installed games pick it up at their next check.
-Tags must be `vMAJOR.MINOR.PATCH` and only go up; pre-releases are
-skipped.
+(`.github/workflows/release.yml`) builds that tag, runs the tests, signs
+it, and attaches `cycle-trainer-linux-x86_64.tar.gz`, its `.sha256` and
+its `.sig`, which takes a couple of minutes. Installed games pick it up at
+their next check. Tags must be `vMAJOR.MINOR.PATCH` and only go up;
+pre-releases are skipped.
+
+**Signing.** The `.sig` is an Ed25519 signature of the line
+`cycle-trainer-linux-x86_64.tar.gz <tag> <sha256>` (`packaging/sign.sh`),
+made with the `RELEASE_SIGNING_KEY` repository secret. The game and
+`install.sh` only take a release signed with a key listed in
+`src/release_key.h` (and the same list in `packaging/install.sh`), so
+someone who could swap the files on a release, but doesn't hold the key,
+can't get their own build onto the laptop. The workflow stops, attaching
+nothing, if the secret is missing or its public half isn't in that list.
+Builds from v0.1.0 only checked the `.sha256`; they take the first signed
+release like any other, and check signatures from then on.
+
+To change the key: make a new one (`openssl genpkey -algorithm ed25519
+-out new.pem`), add its public half (`openssl pkey -in new.pem -pubout`,
+the middle line) to both lists, and publish a release while the secret
+still holds the old key. Then put the new key in the secret and take the
+old one out of the lists. If the key is lost, installed copies can't be
+updated and need `install.sh` run again.
 
 ## What hasn't been tried on real hardware yet
 

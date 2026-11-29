@@ -36,8 +36,9 @@ game="$(pick libcurl4) $(pick libglib2.0-0) $(pick libasound2) libgl1 libx11-6 l
 # A bare X server: Xorg's built-in modesetting driver and Mesa (crocus for
 # the HD 4000), the keyboard and touchpad through libinput, and xset.
 xorg="xserver-xorg-core xserver-xorg-input-libinput xinit xauth x11-xserver-utils libgl1-mesa-dri libglx-mesa0"
-# logind (so X runs without root), sound levels, downloads, updates, firewall.
-base="libpam-systemd dbus alsa-utils curl ca-certificates unattended-upgrades nftables"
+# logind (so X runs without root), sound levels, downloads (and checking
+# their signatures), updates, firewall.
+base="libpam-systemd dbus alsa-utils curl openssl ca-certificates unattended-upgrades nftables"
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $game $xorg $base
 
