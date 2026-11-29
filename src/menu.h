@@ -9,6 +9,7 @@
 #include "profile.h"
 #include "ride_log.h"
 #include "strava_login.h"
+#include "suggest.h"
 #include "synth.h"
 #include "workout.h"
 
@@ -56,6 +57,9 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
+  Suggestion today_;  // what to ride today, from the profile's rides
+  void planToday();
+  void openWorkout();  // to the ride screen, on the card last picked
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

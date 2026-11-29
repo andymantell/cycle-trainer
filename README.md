@@ -116,6 +116,17 @@ just length, steepest hill, difficulty and route, rides up to 90 minutes.
 British Cycling advises no set training sessions until about that age.
 Leaving the age blank counts as an adult.
 
+**Today's ride:** the top of the ride screen suggests what to ride today
+from the profile's saved rides, and T (or a click on it) picks that card.
+An easy day (45 minutes of Rolling hills at 60% difficulty, 30 minutes
+under 14) follows a hard ride yesterday, the first ride, or a week off. A
+rest day follows three days riding in a row, or a ride already today.
+Otherwise it's a hard day: the harder card ridden longest ago, from Sweet
+spot, Over-unders, Intervals, 30/30s, Big climb and Pyramid, or for under
+14s Random and the Col des Marmottes. A ride counts as hard at 85% of FTP
+or more (normalised power), a training load of 75 or more (hours x
+intensity squared x 100), or when it felt too hard.
+
 Difficulty is how much of each uphill the rider feels, from 0% (flat) to
 150%; downhills stay as they are. It works like a smart trainer's
 "trainer difficulty": the road on screen doesn't change, only the speed it
@@ -370,6 +381,7 @@ crowd and every cue.
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
+| `src/suggest.*` | Today's ride, from the rides a profile has done |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |

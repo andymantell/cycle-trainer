@@ -1,0 +1,100 @@
+#include "suggest.h"
+
+#include <algorithm>
+#include <ctime>
+
+#include "profile.h"
+
+namespace {
+
+// The rider's local day number for a unix time.
+long dayOf(long t) {
+  std::time_t tt = t;
+  std::tm tm{};
+  localtime_r(&tt, &tm);
+  // Days from a fixed date, counted in local dates so midnight falls where
+  // the rider sees it.
+  long y = tm.tm_year + 1900, m = tm.tm_mon + 1, d = tm.tm_mday;
+  y -= m <= 2;
+  long era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400;
+  long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy;
+}
+
+std::string cardName(int card) {
+  return card == kClassicCard ? "Col des Marmottes" : modeName(cardMode(card));
+}
+
+// The harder cards, in the order a first go round takes them.
+const std::vector<int> kHardAdult = {5, 7, 2, 8, 0, 6};  // sweet spot, over-unders, intervals, 30/30s, climb, pyramid
+const std::vector<int> kHardYoung = {3, 4};               // random, the Col des Marmottes
+const int kEasyCard = 1;                                  // rolling hills, turned down
+
+}  // namespace
+
+bool hardRide(const RideSummary& r, float ftp) {
+  if (r.feel == Feel::TooHard) return true;
+  if (ftp <= 0 || r.normPower <= 0) return false;
+  const float intensity = r.normPower / ftp;
+  const float load = r.seconds / 3600 * intensity * intensity * 100;  // TSS-style
+  return intensity >= 0.85f || load >= 75;
+}
+
+Suggestion suggestRide(const std::vector<RideSummary>& all, long now, float ftp, bool young) {
+  std::vector<RideSummary> rides;
+  for (auto& r : all)
+    if (worthKeeping(r) && r.start <= now) rides.push_back(r);
+  std::stable_sort(rides.begin(), rides.end(), [](auto& a, auto& b) { return a.start < b.start; });
+
+  const long today = dayOf(now);
+  // Which days had a ride, and which had a hard one, counting back from today.
+  auto rodeOn = [&](long day, bool hardOnly) {
+    for (auto& r : rides)
+      if (dayOf(r.start) == day && (!hardOnly || hardRide(r, ftp))) return true;
+    return false;
+  };
+
+  Suggestion s;
+  auto easy = [&](std::string why) {
+    s.kind = Suggestion::Easy;
+    s.card = kEasyCard;
+    s.minutes = young ? 30 : 45;
+    s.difficulty = 60;
+    s.what = "an easy " + std::to_string(s.minutes) + " min of " + cardName(s.card) + ", turned down";
+    s.why = std::move(why);
+    return s;
+  };
+  auto rest = [&](std::string why) {
+    s.kind = Suggestion::Rest;
+    s.card = -1;
+    s.what = "a rest day";
+    s.why = std::move(why);
+    return s;
+  };
+
+  if (rides.empty()) return easy("no rides yet");
+  if (rodeOn(today, false)) return rest("you've ridden today");
+  int run = 0;  // days in a row with a ride, up to yesterday
+  while (rodeOn(today - 1 - run, false)) run++;
+  if (run >= 3) return rest(std::to_string(run) + " days riding in a row");
+  const long gap = today - dayOf(rides.back().start);
+  if (gap >= 7) return easy("first ride for a week");
+  if (rodeOn(today - 1, true)) return easy("hard yesterday");
+
+  // A hard day: the harder card ridden longest ago (never ridden first).
+  const auto& pool = young ? kHardYoung : kHardAdult;
+  int best = pool[0];
+  long bestWhen = 0;
+  bool first = true;
+  for (int card : pool) {
+    long when = 0;  // when it was last ridden, 0 never
+    for (auto& r : rides)
+      if (r.workout == cardName(card)) when = std::max(when, r.start);
+    if (first || when < bestWhen) best = card, bestWhen = when, first = false;
+  }
+  s.kind = Suggestion::Hard;
+  s.card = best;
+  s.what = "a hard one: " + cardName(best);
+  s.why = gap == 1 ? "easy yesterday" : "after a rest";
+  return s;
+}
