@@ -73,7 +73,7 @@ std::string Profiles::dir() const {
 
 namespace {
 // The profiles in a profiles.json; false if it can't be read as one.
-bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last) {
+bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last, std::string& trainer) {
   std::ifstream in(path);
   if (!in) return false;
   try {
@@ -109,6 +109,7 @@ bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last
       out.push_back(pr);
     }
     last = j.value("last", 0);
+    trainer = j.value("trainer", "");
     list = std::move(out);
     return true;
   } catch (const std::exception&) {
@@ -122,12 +123,12 @@ void Profiles::load() {
   problem.clear();
   const std::string path = dir() + "/profiles.json";
   std::error_code ec;
-  if (std::filesystem::exists(path, ec) && !readProfiles(path, list, last)) {
+  if (std::filesystem::exists(path, ec) && !readProfiles(path, list, last, trainer)) {
     // Damaged (a write cut short, say): keep it to look at, and go back to
     // the copy from before the last save.
     list.clear();
     std::filesystem::rename(path, path + ".damaged", ec);
-    if (readProfiles(path + ".bak", list, last)) {
+    if (readProfiles(path + ".bak", list, last, trainer)) {
       problem = "The profiles file was damaged: using the last good copy";
     } else {
       list.clear();
@@ -163,6 +164,7 @@ bool Profiles::save() {
   std::filesystem::create_directories(dir(), ec);
   json j;
   j["last"] = last;
+  if (!trainer.empty()) j["trainer"] = trainer;
   j["profiles"] = json::array();
   for (auto& p : list) {
     json rides = json::array();

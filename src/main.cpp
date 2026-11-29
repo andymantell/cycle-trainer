@@ -390,7 +390,9 @@ int main(int argc, char** argv) {
   // The real trainer, found and connected in the background.
   std::unique_ptr<FtmsTrainer> hub;
   if (!shotMode && !bench && !args.fake) {
-    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), FtmsTrainer::Options{});
+    FtmsTrainer::Options o;
+    o.prefer = profiles.trainer;  // with two trainers in range, the one ridden last time
+    hub = std::make_unique<FtmsTrainer>(makeBlueZ(), o);
     hub->start();
   }
   bool hubLive = false;
@@ -735,6 +737,7 @@ int main(int argc, char** argv) {
       hubLive = !hubLive;
       haveSent = false;
       if (hubLive) hubSeen = true;
+      if (hubLive && hub->address() != profiles.trainer) profiles.trainer = hub->address(), profiles.save();
       if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
       else hud.toast("Trainer disconnected", "No power until it's back", 4);
       std::printf("%s\n", hub->status().c_str());
