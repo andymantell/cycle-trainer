@@ -70,3 +70,8 @@ inline PowerSource powerSource(bool live, bool everLive) {
 // A ride goes to Strava only if a real trainer made all of its power:
 // any time ridden on the fake trainer keeps it on this computer.
 inline bool realRide(float fakeSeconds) { return fakeSeconds <= 0; }
+
+// Whether the end of a ride writes anything: the ride and its FIT file,
+// the Strava queue, a new FTP. Not a --shot run, whose "ride" is made up
+// for the picture: it must not land in the rider's history or on Strava.
+inline bool storeRide(bool worthKeeping, bool shot) { return worthKeeping && !shot; }
