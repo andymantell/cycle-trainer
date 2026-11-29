@@ -68,8 +68,16 @@ struct Profiles {
   int last = 0;  // the one picked last time
   AppConfig app;
 
+  // A damaged profiles.json is set aside as profiles.json.damaged and the
+  // last good copy (profiles.json.bak) is used, rather than starting again
+  // from one default rider and saving over what was there.
   void load();
-  void save();
+  // False (with `problem` set) if the file couldn't be written; the file
+  // that was there is then left as it was. The one before each save is kept
+  // as profiles.json.bak.
+  bool save();
+  // What went wrong with the last load or save, to show the rider; "" if nothing.
+  std::string problem;
   std::string dir() const;
   // Where a profile's rides are kept (see ride_log.h).
   std::string ridesDir(const Profile& p) const { return dir() + "/rides/" + p.id; }
