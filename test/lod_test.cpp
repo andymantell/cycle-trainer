@@ -239,10 +239,14 @@ void testStages() {
 // to the horizon through a wide lens. Scene and shadow passes, worst frame.
 void testRoadViews() {
   long worst[kCamModes] = {0, 0, 0};
+  // On the road, and on a mountain bike's singletrack, which has trees and
+  // undergrowth crowding it that the road doesn't.
+  for (int bike = 0; bike < 2; bike++)
   for (int b = 0; b < kBiomeCount; b++) {
     WorkoutSpec spec = defaultSpec(Mode::Rolling);
     spec.seed = 7;
     spec.scenery = b + 1;
+    spec.bike = bike;
     Journey j(spec, false);
     auto st = buildStage(j.nextCourse(), 0);
     std::vector<Tile> land = st->terrain->layout(), props = st->scenery.soup.layout();
@@ -253,7 +257,7 @@ void testRoadViews() {
     long biomeWorst[kCamModes] = {0, 0, 0};
     for (float s = 0; s < st->course.length; s += 150) {
       RoadPoint rp = st->road.at(s);
-      Vector3 rider = Vector3Add(rp.pos, Vector3Scale(rp.right, 1.2f));
+      Vector3 rider = Vector3Add(rp.pos, Vector3Scale(rp.right, bike ? 0.0f : 1.2f));
       for (int m = 0; m < kCamModes; m++) {
         Camera3D cam{{0, 0, 0}, {0, 0, 0}, {0, 1, 0}, kDioramaFov, CAMERA_PERSPECTIVE};
         TileView v;
@@ -291,8 +295,8 @@ void testRoadViews() {
         biomeWorst[m] = std::max(biomeWorst[m], n);
       }
     }
-    std::printf("rolling %-8s worst riding frame: diorama %.2fM, chase %.2fM, first person %.2fM vertices\n",
-                biome(BiomeId(b)).key, biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, biomeWorst[2] / 1e6);
+    std::printf("rolling %-8s %-4s worst riding frame: diorama %.2fM, chase %.2fM, first person %.2fM vertices\n",
+                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, biomeWorst[2] / 1e6);
     for (int m = 0; m < kCamModes; m++) worst[m] = std::max(worst[m], biomeWorst[m]);
   }
   // The budget: the zoomed-out view's (testStages), which the Dell has to

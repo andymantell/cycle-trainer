@@ -104,6 +104,11 @@ void Game::drawWorld() {
       shadowCentre = Vector3Lerp(cam.target, ahead, blend);
       shadowExtent = Lerp(blockOf(*view).size * 1.4f, 220.0f, blend);
     }
+    // The diorama looks down through the trees that crowd a trail: keep
+    // its view of the rider clear (see world.fs). Not on a road, where the
+    // trees stand back; nor from the trail itself.
+    bool peek = withRider && !onTheRoad(camMode) && view->course.bike == Bike::Mtb;
+    renderer.setPeek(Vector3Add(riderPos, {0, 0.9f, 0}), peek ? kPeekRadius * smoothstep(0.6f, 1.0f, blend) : 0.0f);
     renderer.frame(cam, shadowCentre, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
       drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock,
                 withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike, args.lod, tune,

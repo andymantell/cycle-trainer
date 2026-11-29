@@ -209,7 +209,7 @@ std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed) {
     bool up = u(rng) < 0.5f;
     while (left > 0) {
       // A pair: the same length steeper then easier (or the other way).
-      float piece = 40 + 120 * u(rng);
+      float piece = 30 + 85 * u(rng);
       if (left < 2 * piece + 60) piece = left / 2;
       if (piece < 25) {  // too short to split: keep it as it is
         Segment t = s;
@@ -217,7 +217,7 @@ std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed) {
         out.push_back(t);
         break;
       }
-      float j = 1.0f + 2.5f * u(rng);
+      float j = 1.5f + 3.0f * u(rng);
       // Keep both halves inside what a trainer can sensibly do.
       j = std::min({j, 15.0f - s.grade, s.grade + 12.0f});
       j = std::max(0.0f, j);

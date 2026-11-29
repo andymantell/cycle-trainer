@@ -64,6 +64,7 @@ struct Peak {
 Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smooth_) {
   const uint32_t seed = c.seed;
   const float halfW = road.width / 2;
+  const bool trail = c.bike == Bike::Mtb;
   const Biome& B = biome(c.biome);
   frozen = B.frozen;
 
@@ -334,7 +335,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       col = mix(mix(sand, rockB, B.lakes > 0 ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
     } else if (gully > 0.08f && n.y < 0.9f) {
       col = mix(mix(rockA, rockB, fine), grassDark, B.terraces ? 0.0f : 0.35f * patch + 0.3f);  // its banks
-    } else if (dist < halfW + 1.6f && n.y > 0.72f) {  // the verge (a cutting's face is rock)
+    } else if (!trail && dist < halfW + 1.6f && n.y > 0.72f) {  // the verge (a cutting's face is rock)
+      // (Singletrack has none: the grass comes right up to the worn line.)
       col = mix(gravel, dirt, fine * 0.3f);
     } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
       col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
@@ -370,6 +372,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f * (1 - coarse * 0.6f));
       }
       if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      if (trail && dist < 60 && coarse <= 0 && !B.snowy) {
+        // Singletrack in the woods: under the trees the ground is darker,
+        // leaf litter and bare earth more than grass.
+        float w = form.weight(Setting::Woods, roadSAt(m.x, m.z)) * (1 - smoothstep(25, 60, dist));
+        col = mix(col, mix(grassDark, B.id == BiomeId::Autumn ? hex(0x9a6a3a) : hex(0x6e5a3c), 0.35f + 0.3f * fine), 0.6f * w);
+      }
     }
     return col;
   };
