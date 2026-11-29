@@ -101,7 +101,8 @@ struct Simulation {
 };
 Simulation gearedSimulation(float gradePct, float factor, float crr, float cw);
 // A resistance level in the trainer's own units (see ResistanceRange).
-Bytes resistance(float level);
+// `wide`: as a sint16 rather than the uint8 the FTMS text gives.
+Bytes resistance(float level, bool wide = false);
 Bytes targetPower(int watts);
 // Spin Down Control: start (or ignore one the trainer asked for).
 Bytes spinDown(bool start);
@@ -268,5 +269,10 @@ class FtmsTrainer : public Trainer {
   double dataAt_ = -1e9;
   ftms::Features features_;
   ftms::ResistanceRange range_;
+  // Resistance levels (central's thread): sent as a sint16 rather than a
+  // uint8, the last level asked for, and whether the other size has been
+  // tried for this trainer after it refused one.
+  bool wideResistance_ = false, triedOtherSize_ = false;
+  float lastLevel_ = 0;
   std::vector<std::string> log_;
 };

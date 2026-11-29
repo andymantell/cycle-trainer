@@ -27,9 +27,11 @@ struct MockCentral : BleCentral {
   std::vector<Timer> timers;
   bool bluetooth = true, inRange = true, scanning = false, isConnected = false, autoReply = true;
   uint8_t replyResult = ftms::Success;
-  std::map<uint8_t, uint8_t> resultFor;  // a different result for these op codes
-  std::map<uint8_t, Bytes> replyParams;  // and bytes after the result
-  std::vector<uint8_t> silentFor;        // op codes it never answers
+  // If set, the result for each control point write (overrides replyResult).
+  std::function<uint8_t(const Bytes&)> resultFor;
+  std::map<uint8_t, uint8_t> resultForOp;  // a different result for these op codes
+  std::map<uint8_t, Bytes> replyParams;    // and bytes after the result
+  std::vector<uint8_t> silentFor;          // op codes it never answers
   std::set<std::string> chars{bleUuid("2ad2"), bleUuid("2ad9"), bleUuid("2ada"), bleUuid("2acc"), bleUuid("2ad6")};
   std::map<std::string, std::function<void(const Bytes&)>> subs;
   std::vector<Bytes> writes;  // to the control point
@@ -98,7 +100,7 @@ struct MockCentral : BleCentral {
     post([done] { done(true, ""); });
     bool silent = std::find(silentFor.begin(), silentFor.end(), v[0]) != silentFor.end();
     if (autoReply && !silent && bleUuid(u) == bleUuid("2ad9"))
-      post([this, v] { indicate(v[0], resultFor.count(v[0]) ? resultFor[v[0]] : replyResult); });
+      post([this, v] { indicate(v[0], resultFor ? resultFor(v) : resultForOp.count(v[0]) ? resultForOp[v[0]] : replyResult); });
     if (autoReply && bleUuid(u) == bleUuid(wahoo::kControl)) post([this, v] { wahooAnswer(v[0]); });
   }
   bool controlNotifies = true;  // false: a Wahoo whose control characteristic can't be subscribed to

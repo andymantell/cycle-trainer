@@ -44,8 +44,14 @@ one for `--shot` and `--bench`.
 
 **After a ride:** the results screen shows the time, distance, climbing,
 average, normalised and maximum power and the road's profile, then asks
-how it felt. Too easy makes that ride's hills 10% harder next time (the
-difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
+how it felt. On the sessions with target powers (intervals, sweet spot,
+pyramid, over-unders, 30/30s, tempo) too easy makes every effort's target
+5% higher next time (the Intensity setting, 70% to 130% of the recipe),
+too hard 5% lower, whichever way the trainer is used; warm-ups,
+recoveries and cool-downs stay as they are, and any ERG +/- during the
+ride counts towards it. On the other rides ridden as hills, too easy
+makes the hills 10% harder next time (the difficulty setting), too hard
+10% easier. Rides of a minute and 100 m or
 more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
 each with a FIT file of the ride (power, cadence, speed, distance and
 altitude a second at a time, then a lap, session and activity summary);
@@ -153,6 +159,7 @@ left them:
 | Sprints | Sprints, time between, warm-up, cool-down |
 | Endurance | Length, power (56 to 75% of FTP), grade, warm-up, cool-down |
 | Recovery | Length, power (40 to 55% of FTP), warm-up, cool-down |
+| Intervals and the sessions from Sweet spot to Tempo | Intensity: each effort's target, % of the recipe (70-130%) |
 | FTP ramp test | First step (W), W more each minute, warm-up, cool-down; ERG by default |
 | My workouts | Which workout file (see below) |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
