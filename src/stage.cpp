@@ -74,20 +74,21 @@ void Stage::unload() {
   uploadWorstMs = 0;
 }
 
-std::unique_ptr<Stage> buildStage(Course course, int index, bool trim) {
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, bool smooth) {
   auto t0 = std::chrono::steady_clock::now();
   auto st = std::make_unique<Stage>();
   st->index = index;
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
-  st->terrain = std::make_unique<Terrain>(st->course, st->road);
+  st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth);
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim);
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
 
-std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index) {
-  return std::async(std::launch::async, [c = std::move(course), index]() mutable { return buildStage(std::move(c), index); });
+std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, bool smooth) {
+  return std::async(std::launch::async,
+                    [c = std::move(course), index, smooth]() mutable { return buildStage(std::move(c), index, true, smooth); });
 }
 
 std::string colName(unsigned seed) {

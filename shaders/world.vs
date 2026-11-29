@@ -1,10 +1,12 @@
 #version 330
 // Every lit thing in the world: position and a colour per vertex. Normals
 // come from the screen-space derivatives in the fragment shader, which is
-// what gives the flat, faceted low-poly look. A vertex's alpha below 255
+// what gives the flat, faceted low-poly look; the land with smooth shading
+// on brings a normal per vertex instead (and `smoothShade` says to use it). A vertex's alpha below 255
 // says how much the wind sways it (tree tops, bushes).
 in vec3 vertexPosition;
 in vec4 vertexColor;
+in vec3 vertexNormal;
 
 uniform mat4 mvp;
 uniform mat4 matModel;
@@ -16,6 +18,7 @@ uniform float time;
 out vec3 fragWorld;
 out vec4 fragColor;
 out vec4 fragLight;
+out vec3 fragNormal;
 
 void main() {
   vec4 world = matModel * vec4(vertexPosition, 1.0);
@@ -25,5 +28,6 @@ void main() {
   fragWorld = world.xyz;
   fragColor = vertexColor;
   fragLight = lightVP * world;
+  fragNormal = mat3(matModel) * vertexNormal;
   gl_Position = matProjection * matView * world;
 }

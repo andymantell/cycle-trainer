@@ -92,6 +92,7 @@ struct Args {
   float secs = 0, zoom = 1, bench = 0, at = -1;
   int difficulty = 100;
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
+  std::string shading;                // --shading flat|smooth: the land's, over the setting
   unsigned seed = 0;
   int w = 0, h = 0;
   bool windowed = false, low = false, noUpdate = false, fps = false, fake = false, noSound = false, ghost = false;
@@ -130,6 +131,7 @@ Args parse(int argc, char** argv) {
     else if (s == "--lod") a.lod = next();
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--trainer-mode") a.trainerMode = next();
+    else if (s == "--shading") a.shading = next();
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
   return a;
@@ -228,8 +230,9 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
         DrawMesh(*m, mat, MatrixIdentity());
       }
   };
+  const bool smoothLand = pass == Pass::Scene && st.terrain->smooth;
+  if (smoothLand) r.setSmooth(true);
   draw(st.terrain->tiles, false);
-  draw(st.scenery.tiles, true);
   if (pass == Pass::Scene) {
     // The land out to the horizon: only in view of the camera (no shadows
     // out there), however far away.
@@ -238,6 +241,10 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
         gDrawn[1] += tile.mesh.triangleCount;
         DrawMesh(tile.mesh, mat, MatrixIdentity());
       }
+  }
+  if (smoothLand) r.setSmooth(false);
+  draw(st.scenery.tiles, true);
+  if (pass == Pass::Scene) {
     r.setWater(!st.terrain->frozen);  // ice doesn't ripple
     DrawMesh(st.terrain->water, mat, MatrixIdentity());
     r.setWater(false);
@@ -374,6 +381,9 @@ int main(int argc, char** argv) {
     CloseWindow();
     return 3;
   }
+  // The land's shading: flat facets, or smooth with --shading smooth.
+  // Stages already built keep theirs.
+  bool smoothLand = args.shading == "smooth";
   Profiles profiles;
   profiles.load();
   if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);
@@ -454,7 +464,7 @@ int main(int argc, char** argv) {
     show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
     Journey j(show, false);
     j.nextCourse();  // the approach; the climb after it makes the better picture
-    backdropF = buildStageAsync(j.nextCourse(), 0);
+    backdropF = buildStageAsync(j.nextCourse(), 0, smoothLand);
   }
 
   // The ride.
@@ -582,7 +592,7 @@ int main(int argc, char** argv) {
     ride.v = 4;
     fakeSeconds = 0;
     if (nextF.valid()) nextF.wait();
-    nextF = buildStageAsync(journey->nextCourse(), 0);
+    nextF = buildStageAsync(journey->nextCourse(), 0, smoothLand);
     tLoad = Clock::now();
     state = State::Loading;
     intro = 0;
@@ -735,7 +745,7 @@ int main(int argc, char** argv) {
     summitShown = false;
     if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
     cues.stage(stage->course);
-    nextF = buildStageAsync(journey->nextCourse(), stage->index + 1);
+    nextF = buildStageAsync(journey->nextCourse(), stage->index + 1, smoothLand);
   };
 
   // Climb timing: from the low point before the summit to the top.
