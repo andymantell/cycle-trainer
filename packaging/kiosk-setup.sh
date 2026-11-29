@@ -1,0 +1,191 @@
+#!/bin/sh
+# Turns a fresh, minimal Debian 13 install into a laptop that boots straight
+# into the game: docs/laptop-setup.md says how to get to that point first.
+#
+#   su -c 'sh kiosk-setup.sh'          # or: sudo sh kiosk-setup.sh [user]
+#
+# Run as root. It sets up, for a user that rides (default "rider"):
+#   - the packages the game needs, and an X server with no window manager
+#   - automatic login on the first console, which starts the game
+#   - automatic security updates, and a firewall that lets nothing in
+#   - a hidden one-second boot menu and a quiet boot
+# and then installs the game for that user with packaging/install.sh.
+# Running it again is safe: it rewrites its own files and nothing else.
+#
+# KIOSK_SKIP_GAME=1 leaves the game itself out (CI installs its own build).
+set -eu
+
+RIDER=${1:-rider}
+GAME_INSTALL=https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh
+
+say() { printf '\n== %s\n' "$*"; }
+[ "$(id -u)" -eq 0 ] || { echo "kiosk-setup: run this as root (su -c, or sudo)" >&2; exit 1; }
+case $RIDER in *[!a-z0-9_-]* | "" | -*) echo "kiosk-setup: odd user name '$RIDER'" >&2; exit 1 ;; esac
+if ! grep -q '^VERSION_ID="13"' /etc/os-release 2>/dev/null; then
+  echo "kiosk-setup: written for Debian 13; carrying on, but check what it does" >&2
+fi
+
+say "Packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+# Debian 13 renamed some libraries for 64-bit time (libcurl4 -> libcurl4t64);
+# take whichever name this release has.
+pick() { if apt-cache show "$1t64" >/dev/null 2>&1; then echo "$1t64"; else echo "$1"; fi; }
+# The game's own libraries (see README, "Installing on the laptop").
+game="$(pick libcurl4) $(pick libglib2.0-0) $(pick libasound2) libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 bluez"
+# A bare X server: Xorg's built-in modesetting driver and Mesa (crocus for
+# the HD 4000), the keyboard and touchpad through libinput, and xset.
+xorg="xserver-xorg-core xserver-xorg-input-libinput xinit xauth x11-xserver-utils libgl1-mesa-dri libglx-mesa0"
+# logind (so X runs without root), sound levels, downloads, updates, firewall.
+base="libpam-systemd dbus alsa-utils curl ca-certificates unattended-upgrades nftables"
+# shellcheck disable=SC2086
+apt-get install -y --no-install-recommends $game $xorg $base
+
+say "The rider's account: $RIDER"
+if ! id "$RIDER" >/dev/null 2>&1; then
+  # No password (it is locked) and no sudo: the account only ever logs in
+  # by itself on the first console.
+  useradd --create-home --shell /bin/bash --comment "Cycle trainer" "$RIDER"
+fi
+home=$(getent passwd "$RIDER" | cut -d: -f6)
+
+say "The session: the game under X, no window manager"
+mkdir -p /usr/local/share/cycle-trainer
+cat > /usr/local/share/cycle-trainer/xinitrc <<'EOF'
+#!/bin/sh
+# The whole X session (written by kiosk-setup.sh): no window manager, no
+# desktop. The screen never blanks, and when the game closes X closes too.
+xset s off s noblank -dpms 2>/dev/null
+exec "$HOME/cycle-trainer/run.sh"
+EOF
+cat > /usr/local/bin/cycle-trainer-kiosk <<'EOF'
+#!/bin/bash
+# Runs at the automatic login on the first console (written by
+# kiosk-setup.sh): starts X with the game, and when the game closes, offers
+# to start it again, a shell, or the power button.
+log="$HOME/.cache/cycle-trainer-session.log"
+mkdir -p "$HOME/.cache"
+while :; do
+  # X on this console (so logind counts the session as active and lets it
+  # at the screen, keyboard and sound), with no mouse pointer.
+  startx /usr/local/share/cycle-trainer/xinitrc -- :0 "vt${XDG_VTNR:-1}" -keeptty -nocursor >"$log" 2>&1
+  clear
+  echo "Cycle trainer has closed."
+  echo
+  echo "  Enter           start it again"
+  echo "  s then Enter    a shell (type exit to come back)"
+  echo "  power button    switch off"
+  echo
+  echo "It starts again by itself in 30 seconds."
+  answer=""
+  read -r -t 30 answer || true
+  case $answer in
+    s | S) exit 0 ;;
+  esac
+done
+EOF
+chmod 755 /usr/local/share/cycle-trainer/xinitrc /usr/local/bin/cycle-trainer-kiosk
+
+# The login shell reads ~/.profile; on the first console it hands over to
+# the kiosk. A shell chosen from its menu, and every other console, is an
+# ordinary shell.
+profile="$home/.profile"
+touch "$profile"
+sed -i '/# >>> cycle-trainer kiosk >>>/,/# <<< cycle-trainer kiosk <<</d' "$profile"
+cat >> "$profile" <<'EOF'
+# >>> cycle-trainer kiosk >>> (written by kiosk-setup.sh)
+if [ -z "${DISPLAY:-}" ] && [ "$(tty)" = /dev/tty1 ]; then
+  /usr/local/bin/cycle-trainer-kiosk
+fi
+# <<< cycle-trainer kiosk <<<
+EOF
+chown "$RIDER:" "$profile"
+
+say "Automatic login on the first console"
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf <<EOF
+# Written by kiosk-setup.sh: log $RIDER in on tty1 with no password.
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty -o '-p -f -- \\\\u' --noclear --autologin $RIDER %I \$TERM
+EOF
+
+say "Power button switches off cleanly"
+mkdir -p /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/cycle-trainer.conf <<'EOF'
+# Written by kiosk-setup.sh. A short press of the power button shuts down
+# cleanly (this is systemd's default too; it is spelt out here on purpose).
+[Login]
+HandlePowerKey=poweroff
+EOF
+
+say "Automatic security updates"
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+// Written by kiosk-setup.sh (the same as dpkg-reconfigure unattended-upgrades).
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+
+say "Firewall: nothing comes in"
+if [ -f /etc/nftables.conf ] && ! grep -q kiosk-setup /etc/nftables.conf; then
+  cp /etc/nftables.conf /etc/nftables.conf.before-kiosk
+fi
+cat > /etc/nftables.conf <<'EOF'
+#!/usr/sbin/nft -f
+# Written by kiosk-setup.sh. Nothing listens on the network anyway; this
+# makes sure nothing new can. Replies to the laptop's own connections
+# (updates, Strava), ping and address set-up are let in.
+flush ruleset
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif lo accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+    udp sport 67 udp dport 68 accept
+    ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+  }
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}
+EOF
+
+say "Boot: hidden one-second menu, quiet"
+mkdir -p /etc/default/grub.d
+cat > /etc/default/grub.d/cycle-trainer.cfg <<'EOF'
+# Written by kiosk-setup.sh. The menu is hidden; press Esc during the one
+# second it waits to see it. (With 0 seconds there is no way in: Debian bug
+# #902928.)
+GRUB_TIMEOUT=1
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"
+EOF
+if command -v update-grub >/dev/null; then update-grub; else echo "(no GRUB here: skipped)"; fi
+
+say "Services"
+if command -v systemctl >/dev/null; then
+  systemctl enable nftables.service bluetooth.service
+  # Nothing here needs the network before the game starts (it looks for
+  # updates again ten minutes after a failed check), so boot doesn't wait.
+  for unit in NetworkManager-wait-online.service ifupdown-wait-online.service systemd-networkd-wait-online.service; do
+    if systemctl is-enabled "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; fi
+  done
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl restart nftables.service
+  fi
+fi
+
+if [ "${KIOSK_SKIP_GAME:-0}" != 1 ]; then
+  say "The game"
+  su - "$RIDER" -c "curl -fsSL $GAME_INSTALL | sh"
+fi
+
+say "Done"
+echo "Restart the laptop: it should log $RIDER in and start the game."
+echo "Ctrl+Alt+F2 gives a login prompt for your own account at any time."

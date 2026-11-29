@@ -102,3 +102,73 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build-san --output-on-failure
+
+  # The laptop set-up (packaging/kiosk-setup.sh) on a clean Debian 13, then
+  # this build of the game started the way the kiosk starts it, under Xvfb.
+  # A container has no bootloader, console login, GPU or Bluetooth, so this
+  # checks the packages, files and that the game runs there, not the boot
+  # itself (see docs/laptop-setup.md).
+  debian-kiosk:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --cap-add=NET_ADMIN
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cycle-trainer-${{ github.sha }}
+          path: dl
+
+      # The README's own install line, as written, on Debian 13.
+      - name: README's package line resolves
+        run: |
+          apt-get update
+          line=$(grep -m1 '^sudo apt install' README.md | sed 's/^sudo //')
+          echo "$line"
+          apt-get install --dry-run -y ${line#apt install } > /dev/null
+
+      - name: Run the set-up
+        run: |
+          # systemd as on the laptop, so the set-up's systemctl lines run.
+          apt-get install -y --no-install-recommends systemd
+          KIOSK_SKIP_GAME=1 sh packaging/kiosk-setup.sh rider
+          # Twice: running it again must be safe.
+          KIOSK_SKIP_GAME=1 sh packaging/kiosk-setup.sh rider > /dev/null
+
+      - name: Check what it wrote
+        run: |
+          nft -c -f /etc/nftables.conf
+          systemctl is-enabled nftables.service bluetooth.service
+          grep -q -- '--autologin rider' /etc/systemd/system/getty@tty1.service.d/autologin.conf
+          test "$(grep -c 'cycle-trainer kiosk >>>' /home/rider/.profile)" = 1
+          bash -n /usr/local/bin/cycle-trainer-kiosk
+          if id -nG rider | grep -qw sudo; then echo "::error::the rider can use sudo"; exit 1; fi
+          test -f /etc/apt/apt.conf.d/20auto-upgrades
+          unattended-upgrade --dry-run
+
+      - name: Install this build for the rider
+        run: |
+          home=/home/rider/cycle-trainer
+          mkdir -p "$home/versions/ci"
+          tar -xzf dl/cycle-trainer-linux-x86_64.tar.gz -C "$home/versions/ci"
+          ln -sfn versions/ci "$home/current"
+          cp "$home/versions/ci/run.sh" "$home/run.sh"
+          chown -R rider: "$home"
+          missing=$(ldd "$home/current/trainer" | grep "not found" || true)
+          if [ -n "$missing" ]; then echo "::error::libraries the set-up didn't install: $missing"; exit 1; fi
+
+      - name: Start the kiosk session
+        run: |
+          apt-get install -y --no-install-recommends xvfb
+          # The session the console login starts, under Xvfb instead of Xorg:
+          # still running after 20 seconds means the game started and stayed up.
+          set +e
+          su - rider -c 'timeout 20 xvfb-run -a -s "-screen 0 1280x720x24" /usr/local/share/cycle-trainer/xinitrc'
+          rc=$?
+          set -e
+          if [ "$rc" -ne 124 ]; then echo "::error::the kiosk session stopped by itself (exit $rc)"; exit 1; fi
+          su - rider -c 'xvfb-run -a -s "-screen 0 1280x720x24" ~/cycle-trainer/current/trainer --shot /tmp/debian-menu.png --view menu --size 1280x720'
+          test -s /tmp/debian-menu.png
