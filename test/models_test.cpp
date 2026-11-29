@@ -102,10 +102,10 @@ int budget(const std::string& n) {
   bool far = n.size() > 4 && n.compare(n.size() - 4, 4, "_far") == 0;
   if (far) return 30;
   // Trees: a forest of them near the road.
-  if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_"}))
+  if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_"}))
     return 240;
   // Rocks and ground cover, scattered in thousands.
-  if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool", "sandrock_", "dunegrass_"}))
+  if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool", "sandrock_", "dunegrass_", "lavarock_", "hibiscus_"}))
     return 190;
   // The undergrowth along a trail: thousands, right under the camera.
   if (any({"fern_", "bracken_", "tuft_", "drygrass_"})) return 40;
@@ -114,7 +114,7 @@ int budget(const std::string& n) {
   if (starts("barrier") || starts("bermboard") || starts("trailpost_") || starts("trail_warn")) return 130;
   if (starts("obst_")) return 700;  // a trail's obstacles: a dozen to a stage
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_"})) return 260;
-  if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent"})) return 600;
+  if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger"})) return 600;
   return 2500;  // houses, the camper, the summit arch, bike and rider parts: a handful to a stage
 }
 

@@ -96,12 +96,70 @@ void testDunes() {
   CHECK(tents >= 2, "tents: %d on four stages", tents);
 }
 
+void testVolcano() {
+  // The cone: nothing outside its foot, rising all the way to the rim,
+  // a crater inside it; bare lava high up, molten in the crater.
+  Cone c;
+  c.x = 100, c.z = -50, c.r = 400, c.h = 200, c.seed = 3;
+  CHECK(c.height(100 + 401, -50) == 0 && c.height(100, -50 + 399) > 0, "the cone ends at its foot");
+  float rim = 0, prev = 0;
+  bool rising = true;
+  for (float d = 400; d >= 400 * (1 - Cone::kCrater); d -= 4) {
+    float h = c.height(100 + d * 0.6f, -50 + d * 0.8f);
+    rising &= h >= prev - 0.5f;
+    prev = h, rim = std::max(rim, h);
+  }
+  CHECK(rising && rim > 150 && rim <= 200, "the flank climbs to a rim at %.0f m", rim);
+  CHECK(c.height(100, -50) < rim - 40, "the crater is %.0f m deep", rim - c.height(100, -50));
+  Color green{90, 170, 80, 255};
+  Color low = c.colour(green, 100 + 380, -50, 0.5f), high = c.colour(green, 100 + 150, -50 + 60, 0.5f), pit = c.colour(green, 101, -50, 0.5f);
+  CHECK(low.g > low.r + 40, "green at the foot");
+  CHECK(high.g < 110 && high.r < 140, "bare lava up the cone (%d %d %d)", high.r, high.g, high.b);
+  CHECK(pit.r > 230 && pit.g > 90 && pit.b < 120, "molten rock in the crater");
+
+  CHECK(biome(BiomeId::Volcano).sea && biome(BiomeId::Volcano).volcano, "an island with a volcano");
+  int cones = 0, vents = 0, heads = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Volcano, bike, seed, bike == Bike::Road ? Mode::Climb : Mode::Rolling);
+      const Terrain& t = *st->terrain;
+      const Scenery& s = st->scenery;
+      // Always one across the water, clear of the block.
+      CHECK(t.farVolcano.r > 0 && t.farVolcano.in((t.minX + t.maxX) / 2, (t.minZ + t.maxZ) / 2) < 0, "a volcano out at sea");
+      if (t.volcano.r > 0) {
+        cones++;
+        // It leaves the road alone, stands well above it, and nothing grows near the top.
+        float nearest = 1e9f, top = -1e9f;
+        for (float a = 0; a < 6.28f; a += 0.1f) {
+          float x = t.volcano.x + t.volcano.r * std::cos(a), z = t.volcano.z + t.volcano.r * std::sin(a);
+          if (t.inside(x, z)) nearest = std::min(nearest, t.roadDistAt(x, z));
+          float rx = t.volcano.x + t.volcano.r * 0.16f * std::cos(a), rz = t.volcano.z + t.volcano.r * 0.16f * std::sin(a);
+          if (t.inside(rx, rz)) top = std::max(top, t.heightAt(rx, rz));
+        }
+        CHECK(nearest > 20, "the cone's foot is %.0f m from the road", nearest);
+        CHECK(!t.inside(t.volcano.x, t.volcano.z, 60) || top > t.volcano.foot + t.volcano.h * 0.6f, "the cone stands %.0f m over its foot",
+              top - t.volcano.foot);
+        CHECK(count(s, "plume") == 1, "a plume over the crater");
+      } else {
+        CHECK(count(s, "plume") == 0, "no plume without a crater");
+      }
+      vents += count(s, "vent"), heads += count(s, "stonehead");
+      CHECK(count(s, "palm_") + count(s, "treefern_") > 200, "jungle: %d trees", count(s, "palm_") + count(s, "treefern_"));
+      CHECK(count(s, "lavarock_") > 20, "lava rock: %d", count(s, "lavarock_"));
+      if (bike == Bike::Mtb) CHECK(count(s, "trailhead") == 1, "a trailhead");
+    }
+  CHECK(cones >= 2, "a volcano on the island on %d of four stages", cones);
+  CHECK(vents >= 8, "steam vents: %d on four stages", vents);
+  CHECK(heads >= 2, "stone heads: %d on four stages", heads);
+}
+
 }  // namespace
 
 int main() {
   preloadParts();
   testEveryBiome();
   testDunes();
+  testVolcano();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

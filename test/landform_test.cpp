@@ -162,7 +162,7 @@ int main() {
         if (n == 0) continue;
         auto most = [&](int ok) { return ok >= n * 0.7f; };
         // (By the sea the hillside may itself run down into the water at the block's edge.)
-        if (st.kind == Setting::Balcony) CHECK((most(upOk) || BiomeId(k) == BiomeId::Coast) && most(downOk));
+        if (st.kind == Setting::Balcony) CHECK((most(upOk) || biome(BiomeId(k)).sea) && most(downOk));
         if (st.kind == Setting::Gorge) CHECK(most(wallOk) && most(seeOver));
         if (st.kind == Setting::Ridge) CHECK(most(fallOk));
         if (st.kind == Setting::Village) CHECK(most(levelOk));

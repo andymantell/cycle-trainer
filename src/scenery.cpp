@@ -331,6 +331,60 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       }
       break;
     }
+    case BiomeId::Volcano: {
+      // Steam: a great plume standing over the crater, and vents hissing
+      // by the road and up the cone's flanks.
+      if (t.volcano.r > 0) {
+        Vector3 p = ground(t.volcano.x, t.volcano.z);
+        put("plume", place(p, u(rng) * 6.283f, std::max(1.0f, t.volcano.r / 110)), p);
+        for (int k = 0; k < 40; k++) {
+          float a = u(rng) * 6.283f, r = t.volcano.r * (0.25f + 0.6f * u(rng));
+          Vector3 g = ground(t.volcano.x + r * std::cos(a), t.volcano.z + r * std::sin(a));
+          if (!t.inside(g.x, g.z, 4) || !clear(g.x, g.z, 10) || g.y < t.waterY + 2 || u(rng) > 0.4f) continue;
+          put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, 1.6f + 1.8f * u(rng)), g, true);
+        }
+      }
+      for (float s = 120 + 250 * u(rng); s < c.length - 40; s += 450 + 500 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        Vector3 q = beside(s, side, hw + 5 + 9 * u(rng));
+        if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 3.5f) || !flat(q.x, q.z, 0.8f) || t.form.bridgeAt(s, 8)) continue;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < t.waterY + 1) continue;
+        put("vent", place({p.x, p.y - 0.15f, p.z}, u(rng) * 6.283f, 0.9f + 0.5f * u(rng)), p, true);
+      }
+      // Stone heads, carved long ago, looking out over the road.
+      for (float s = 350 + 500 * u(rng); s < c.length - 60; s += 1100 + 900 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        int heads = 1 + int(u(rng) * 3);
+        for (int k = 0; k < heads; k++) {
+          Vector3 q = beside(s + 5.5f * float(k), side, hw + 9 + 2 * u(rng));
+          if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 6) || !flat(q.x, q.z, 0.85f) || t.form.bridgeAt(s, 10)) continue;
+          Vector3 p = ground(q.x, q.z);
+          if (p.y < t.waterY + 1) continue;
+          put("stonehead", place({p.x, p.y - 0.25f, p.z}, faceYaw(Vector3Scale(road.at(s).right, -side)) + (u(rng) - 0.5f) * 0.3f,
+                                 0.9f + 0.35f * u(rng)), p);
+        }
+      }
+      // Outrigger canoes pulled up on the black sand, and fishing boats off shore.
+      int boats = 0, canoes = 0;
+      for (int k = 0; k < 3000 && (boats < 6 || canoes < 14); k++) {
+        Vector3 q = randomPoint(4);
+        float h = t.heightAt(q.x, q.z);
+        if (h < t.waterY - 4 && boats < 6) {
+          bool open = true;
+          for (float a = 0; a < 6.28f && open; a += 1.05f) open = t.heightAt(q.x + 9 * std::cos(a), q.z + 9 * std::sin(a)) < t.waterY - 1;
+          if (!open) continue;
+          Vector3 p{q.x, t.waterY - 0.15f, q.z};
+          put("boat_" + std::to_string(boats % 2), place(p, u(rng) * 6.283f, 1.1f), p);
+          boats++;
+        } else if (h > t.waterY + 0.4f && h < t.waterY + 2.0f && canoes < 14 && clear(q.x, q.z, 3) && flat(q.x, q.z, 0.9f)) {
+          Vector3 p{q.x, h, q.z};
+          put("outrigger", place(p, u(rng) * 6.283f), p);
+          canoes++;
+        }
+      }
+      break;
+    }
     case BiomeId::Dunes: {
       // Wells by the road, each with its grove of date palms and a tent or
       // two: the only shade there is.
@@ -702,6 +756,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           if (lat * float(st->side) < 0) want *= 1 - 0.7f * w3 * near;
         }
       }
+      if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
       plant(p, r, sc, lod);
