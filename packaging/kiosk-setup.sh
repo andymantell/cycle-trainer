@@ -183,7 +183,9 @@ fi
 
 if [ "${KIOSK_SKIP_GAME:-0}" != 1 ]; then
   say "The game"
-  su - "$RIDER" -c "curl -fsSL $GAME_INSTALL | sh"
+  # Downloaded first, not piped: in a pipe a failed download would be
+  # an empty script that "succeeds", and the set-up would say Done.
+  su - "$RIDER" -c "f=\$(mktemp) && curl -fsSL -o \$f $GAME_INSTALL && sh \$f; rc=\$?; rm -f \$f; exit \$rc"
 fi
 
 say "Done"

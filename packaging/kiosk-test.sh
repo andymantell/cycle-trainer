@@ -47,6 +47,7 @@ if [ "${1:-}" = --inside ]; then
     cp "$home/versions/local/run.sh" "$home/run.sh"
     chown -R rider: "$home"
   fi
+  [ -x "$home/current/trainer" ] || { echo "FAIL: the game isn't installed in $home"; exit 1; }
   missing=$(ldd "$home/current/trainer" | grep "not found" || true)
   if [ -n "$missing" ]; then echo "FAIL: libraries the set-up didn't install: $missing"; exit 1; fi
 
@@ -56,7 +57,9 @@ if [ "${1:-}" = --inside ]; then
   rc=0
   su - rider -c 'timeout 20 xvfb-run -a -s "-screen 0 1280x720x24" /usr/local/share/cycle-trainer/xinitrc' || rc=$?
   if [ "$rc" -ne 124 ]; then echo "FAIL: the kiosk session stopped by itself (exit $rc)"; exit 1; fi
-  su - rider -c 'xvfb-run -a -s "-screen 0 1280x720x24" ~/cycle-trainer/current/trainer --shot /tmp/menu.png --view menu --size 1280x720'
+  # --shot takes a bare file name (raylib drops any folder from it) and
+  # writes it in the folder the game runs from.
+  su - rider -c 'cd /tmp && xvfb-run -a -s "-screen 0 1280x720x24" ~/cycle-trainer/current/trainer --shot menu.png --view menu --size 1280x720'
   cp /tmp/menu.png /out/kiosk-test-menu.png
   step "All good: the menu as Debian 13 drew it is in kiosk-test-menu.png"
   exit 0
