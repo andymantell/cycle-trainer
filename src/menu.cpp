@@ -1242,6 +1242,12 @@ MenuResult Menu::workoutScreen() {
                                          "Coast", "Tuscan hills", "Highland moor"};
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
   opts.push_back({"Scenery", nullptr, &w.scenery, 0, 7, 1, "", kScenery});
+  // Things to ride over on a trail (obstacle.h): only where the ride has
+  // no target powers to hold. Riders under 14 get the gentle ones at most.
+  static const char* const kObstacles[] = {"None", "Gentle", "Full"};
+  if (young) w.obstacles = std::min(w.obstacles, 1);
+  if (w.bike == 1 && !hasTargets(cardMode(mode_)))
+    opts.push_back({"Obstacles", nullptr, &w.obstacles, 0, young ? 1.0f : 2.0f, 1, "", kObstacles});
   // How the trainer is used (control.h): hills for everyone; ERG where the
   // ride has target powers; a fixed resistance on any adult ride.
   static const char* const kControlAll[] = {"Hills", "ERG: holds the power", "Fixed resistance"};

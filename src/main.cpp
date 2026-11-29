@@ -10,6 +10,7 @@
 //   trainer ... --quality low|medium|high  render quality for this run (the Graphics screen's is kept; --low is low)
 //   trainer ... --fps               start with the frame-time panel (F1) showing
 //   trainer ... --difficulty PCT    how much of each uphill to feel (default 100)
+//   trainer ... --obstacles off|gentle|full   things to ride over on a mountain bike trail (default full)
 //   trainer ... --trainer-mode M    hills (default), erg or resistance
 //   trainer ... --lod auto|near|far  level of detail: as normal, or all full / all far stand-ins
 //   trainer ... --ghost             (--shot, --bench) ride with a made-up ghost a little faster

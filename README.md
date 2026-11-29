@@ -226,6 +226,8 @@ power, warm-up and cool-down. Most cards also have:
   stay as they are.
 - **Trainer**: hills, ERG or fixed resistance (see below).
 - **Bike** (road or mountain bike) and **Scenery** (a biome, or Mixed).
+- **Obstacles** (mountain bike, rides without target powers): None,
+  Gentle or Full. See the mountain bike below.
 - **Route**: a new one, or the same as last time, to race your ghost.
 
 All of it is kept per profile, so each rider finds their rides as they
@@ -299,6 +301,20 @@ black by the steepest 50 m ahead) and boardwalk over wet ground. Climbs
 come in steeper and easier pitches with the same total climbing. Dirt
 and an upright position cost more watts, so the same effort covers less
 ground, and timed efforts are sized for it.
+
+Every few hundred metres the trail has something to **ride up and over**:
+a web of roots, a pile of logs, a slab of rock, a timber ramp or a pair of
+dirt rollers, with a yellow warning post a few seconds before each. The
+trail rides 3 to 5.5% steeper for the few seconds it takes to get to it
+and across (so in hills mode the trainer pushes back, scaled by the
+difficulty like any hill), then a little easier as you roll off. Push
+through it or lose speed. They turn up only where the ride has no target
+power to hold (climbs, rolling hills, random rides), never in a session's
+efforts or recoveries. The ride screen's Obstacles row sets them to Full,
+Gentle (the same things, half the push) or None; riders under 14 get
+Gentle at most.
+
+![A log pile, a rock roll, a timber ramp, roots, rollers and a warning post](docs/shots/obstacles.png)
 
 ![The same climb in each biome, and a mountain bike trail](docs/shots/biomes.png)
 

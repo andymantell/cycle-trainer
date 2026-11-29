@@ -135,10 +135,12 @@ void Game::lookForUpdate() {
 }
 
 void Game::startRide(const MenuResult& m) {
-  journey = std::make_unique<Journey>(m.spec, m.classic);
   const Profile& p = profiles.list[size_t(profiles.last)];
   params.mass = p.mass();
   young = p.young();
+  WorkoutSpec road = m.spec;
+  if (young) road.obstacles = std::min(road.obstacles, int(kObstaclesGentle));  // half the push for riders under 14
+  journey = std::make_unique<Journey>(road, m.classic);
   tmode = young ? TrainerMode::Hills : TrainerMode(std::clamp(m.spec.control, 0, 2));
   if (tmode == TrainerMode::Erg && !hasTargets(m.spec.mode)) tmode = TrainerMode::Hills;
   gear = p.gears && tmode == TrainerMode::Hills ? kNeutralGear : 0;
@@ -227,6 +229,7 @@ void Game::startFromArgs() {
   m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
   m.spec.control = args.trainerMode == "erg" ? 1 : args.trainerMode == "resistance" ? 2 : 0;
   m.spec.bike = args.bike == "mtb" ? 1 : 0;
+  m.spec.obstacles = args.obstacles == "off" ? 0 : args.obstacles == "gentle" ? 1 : 2;
   BiomeId b;
   m.spec.scenery = biomeFromKey(args.biome, &b) ? int(b) + 1 : 0;
   m.spec.ftp = profiles.list[0].ftp;
@@ -342,6 +345,7 @@ void Game::adoptNext() {
     std::printf("  land: open %.2f relief %.2f\n", f.open, f.relief);
     for (auto& st : f.stretches) std::printf("  %s %.0f-%.0f side %d size %.2f\n", settingName(st.kind), st.from, st.to, st.side, st.size);
     for (auto& b : f.bridges) std::printf("  bridge %.0f (%.0f-%.0f) depth %.1f\n", b.at, b.from, b.to, b.depth);
+    for (auto& o : stage->course.obstacles) std::printf("  obstacle %s %.0f-%.0f +%.1f%%\n", obstacleName(o.kind), o.at, o.at + o.length, o.bump);
   }
   ride.s = std::max(0.0f, over);
   stageStart = ride.distance - ride.s;
@@ -484,6 +488,8 @@ void StageCues::stage(const Course& c) {
   for (auto& seg : c.segments) efforts.push_back(seg.effort), targets.push_back(seg.target), ends.push_back(at += seg.length);
   climb = c.isClimb();
   tracker.newStage();
+  course = &c;
+  obstacles.newStage();
 }
 
 void StageCues::update(float s, float v) {
@@ -494,4 +500,6 @@ void StageCues::update(float s, float v) {
     if (climb && (q == sfx::Cue::EndCountdown || q == sfx::Cue::EffortEnd)) continue;
     sound::cue(q);
   }
+  // The wheels meeting something on the trail.
+  if (course && obstacles.update(*course, s)) sound::cue(sfx::Cue::Obstacle);
 }

@@ -32,7 +32,7 @@ json rideJson(const WorkoutSpec& w) {
           {"same_route", w.sameRoute}, {"seed", w.seed},
           {"bike", w.bike},           {"scenery", w.scenery},
           {"control", w.control},     {"resistance", w.resistance},
-          {"intensity", w.intensity},
+          {"intensity", w.intensity}, {"obstacles", w.obstacles},
           {"ramp_start", w.rampStart}, {"ramp_step", w.rampStep},
           {"file", w.file}};
 }
@@ -55,6 +55,7 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.seed = j.value("seed", w.seed);
   w.bike = j.value("bike", w.bike);
   w.scenery = j.value("scenery", w.scenery);
+  w.obstacles = std::clamp(j.value("obstacles", w.obstacles), 0, 2);
   w.control = std::clamp(j.value("control", w.control), 0, 2);
   w.resistance = std::clamp(j.value("resistance", w.resistance), 0, 100);
   w.intensity = std::clamp(j.value("intensity", w.intensity), kMinIntensity, kMaxIntensity);
