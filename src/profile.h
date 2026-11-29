@@ -20,9 +20,11 @@ struct StravaLink {
 };
 
 // The ride screen's cards: the first four kinds of workout, the Col des
-// Marmottes as made, then the structured sessions. The order is how
+// Marmottes as made, then the structured sessions, then the FTP ramp
+// test. The order is how
 // profiles.json keeps each card's settings, so new cards go on the end.
-constexpr int kRideCards = 13;
+constexpr int kRideCards = 14;
+constexpr int kRampCard = 13;
 constexpr int kClassicCard = 4;
 inline Mode cardMode(int card) {
   return card == kClassicCard ? Mode::Rolling : card < kClassicCard ? Mode(card) : Mode(card - 1);
@@ -50,7 +52,8 @@ struct Profile {
   int lastCard = 0;
   float mass() const { return riderKg + bikeKg; }
   // Under 14: free-form rides only. British Cycling's advice is no set
-  // training sessions until about then.
+  // training sessions until about then. No ramp test either (a ride to
+  // failure); their FTP comes from their rides (see ftp.h).
   bool young() const { return age > 0 && age < 14; }
 };
 

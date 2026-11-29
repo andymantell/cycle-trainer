@@ -1,11 +1,14 @@
 #include "menu.h"
 
+#include "ftp.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <cstdlib>
 
+#include "ftp.h"
 #include "qrcodegen.hpp"
 #include "results.h"
 #include "sound_settings.h"
@@ -399,6 +402,7 @@ void Menu::profilesScreen() {
     draft_.name = "Rider " + std::to_string(n + 1);
     draft_.jersey = n % kJerseyCount;
     editing_ = -1;
+    estimate_ = 0;
     screen_ = Screen::Edit;
     cursor_ = 0;
     field_ = draft_.name;
@@ -417,6 +421,7 @@ void Menu::profilesScreen() {
   if (IsKeyPressed(KEY_E) && cursor_ < n) {
     draft_ = list[size_t(cursor_)];
     editing_ = cursor_;
+    estimate_ = draft_.id.empty() ? 0 : recentFtpEstimate(loadRides(profiles_.ridesDir(draft_)), long(std::time(nullptr)));
     screen_ = Screen::Edit;
     cursor_ = 0;
     field_ = draft_.name;
@@ -469,6 +474,8 @@ void Menu::editScreen() {
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) commit(), cursor_ = std::min(Count - 1, cursor_ + 1), load();
   if (pressed(KEY_UP)) commit(), cursor_ = std::max(0, cursor_ - 1), load();
   if (cursor_ <= Ftp) typeInto(field_, cursor_ == Name ? 24 : cursor_ == Age ? 3 : 5, cursor_ != Name);
+  // E on the FTP row: take what the last few weeks' rides say.
+  if (cursor_ == Ftp && estimate_ > 0 && IsKeyPressed(KEY_E)) field_ = std::to_string(estimate_);
   if (cursor_ == Kit) {
     if (pressed(KEY_RIGHT)) draft_.jersey = (draft_.jersey + 1) % kJerseyCount;
     if (pressed(KEY_LEFT)) draft_.jersey = (draft_.jersey + kJerseyCount - 1) % kJerseyCount;
@@ -501,7 +508,10 @@ void Menu::editScreen() {
         break;
       case Rider: value = on ? field_ + "_" : numberText(draft_.riderKg); break;
       case Bike: value = on ? field_ + "_" : numberText(draft_.bikeKg); break;
-      case Ftp: value = on ? field_ + "_" : numberText(draft_.ftp); break;
+      case Ftp:
+        value = on ? field_ + "_" : numberText(draft_.ftp);
+        if (estimate_ > 0) value += "   \xC2\xB7  your rides say " + std::to_string(estimate_) + " W";
+        break;
       case Kit: {
         value = std::string("<  ") + kJerseys[draft_.jersey].name + "  >";
         DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 22 * k, kJerseys[draft_.jersey].colour);
@@ -524,6 +534,7 @@ void Menu::editScreen() {
     hud_.text(value, x + (i == Done ? cw / 2 : 360 * k), y + 14 * k, 36 * k, i == Done ? kAccent : kInk, i == Done ? 1 : 0);
   }
   hint(cursor_ == Strava && draft_.strava.connected() ? "Space: upload on/off   D: disconnect   Esc: cancel"
+       : cursor_ == Ftp && estimate_ > 0              ? "E: use your rides' FTP   Up/Down: field   Enter: save   Esc: cancel"
                                                        : "Up/Down: field   Enter: save   Esc: cancel");
   if (IsKeyPressed(KEY_ESCAPE)) {
     screen_ = Screen::Profiles;
@@ -686,7 +697,8 @@ MenuResult Menu::workoutScreen() {
     if (today_.difficulty > 0) t.difficulty = today_.difficulty, t.control = 0;  // difficulty is a hills setting
   }
   const char* names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
-                                   "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery"};
+                                   "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
+                                   "FTP ramp test"};
   const char* blurbs[kRideCards] = {
       "One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
       "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
@@ -695,10 +707,11 @@ MenuResult Menu::workoutScreen() {
       "2 minutes under threshold, 2 over, back and forth", "30 seconds hard up a kicker, 30 easy down it, in sets",
       "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries",
       "Long and steady on gentle road, at an easy chatting pace (56 to 75% of FTP)",
-      "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)"};
+      "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)",
+      "A minute at each step, harder each time, until you can't hold it: sets your FTP"};
   // Young riders get the free-form rides, not the structured ones.
   const bool young = profile().young();
-  std::vector<int> cards = young ? std::vector<int>{1, 3, 4} : std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+  std::vector<int> cards = young ? std::vector<int>{1, 3, 4} : std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
   int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
   if (at == int(cards.size())) at = 0, mode_ = cards[0];
   const int nc = int(cards.size());
@@ -730,7 +743,8 @@ MenuResult Menu::workoutScreen() {
         {0.1f, 0.6f, 0.4f, 0.75f, 0.6f, 0.8f, 0.72f, 0.78f},  {0.2f, 0.35f, 0.6f, 0.7f, 0.95f, 0.6f, 0.4f, 0.3f},
         {0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f},     {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
         {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f},  {0.2f, 0.26f, 0.3f, 0.27f, 0.33f, 0.38f, 0.34f, 0.3f},
-        {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f}};
+        {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f},
+        {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f}};
     const float sketchH = (twoRows ? 40 : 70) * k, pad = (twoRows ? 24 : 30) * k;
     for (int j = 0; j < 7; j++) {
       float xa = r.x + pad + j * (cw - 2 * pad) / 7, xb = xa + (cw - 2 * pad) / 7, base = r.y + cardH - (twoRows ? 16 : 30) * k;
@@ -749,7 +763,10 @@ MenuResult Menu::workoutScreen() {
   w.mass = p.mass();
 
   std::string blurb = blurbs[mode_];
-  if (mode_ == 2 || mode_ > kClassicCard) {  // no length setting: say what the settings add up to
+  if (mode_ == kRampCard) {
+    // It ends when the rider does: say how long that should be at their FTP.
+    blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(rampExpectedMinutes(w)))) + " min";
+  } else if (mode_ == 2 || mode_ > kClassicCard) {  // no length setting: say what the settings add up to
     WorkoutStream plan(w);
     blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(plan.plannedMinutes()))) + " min";
   }
@@ -844,6 +861,10 @@ MenuResult Menu::workoutScreen() {
     case 12:  // recovery
       opts.push_back(num("Length", &w.workMin, 10, 60, 5, "min"));
       opts.push_back(real("Power", &w.effortPct, 40, 55, 1, "% FTP"));
+      break;
+    case kRampCard:
+      opts.push_back(num("First step", &w.rampStart, 50, 200, 10, "W"));
+      opts.push_back(num("Each minute", &w.rampStep, 10, 30, 5, "W more"));
       break;
     default: break;
   }
