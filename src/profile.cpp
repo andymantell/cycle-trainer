@@ -65,41 +65,66 @@ std::string Profiles::dir() const {
   return base + "/cycle-trainer";
 }
 
+namespace {
+// The profiles in a profiles.json; false if it can't be read as one.
+bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last) {
+  std::ifstream in(path);
+  if (!in) return false;
+  try {
+    json j;
+    in >> j;
+    if (!j.is_object()) return false;
+    std::vector<Profile> out;
+    for (auto& p : j.value("profiles", json::array())) {
+      Profile pr;
+      pr.id = p.value("id", "");
+      pr.name = p.value("name", pr.name);
+      pr.riderKg = p.value("rider_kg", pr.riderKg);
+      pr.bikeKg = p.value("bike_kg", pr.bikeKg);
+      pr.ftp = p.value("ftp", pr.ftp);
+      pr.age = p.value("age", 0);
+      pr.jersey = p.value("jersey", 0) % kJerseyCount;
+      pr.gears = p.value("gears", false);
+      pr.weeklyGoal = std::clamp(p.value("weekly_goal", pr.weeklyGoal), 0, 14);
+      pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
+      auto rides = p.value("rides", json::array());
+      for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
+      if (p.contains("strava")) {
+        auto& s = p["strava"];
+        pr.strava.enabled = s.value("enabled", false);
+        pr.strava.athlete = s.value("athlete", "");
+        pr.strava.refreshToken = s.value("refresh_token", "");
+        pr.strava.accessToken = s.value("access_token", "");
+        pr.strava.expiresAt = s.value("expires_at", 0L);
+      }
+      out.push_back(pr);
+    }
+    last = j.value("last", 0);
+    list = std::move(out);
+    return true;
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+}  // namespace
+
 void Profiles::load() {
   list.clear();
-  std::ifstream in(dir() + "/profiles.json");
-  if (in) {
-    try {
-      json j;
-      in >> j;
-      last = j.value("last", 0);
-      for (auto& p : j.value("profiles", json::array())) {
-        Profile pr;
-        pr.id = p.value("id", "");
-        pr.name = p.value("name", pr.name);
-        pr.riderKg = p.value("rider_kg", pr.riderKg);
-        pr.bikeKg = p.value("bike_kg", pr.bikeKg);
-        pr.ftp = p.value("ftp", pr.ftp);
-        pr.age = p.value("age", 0);
-        pr.jersey = p.value("jersey", 0) % kJerseyCount;
-        pr.gears = p.value("gears", false);
-        pr.weeklyGoal = std::clamp(p.value("weekly_goal", pr.weeklyGoal), 0, 14);
-        pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
-        auto rides = p.value("rides", json::array());
-        for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
-        if (p.contains("strava")) {
-          auto& s = p["strava"];
-          pr.strava.enabled = s.value("enabled", false);
-          pr.strava.athlete = s.value("athlete", "");
-          pr.strava.refreshToken = s.value("refresh_token", "");
-          pr.strava.accessToken = s.value("access_token", "");
-          pr.strava.expiresAt = s.value("expires_at", 0L);
-        }
-        list.push_back(pr);
-      }
-    } catch (const std::exception&) {
+  problem.clear();
+  const std::string path = dir() + "/profiles.json";
+  std::error_code ec;
+  if (std::filesystem::exists(path, ec) && !readProfiles(path, list, last)) {
+    // Damaged (a write cut short, say): keep it to look at, and go back to
+    // the copy from before the last save.
+    list.clear();
+    std::filesystem::rename(path, path + ".damaged", ec);
+    if (readProfiles(path + ".bak", list, last)) {
+      problem = "The profiles file was damaged: using the last good copy";
+    } else {
       list.clear();
+      problem = "The profiles file was damaged: it's kept as profiles.json.damaged";
     }
+    std::printf("profiles: %s (%s)\n", problem.c_str(), path.c_str());
   }
   std::ifstream cin(dir() + "/config.json");
   if (cin) {
@@ -116,7 +141,7 @@ void Profiles::load() {
   if (last < 0 || last >= int(list.size())) last = 0;
 }
 
-void Profiles::save() {
+bool Profiles::save() {
   // Each profile gets a lasting id the first time it's saved.
   for (auto& p : list)
     while (p.id.empty() || std::count_if(list.begin(), list.end(), [&](const Profile& q) { return q.id == p.id; }) > 1) {
@@ -125,7 +150,8 @@ void Profiles::save() {
       std::snprintf(b, sizeof b, "%08x%08x", unsigned(rng()), unsigned(rng()));
       p.id = b;
     }
-  std::filesystem::create_directories(dir());
+  std::error_code ec;
+  std::filesystem::create_directories(dir(), ec);
   json j;
   j["last"] = last;
   j["profiles"] = json::array();
@@ -150,13 +176,30 @@ void Profiles::save() {
                                {"access_token", p.strava.accessToken},
                                {"expires_at", p.strava.expiresAt}}}});
   }
-  std::string path = dir() + "/profiles.json", tmp = path + ".tmp";
+  const std::string path = dir() + "/profiles.json", tmp = path + ".tmp", bak = path + ".bak";
+  const auto ownerOnly = std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
+  auto fail = [&](const std::string& why) {
+    std::filesystem::remove(tmp, ec);
+    problem = "Couldn't save the profiles (" + why + ")";
+    std::printf("profiles: %s: %s\n", problem.c_str(), path.c_str());
+    return false;
+  };
+  // Tokens are secrets: the file is this user's alone before anything is in it.
+  { std::ofstream make(tmp, std::ios::trunc); }
+  std::filesystem::permissions(tmp, ownerOnly, std::filesystem::perm_options::replace, ec);
   {
-    std::ofstream out(tmp);
+    std::ofstream out(tmp, std::ios::trunc);
     out << j.dump(2) << "\n";
+    out.flush();
+    if (!out) return fail("is the disk full?");
   }
-  std::filesystem::rename(tmp, path);
-  // Tokens are secrets: keep the file to this user.
-  std::filesystem::permissions(path, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-                               std::filesystem::perm_options::replace);
+  // The file as it was, in case this one turns out bad (see load).
+  if (std::filesystem::exists(path, ec)) {
+    std::filesystem::copy_file(path, bak, std::filesystem::copy_options::overwrite_existing, ec);
+    std::filesystem::permissions(bak, ownerOnly, std::filesystem::perm_options::replace, ec);
+  }
+  std::filesystem::rename(tmp, path, ec);
+  if (ec) return fail(ec.message());
+  problem.clear();
+  return true;
 }

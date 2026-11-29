@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 
@@ -114,6 +115,57 @@ int main() {
     back.load();
     CHECK(back.list[0].id == first);
     CHECK(back.ridesDir(back.list[0]) == ps.ridesDir(ps.list[0]));
+  }
+
+  // A damaged profiles.json doesn't wipe the profiles: it is set aside and
+  // the copy from before the last save is used. A save that can't be
+  // written leaves the file alone.
+  {
+    namespace fs = std::filesystem;
+    const std::string path = dir + "/cycle-trainer/profiles.json";
+    Profiles ps;
+    ps.load();
+    CHECK(ps.problem.empty());
+    ps.list[0].name = "Andy";
+    ps.list[0].strava.refreshToken = "keep-me";
+    CHECK(ps.save());
+    ps.list[0].ftp = 250;
+    CHECK(ps.save());  // the save before this one is now the .bak
+    CHECK(fs::exists(path + ".bak"));
+    CHECK((fs::status(path).permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+    CHECK((fs::status(path + ".bak").permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+
+    { std::ofstream cut(path, std::ios::trunc); cut << "{\"profiles\": [{\"name\": \"An"; }  // a write cut short
+    Profiles back;
+    back.load();
+    CHECK(!back.problem.empty());
+    CHECK(back.list.size() == ps.list.size());
+    CHECK(back.list[0].name == "Andy" && back.list[0].strava.refreshToken == "keep-me");
+    CHECK(fs::exists(path + ".damaged"));
+    CHECK(back.save());  // and it carries on from there
+    Profiles again;
+    again.load();
+    CHECK(again.problem.empty() && again.list[0].name == "Andy");
+
+    // No good copy either: the default rider, but the damaged file is kept.
+    fs::remove(path + ".damaged");
+    { std::ofstream cut(path, std::ios::trunc); cut << "not json"; }
+    { std::ofstream cut(path + ".bak", std::ios::trunc); }
+    Profiles none;
+    none.load();
+    CHECK(!none.problem.empty() && none.list.size() == 1 && none.list[0].name == "Rider");
+    CHECK(fs::exists(path + ".damaged"));
+
+    // A save that can't be written says so and leaves what was there.
+    CHECK(again.save());
+    fs::create_directory(path + ".tmp");  // in the way of the temporary file
+    again.list[0].name = "Changed";
+    CHECK(!again.save());
+    CHECK(!again.problem.empty());
+    fs::remove_all(path + ".tmp");
+    Profiles kept;
+    kept.load();
+    CHECK(kept.list[0].name == "Andy");
   }
   std::filesystem::remove_all(dir);
 

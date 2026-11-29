@@ -343,6 +343,7 @@ int main(int argc, char** argv) {
   renderer.init(GetScreenWidth(), GetScreenHeight(), args.low ? 0 : 1);
   Profiles profiles;
   profiles.load();
+  if (!profiles.problem.empty()) hud.toast("Profiles", profiles.problem, 12);
   sfx::Mix mix = loadSoundSettings(profiles.dir());
   if (!shotMode && !args.noSound) sound::start(mix);
   // Look for a newer release while the menus are up (see updater.h).
