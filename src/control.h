@@ -57,3 +57,16 @@ constexpr int kGears = 12, kNeutralGear = 6;
 float gearFactor(int gear);
 
 // What a gear sends to the trainer: see ftms::gearedSimulation.
+
+// Where the rider's power comes from this frame. The fake trainer stands
+// in only until a real one has been ridden: once the game has had a real
+// trainer, a dropout (or a trainer that goes quiet when the pedals stop)
+// reads as no power, so the rider on screen coasts rather than riding on
+// with watts nobody made.
+enum class PowerSource { Trainer, Fake, None };
+inline PowerSource powerSource(bool live, bool everLive) {
+  return live ? PowerSource::Trainer : everLive ? PowerSource::None : PowerSource::Fake;
+}
+// A ride goes to Strava only if a real trainer made all of its power:
+// any time ridden on the fake trainer keeps it on this computer.
+inline bool realRide(float fakeSeconds) { return fakeSeconds <= 0; }
