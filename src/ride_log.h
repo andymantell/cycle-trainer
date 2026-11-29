@@ -3,6 +3,7 @@
 // a summary of each finished ride is kept per profile in
 // <config>/rides/<profile id>/rides.json, newest last.
 #pragma once
+#include <cstdio>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -41,9 +42,28 @@ struct RideSummary {
 // shorter than that.
 float bestPower(const std::vector<RideSample>& samples, int seconds);
 
+// Normalised power of a ride's samples (see RideLog::normalisedPower).
+float normalisedPower(const std::vector<RideSample>& samples);
+// A ride's totals from its samples alone, for a ride picked up from its journal.
+RideSummary summarise(long start, const std::string& workout, float ftp, const std::vector<RideSample>& samples);
+
 class RideLog {
  public:
+  RideLog() = default;
+  RideLog(const RideLog&) = delete;
+  RideLog& operator=(const RideLog&) = delete;
+  ~RideLog();
   void start(long unixTime, std::string workout, float ftp = 0);
+  // The journal: from now on each sample is also written to this file as
+  // it is taken, so a ride that never gets ended (a crash, a power cut, the
+  // window closed) can be picked up at the next start (readJournal, and
+  // recoverRides in ride_keep.h). Call after start(). The file is a line of
+  // text a second.
+  void journal(const std::string& path);
+  // Note in the journal that some of the ride was on the fake trainer.
+  void markFake();
+  // The ride is over and filed (or thrown away): remove the journal.
+  void finish();
   // Call each frame after the ride steps: keeps a sample per whole second.
   void update(const Ride& r, float elevation);
   const std::vector<RideSample>& samples() const { return samples_; }
@@ -58,7 +78,20 @@ class RideLog {
   long start_ = 0;
   std::string workout_;
   float ftp_ = 0;
+  std::FILE* file_ = nullptr;  // the journal, while there is one
+  std::string path_;
+  bool fake_ = false;
+  void closeJournal();
 };
+
+// A ride read back from a journal.
+struct JournalRide {
+  RideSummary summary;
+  std::vector<RideSample> samples;
+  bool fake = false;  // some of it was on the fake trainer
+};
+// False if the file isn't a journal. A last line cut short is left out.
+bool readJournal(const std::string& path, JournalRide& out);
 
 // The profile's saved rides, oldest first. `dir` is the profile's ride folder.
 std::vector<RideSummary> loadRides(const std::string& dir);
