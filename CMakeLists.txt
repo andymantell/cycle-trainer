@@ -61,6 +61,7 @@ add_executable(trainer
   src/suggest.cpp
   src/ftp.cpp
   src/training.cpp
+  src/rewards.cpp
   src/bests.cpp
   src/ghost.cpp
   src/results.cpp
@@ -157,6 +158,11 @@ target_include_directories(training_test PRIVATE src)
 target_link_libraries(training_test PRIVATE raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(training_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME training COMMAND training_test)
+
+add_executable(rewards_test test/rewards_test.cpp src/rewards.cpp src/training.cpp src/ride_log.cpp src/ride.cpp src/course.cpp)
+target_include_directories(rewards_test PRIVATE src)
+target_link_libraries(rewards_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME rewards COMMAND rewards_test)
 
 # A ride written to disk as it goes, and picked up after a run that died.
 add_executable(ride_keep_test test/ride_keep_test.cpp src/ride_keep.cpp src/ride_log.cpp src/ride.cpp src/course.cpp

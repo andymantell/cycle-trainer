@@ -14,13 +14,16 @@ long civilDays(int y, int m, int d) {
   const long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   return era * 146097 + doe - 719468;
 }
-// The local calendar day holding t, as a day number (consecutive days differ by 1).
+}  // namespace
+
 long localDay(long t) {
   std::time_t tt = std::time_t(t);
   std::tm lt{};
   if (!localtime_r(&tt, &lt)) return t / 86400;
   return civilDays(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
 }
+
+namespace {
 // Monday 0 .. Sunday 6. 1970-01-01 was a Thursday.
 int weekday(long day) { return int(((day % 7) + 7 + 3) % 7); }
 

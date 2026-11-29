@@ -193,6 +193,18 @@ just length, steepest hill, difficulty and route, rides up to 90 minutes.
 British Cycling advises no set training sessions until about that age.
 Leaving the age blank counts as an adult.
 
+Riders under 14 also collect stickers for turning up, never for power or
+speed: rides, kilometres, metres climbed (the Eiffel Tower up to Everest),
+hours, weeks in a row meeting the profile's weekly goal (the same streak
+as the Weeks tab), and weeks with at least two rest days. They are the
+Stickers tab on the rides screen (R), after Weeks, Rides and Bests, and the
+results screen shows the ones a ride just earned. The ride screen shows the week so far, Monday to
+Sunday, with each day a ride or a rest day, and suggests a rest day after
+three days of riding in a row or when riding would leave fewer than two
+days off in seven (British Cycling's advice for 12 to 14 year olds), as
+today's ride suggestion does for them. It only suggests: the ride still
+starts. See `src/rewards.h`.
+
 **Today's ride:** the top of the ride screen suggests what to ride today
 from the profile's saved rides, and T (or a click on it) picks that card.
 An easy day follows a hard ride yesterday (a Recovery ride), the first
@@ -200,7 +212,8 @@ ride or a week off (an Endurance ride); under 14 it's 30 minutes of
 Rolling hills at 60% difficulty. A Recovery ride is also the suggestion when
 the last few days' load has run well ahead of fitness (form below -30;
 see training load). A
-rest day follows three days riding in a row, or a ride already today.
+rest day follows three days riding in a row, or a ride already today (and
+under 14, five rides in the last six days).
 Otherwise it's a hard day: the harder card ridden longest ago, from Sweet
 spot, Over-unders, Intervals, 30/30s, Big climb and Pyramid, or for under
 14s Random and the Col des Marmottes. A ride counts as hard at 85% of FTP

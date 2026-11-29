@@ -87,6 +87,13 @@ Suggestion suggestRide(const std::vector<RideSummary>& all, long now, float ftp,
   int run = 0;  // days in a row with a ride, up to yesterday
   while (rodeOn(today - 1 - run, false)) run++;
   if (run >= 3) return rest(std::to_string(run) + " days riding in a row");
+  if (young) {
+    // British Cycling: at least two full days off a week under 14. Riding
+    // today after five of the last six would leave one (as rewards.h).
+    int recent = 0;
+    for (long d = today - 6; d < today; d++) recent += rodeOn(d, false) ? 1 : 0;
+    if (recent >= 5) return rest("two days off a week keeps young legs fresh");
+  }
   const long gap = today - dayOf(rides.back().start);
   if (gap >= 7) return easy("first ride for a week");
   if (rodeOn(today - 1, true)) return easy("hard yesterday", true);

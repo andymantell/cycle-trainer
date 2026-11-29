@@ -13,6 +13,34 @@ std::string clockText(float seconds) {
   return b;
 }
 
+void drawSticker(const Sticker& s, Vector2 c, float r, bool got, const Hud& hud) {
+  static const Color kinds[] = {{31, 143, 214, 255}, {46, 160, 90, 255}, {226, 120, 40, 255},
+                                {136, 84, 200, 255}, {214, 64, 70, 255},  {40, 150, 160, 255}};
+  const Color col = kinds[int(s.kind)], grey{170, 176, 186, 255};
+  if (got) {
+    DrawCircleV(c, r, col);
+    DrawCircleLinesV(c, r * 0.82f, {255, 255, 255, 200});
+  } else {
+    DrawCircleV(c, r, {255, 255, 255, 120});
+    DrawRing(c, r * 0.9f, r, 0, 360, 48, grey);
+  }
+  const Color ink = got ? WHITE : grey;
+  switch (s.kind) {
+    case StickerKind::Climbing:  // a mountain with a snowy top
+      DrawTriangle({c.x, c.y - r * 0.55f}, {c.x - r * 0.6f, c.y + r * 0.4f}, {c.x + r * 0.6f, c.y + r * 0.4f}, ink);
+      break;
+    case StickerKind::Rested:  // a crescent moon
+      DrawCircleV({c.x - r * 0.08f, c.y}, r * 0.5f, ink);
+      DrawCircleV({c.x + r * 0.14f, c.y - r * 0.12f}, r * 0.42f, got ? col : Color{255, 255, 255, 255});
+      break;
+    default: {
+      std::string n = std::to_string(int(s.goal));
+      float size = r * (n.size() > 2 ? 0.72f : 0.95f);
+      hud.text(n, c.x, c.y - size * 0.55f, size, ink, 1);
+    }
+  }
+}
+
 void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, Adjust adjust,
                          int now, bool saved) {
   s_ = s;
@@ -25,6 +53,9 @@ void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, 
   feel_ = Feel::Unsaid;
   week.clear();
   load = -1;
+  young = false;
+  stickers.clear();
+  weekNote.clear();
   bests.clear();
   newBests = 0;
 }
@@ -72,11 +103,16 @@ bool ResultsScreen::frame() {
   }
   if (bestLines.size() > 2) bestLines.resize(2);
   const float bestsH = bestLines.empty() ? 0 : (bestLines.size() == 1 ? 54 : 86) * k;
-  // A line about the FTP takes room from the road's profile, as do the bests.
-  const float lift = ftp.empty() ? 0 : 40 * k;
-  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, 250 * k - lift - (bestsH > 0 ? bestsH + 20 * k : 0)};
-  hud_.panel({pr.x - 20 * k, pr.y - 16 * k, pr.width + 40 * k, pr.height + 32 * k});
-  if (samples_.size() >= 2 && samples_.back().distance > 10) {
+  // A line about the FTP takes room from the road's profile, as do the bests
+  // and a young rider's stickers; with all of them the profile goes.
+  const float lift = ftp.empty() ? 0 : 40 * k, youngH = young ? 90 * k : 0;
+  float roadH = 250 * k - lift - (bestsH > 0 ? bestsH + 20 * k : 0) - (young ? youngH + 20 * k : 0);
+  const bool road = roadH >= 80 * k;
+  Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, road ? roadH : 0};
+  if (road) hud_.panel({pr.x - 20 * k, pr.y - 16 * k, pr.width + 40 * k, pr.height + 32 * k});
+  // The strips under it start here.
+  const float below = road ? pr.y + pr.height + 28 * k : pr.y - 16 * k;
+  if (road && samples_.size() >= 2 && samples_.back().distance > 10) {
     float lo = samples_[0].elevation, hi = lo;
     for (auto& s : samples_) lo = std::min(lo, s.elevation), hi = std::max(hi, s.elevation);
     hi = std::max(hi, lo + 30);
@@ -104,16 +140,37 @@ bool ResultsScreen::frame() {
     hud_.text(b[0], pr.x + 8 * k, pr.y + 4 * k, 22 * k, kSoft);
     std::snprintf(b[0], 32, "%.1f km", dist / 1000);
     hud_.text(b[0], pr.x + pr.width - 8 * k, base + 4 * k, 22 * k, kSoft, -1);
-  } else {
+  } else if (road) {
     hud_.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kSoft, 1);
   }
 
   if (!bestLines.empty()) {
-    Rectangle br{pr.x - 20 * k, pr.y + pr.height + 28 * k, pr.width + 40 * k, bestsH};
+    Rectangle br{pr.x - 20 * k, below, pr.width + 40 * k, bestsH};
     hud_.panel(br, Color{255, 236, 170, 240});
     for (size_t i = 0; i < bestLines.size(); i++)
       hud_.text((i == 0 && newBests > 0 ? (newBests == 1 ? "New best!   " : "New bests!   ") : "") + bestLines[i], W / 2,
                 br.y + (10 + 34 * float(i)) * k, bestSize, kInk, 1);
+  }
+  if (young) {
+    // What this ride earned, for turning up; then the week, or a rest day.
+    Rectangle sr{pr.x - 20 * k, below + (bestsH > 0 ? bestsH + 20 * k : 0), pr.width + 40 * k, youngH};
+    hud_.panel(sr);
+    if (stickers.empty()) {
+      hud_.text(weekNote.empty() ? "Every ride counts towards your next sticker" : weekNote, W / 2, sr.y + 26 * k,
+                34 * k, kInk, 1);
+    } else {
+      std::string head = stickers.size() == 1 ? "New sticker!" : "New stickers!";
+      float x = sr.x + 30 * k;
+      hud_.text(head, x, sr.y + 10 * k, 34 * k, kAccent);
+      if (!weekNote.empty()) hud_.text(weekNote, x, sr.y + 54 * k, 22 * k, kSoft);
+      x += std::max(hud_.measure(head, 34 * k), weekNote.empty() ? 0.0f : hud_.measure(weekNote, 22 * k)) + 40 * k;
+      for (size_t i = 0; i < stickers.size() && x < sr.x + sr.width - 200 * k; i++) {
+        const Sticker& st = allStickers()[size_t(stickers[i])];
+        drawSticker(st, {x + 38 * k, sr.y + sr.height / 2}, 36 * k, true, hud_);
+        hud_.text(st.name, x + 86 * k, sr.y + 30 * k, 30 * k, kInk);
+        x += 86 * k + hud_.measure(st.name, 30 * k) + 36 * k;
+      }
+    }
   }
 
   // How did it feel? The answer sets next time's difficulty or intensity for this ride.
