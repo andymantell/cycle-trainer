@@ -44,6 +44,8 @@ struct Scenery {
 // for the handlebars and the ghost riding beside you.
 constexpr float kTrailLine = 0.26f;
 constexpr float kTrailClear = 0.95f;
+// Half the width of an obstacle across a trail (see obstacle.h).
+constexpr float kObstacleHalf = 0.7f;
 
 // Full detail out from the road: always as far as the riding camera sees
 // at its usual zoom (it draws tiles up to about 210 m from the road), then
