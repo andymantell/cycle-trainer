@@ -21,6 +21,7 @@ Args parseArgs(int argc, char** argv) {
     else if (s == "--windowed") a.windowed = true;
     else if (s == "--low") a.quality = "low";
     else if (s == "--quality") a.quality = next();
+    else if (s == "--shading") a.shading = next();
     else if (s == "--no-update") a.noUpdate = true;
     else if (s == "--fps") a.fps = true;
     else if (s == "--fake") a.fake = true;

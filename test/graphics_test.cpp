@@ -52,20 +52,30 @@ void testNames() {
 void testFile() {
   std::string dir = std::string(TEST_TMP) + "/graphics_settings";
   std::filesystem::remove_all(dir);
-  CHECK(loadGraphicsSettings(dir) == Quality::Medium, "no file: Medium");
+  CHECK(loadGraphicsSettings(dir).quality == Quality::Medium, "no file: Medium");
   for (int i = 0; i < kQualityCount; i++) {
-    CHECK(saveGraphicsSettings(dir, Quality(i)), "saved %s", qualityName(Quality(i)));
-    CHECK(loadGraphicsSettings(dir) == Quality(i), "%s read back", qualityName(Quality(i)));
+    CHECK(saveGraphicsSettings(dir, {Quality(i), false}), "saved %s", qualityName(Quality(i)));
+    CHECK(loadGraphicsSettings(dir).quality == Quality(i), "%s read back", qualityName(Quality(i)));
+  }
+  CHECK(!loadGraphicsSettings(dir).smooth, "flat unless set");
+  CHECK(saveGraphicsSettings(dir, {Quality::Low, true}), "saved smooth");
+  {
+    GraphicsSettings g = loadGraphicsSettings(dir);
+    CHECK(g.smooth && g.quality == Quality::Low, "smooth read back, with its quality");
   }
   auto write = [&](const char* text) { std::ofstream(dir + "/graphics.json") << text; };
   write("{ not json");
-  CHECK(loadGraphicsSettings(dir) == Quality::Medium, "damaged file: Medium");
+  CHECK(loadGraphicsSettings(dir).quality == Quality::Medium, "damaged file: Medium");
   write("{\"quality\": \"ultra\"}");
-  CHECK(loadGraphicsSettings(dir) == Quality::Medium, "unknown quality: Medium");
+  CHECK(loadGraphicsSettings(dir).quality == Quality::Medium, "unknown quality: Medium");
   write("{\"quality\": 2}");
-  CHECK(loadGraphicsSettings(dir) == Quality::Medium, "not a name: Medium");
+  CHECK(loadGraphicsSettings(dir).quality == Quality::Medium, "not a name: Medium");
+  write("{\"quality\": \"high\"}");
+  CHECK(!loadGraphicsSettings(dir).smooth, "a file from before shading: flat");
+  write("{\"quality\": \"high\", \"shading\": \"bumpy\"}");
+  CHECK(!loadGraphicsSettings(dir).smooth && loadGraphicsSettings(dir).quality == Quality::High, "unknown shading: flat");
   write("[\"low\"]");
-  CHECK(loadGraphicsSettings(dir) == Quality::Medium, "not an object: Medium");
+  CHECK(loadGraphicsSettings(dir).quality == Quality::Medium, "not an object: Medium");
   std::filesystem::remove_all(dir);
 }
 

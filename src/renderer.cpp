@@ -74,6 +74,7 @@ bool Renderer::init(int width, int height, int shadowMap, float scale) {
   locWater_ = GetShaderLocation(worldShader_, "water");
   locGhost_ = GetShaderLocation(worldShader_, "ghost");
   locPeek_ = GetShaderLocation(worldShader_, "peek");
+  locSmooth_ = GetShaderLocation(worldShader_, "smoothShade");
   locTime_ = GetShaderLocation(worldShader_, "time");
   locHorizon_ = GetShaderLocation(worldShader_, "horizon");
   setHorizon({0, 0}, 1e9f, 2e9f);
@@ -161,6 +162,7 @@ void Renderer::unload() {
 }
 
 void Renderer::setWater(bool on) { set1(worldShader_, locWater_, on ? 1.0f : 0.0f); }
+void Renderer::setSmooth(bool on) { set1(worldShader_, locSmooth_, on ? 1.0f : 0.0f); }
 void Renderer::setGhost(float alpha) { set1(worldShader_, locGhost_, alpha); }
 void Renderer::setPeek(Vector3 at, float radius) {
   float v[4] = {at.x, at.y, at.z, radius};
@@ -213,6 +215,7 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   set1(worldShader_, locShadowTexel_, 1.0f / float(shadowSize_));
   set1(worldShader_, locBias_, 1.0f / float(shadowFar));
   setWater(false);
+  setSmooth(false);
   setGhost(0);
 
   BeginTextureMode(scene_);

@@ -55,6 +55,8 @@ void testSwitches() {
   CHECK(parse({"--low"}).quality == "low", "--low is --quality low");
   CHECK(parse({"--quality", "high"}).quality == "high", "--quality high");
   CHECK(parse({"--low", "--quality", "high"}).quality == "high", "the last one given wins");
+  CHECK(parse({}).shading.empty(), "shading comes from the machine");
+  CHECK(parse({"--shading", "smooth"}).shading == "smooth", "--shading smooth");
 }
 
 void testBench() {

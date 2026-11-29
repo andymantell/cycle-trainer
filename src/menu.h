@@ -40,7 +40,7 @@ class Menu {
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
   // The render quality the graphics screen changes (main applies it), and
   // where it's kept.
-  void setGraphics(Quality* q, std::string dir) { quality_ = q, graphicsDir_ = std::move(dir); }
+  void setGraphics(GraphicsSettings* g, std::string dir) { graphics_ = g, graphicsDir_ = std::move(dir); }
   // The real trainer, for calibrating it; null with --fake.
   void setTrainer(FtmsTrainer* t) { trainer_ = t; }
 
@@ -70,7 +70,7 @@ class Menu {
   void historyScreen();
   void soundScreen();
   void graphicsScreen();
-  Quality* quality_ = nullptr;
+  GraphicsSettings* graphics_ = nullptr;
   std::string graphicsDir_;
   void calibrateScreen();
   void startCalibration();

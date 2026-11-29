@@ -1,6 +1,7 @@
 // The land round the road: a height grid built from the road's own
 // heights, cut and filled where the road passes, with hills, lakes in the
-// hollows and peaks beside a summit, coloured per triangle. Round the
+// hollows and peaks beside a summit, coloured per triangle (or, with
+// smooth shading, per vertex, with a normal per vertex: see `smooth`). Round the
 // block, rings of ever coarser land carry it on out to the horizon, where
 // the biome's distant mountains (or the sea) fade into the haze.
 //
@@ -16,7 +17,12 @@
 
 class Terrain {
  public:
-  Terrain(const Course& c, const Road& road);
+  // smooth: soft rolling land instead of flat facets. The same triangles,
+  // but each vertex gets the land's averaged normal and its own colour,
+  // so light and colour blend across a triangle rather than stepping at
+  // its edges. Costs a normal per vertex (12 bytes) on the GPU and a
+  // little build time; drawing is no dearer.
+  Terrain(const Course& c, const Road& road, bool smooth = false);
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
@@ -25,6 +31,7 @@ class Terrain {
   size_t skirtVertexCount() const;
   size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet (6) and the streams
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
+  const TiledSoup& blockSoup() const { return soup_; }
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
@@ -39,6 +46,7 @@ class Terrain {
   float baseY, peakY, waterY;
   float snowLine, treeLine;
   bool frozen = false;      // the lakes are ice
+  bool smooth = false;      // built with smooth shading (the shader is told, per draw)
   std::vector<Tile> tiles;  // after upload()
   std::vector<Tile> skirt;  // the land beyond the block, after upload()
   // How far the land goes on past the block's edges, and the haze that

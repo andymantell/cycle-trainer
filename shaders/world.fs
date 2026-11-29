@@ -2,6 +2,7 @@
 in vec3 fragWorld;
 in vec4 fragColor;
 in vec4 fragLight;
+in vec3 fragNormal;
 
 uniform vec4 colDiffuse;
 uniform sampler2D shadowMap;
@@ -20,6 +21,7 @@ uniform float water;  // 1 while drawing the lakes
 uniform float time;
 uniform float ghost;  // > 0 while drawing the ghost rider: how solid it is
 uniform vec4 peek;    // xyz: the rider; w: metres (0: off). See below.
+uniform float smoothShade;  // 1 while drawing land that has a normal per vertex
 
 out vec4 finalColor;
 
@@ -74,9 +76,14 @@ void main() {
       if (off < peek.w * (0.8 + 0.2 * dither)) discard;
     }
   }
-  vec3 n = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
   vec3 toCam = camPos - fragWorld;
-  if (dot(n, toCam) < 0.0) n = -n;
+  vec3 n;
+  if (smoothShade > 0.5) {
+    n = normalize(fragNormal);
+  } else {
+    n = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
+    if (dot(n, toCam) < 0.0) n = -n;
+  }
 
   vec3 albedo = toLinear(fragColor.rgb * colDiffuse.rgb);
   if (water > 0.5 && n.y > 0.9) {
