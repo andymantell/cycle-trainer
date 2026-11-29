@@ -26,6 +26,8 @@ struct MockCentral : BleCentral {
   std::vector<Timer> timers;
   bool bluetooth = true, inRange = true, scanning = false, isConnected = false, autoReply = true;
   uint8_t replyResult = ftms::Success;
+  // If set, the result for each control point write (overrides replyResult).
+  std::function<uint8_t(const Bytes&)> resultFor;
   std::set<std::string> chars{bleUuid("2ad2"), bleUuid("2ad9"), bleUuid("2ada"), bleUuid("2acc"), bleUuid("2ad6")};
   std::map<std::string, std::function<void(const Bytes&)>> subs;
   std::vector<Bytes> writes;  // to the control point
@@ -92,7 +94,7 @@ struct MockCentral : BleCentral {
     bool ctl = bleUuid(u) == bleUuid("2ad9") || bleUuid(u) == bleUuid(wahoo::kControl);
     if (ctl) writes.push_back(v);
     post([done] { done(true, ""); });
-    if (autoReply && bleUuid(u) == bleUuid("2ad9")) post([this, v] { indicate(v[0], replyResult); });
+    if (autoReply && bleUuid(u) == bleUuid("2ad9")) post([this, v] { indicate(v[0], resultFor ? resultFor(v) : replyResult); });
     if (autoReply && bleUuid(u) == bleUuid(wahoo::kControl)) post([this, v] { wahooAnswer(v[0]); });
   }
   bool controlNotifies = true;  // false: a Wahoo whose control characteristic can't be subscribed to
