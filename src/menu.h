@@ -5,10 +5,12 @@
 #include <future>
 #include <string>
 
+#include "bests.h"
 #include "hud.h"
 #include "profile.h"
 #include "ride_log.h"
 #include "strava_login.h"
+#include "suggest.h"
 #include "synth.h"
 #include "training.h"
 #include "workout.h"
@@ -41,6 +43,7 @@ class Menu {
   bool confirmDelete_ = false;
   Profile draft_;           // the profile being edited
   int editing_ = -1;        // its index, -1 for a new one
+  int estimate_ = 0;        // its FTP from recent rides, W (ftp.h); 0 if none
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
   std::string code_, stravaMsg_;
@@ -57,8 +60,14 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
-  // The profile's rides screen: the weekly view, or the list of rides.
-  bool weeks_ = true;
+  Suggestion today_;  // what to ride today, from the profile's rides
+  void planToday();
+  void openWorkout();  // to the ride screen, on the card last picked
+  // The profile's rides screen: the weekly view, the list of rides, or the personal bests.
+  enum Tab { Weeks, Rides, BestsTab };
+  int tab_ = Weeks;
+  Bests bests_;
+  void bestsView();
   long now_ = 0;
   std::vector<WeekSummary> weekList_;      // last 12 weeks, oldest first
   std::vector<TrainingState> trend_;       // last 84 days, oldest first

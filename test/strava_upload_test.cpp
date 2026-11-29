@@ -168,7 +168,7 @@ int main() {
     CHECK(fitCrc(g.data(), g.size()) == 0);
   }
 
-  std::string tmp = std::string(TEST_TMP) + "/strava_upload_test";
+  std::string tmp = std::string(TEST_TMP) + "/strava_upload_test.tmp";  // not the test's own name: that is the executable
   std::filesystem::remove_all(tmp);
   std::filesystem::create_directories(tmp);
   std::string fit = tmp + "/ride.fit";

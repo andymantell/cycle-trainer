@@ -6,11 +6,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "biome.h"
+#include "camera.h"
 #include "profile.h"
 #include "raymath.h"
 #include "stage.h"
@@ -230,6 +232,74 @@ void testStages() {
         worstZoomed, worstBefore);
 }
 
+
+// What the riding cameras draw along real stages: the diorama's follow
+// view (as main.cpp places it) against chase and first person, which see
+// to the horizon through a wide lens. Scene and shadow passes, worst frame.
+void testRoadViews() {
+  long worst[kCamModes] = {0, 0, 0};
+  for (int b = 0; b < kBiomeCount; b++) {
+    WorkoutSpec spec = defaultSpec(Mode::Rolling);
+    spec.seed = 7;
+    spec.scenery = b + 1;
+    Journey j(spec, false);
+    auto st = buildStage(j.nextCourse(), 0);
+    std::vector<Tile> land = st->terrain->layout(), props = st->scenery.soup.layout();
+    const Terrain& t = *st->terrain;
+    // The land beyond the block: only its triangles count, so lay it out too.
+    std::vector<Tile> skirt = t.skirtSoup().layout();
+    auto ground = [&](float x, float z) { return t.heightAt(x, z); };
+    long biomeWorst[kCamModes] = {0, 0, 0};
+    for (float s = 0; s < st->course.length; s += 150) {
+      RoadPoint rp = st->road.at(s);
+      Vector3 rider = Vector3Add(rp.pos, Vector3Scale(rp.right, 1.2f));
+      for (int m = 0; m < kCamModes; m++) {
+        Camera3D cam{{0, 0, 0}, {0, 0, 0}, {0, 1, 0}, kDioramaFov, CAMERA_PERSPECTIVE};
+        TileView v;
+        float extent = 180, ahead = 0;
+        if (CamMode(m) == CamMode::Diorama) {
+          // From the downhill side, 100 m off, as CameraRig puts it.
+          Vector3 dir = Vector3Normalize(Vector3Subtract(rp.right, Vector3Scale(rp.forward, 0.4f)));
+          float pitch = 36 * DEG2RAD;
+          cam.target = Vector3Add(rider, {0, 1, 0});
+          cam.position = Vector3Add(cam.target, {dir.x * 100 * std::cos(pitch), 100 * std::sin(pitch), dir.z * 100 * std::cos(pitch)});
+          v.viewRadius = 100 * 0.55f + 120;
+        } else {
+          CamShot c = roadShot(CamMode(m), st->road, s, rider, 1, ground);
+          cam.position = c.eye, cam.target = c.target, cam.fovy = c.fovy;
+          v.lodDistance = lodDistanceFor(c.fovy);
+          v.sceneryReach = kRoadSceneryReach;
+          extent = 220, ahead = 70;
+        }
+        v.viewProj = v.camViewProj = viewProjOf(cam, 16.0f / 9.0f, 0.3, 30000);
+        v.target = cam.target;
+        v.eye = cam.position;
+        long nl = drawnVertices(land, v, false), np = drawnVertices(props, v, true);
+        long n = nl + np;
+        for (auto& k : skirt) n += boxInView(k.box, v.viewProj, 2.0f) ? k.mesh.vertexCount : 0;
+        // The shadow pass: the sun's box round the view (ahead of the eye on the road).
+        Vector3 fwd = Vector3Subtract(cam.target, cam.position);
+        fwd.y = 0;
+        Vector3 c = ahead > 0 ? Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), ahead)) : cam.target;
+        float back = std::max(700.0f, extent * 1.2f);
+        v.shadow = true;
+        v.viewProj = MatrixMultiply(MatrixLookAt(Vector3Add(c, Vector3Scale(Vector3Normalize({-0.55f, 0.62f, -0.56f}), back)), c, {0, 1, 0}),
+                                    MatrixOrtho(-extent / 2, extent / 2, -extent / 2, extent / 2, 1, back * 2.2));
+        long sh = drawnVertices(land, v, false) + drawnVertices(props, v, true);
+        n += sh;
+        biomeWorst[m] = std::max(biomeWorst[m], n);
+      }
+    }
+    std::printf("rolling %-8s worst riding frame: diorama %.2fM, chase %.2fM, first person %.2fM vertices\n",
+                biome(BiomeId(b)).key, biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, biomeWorst[2] / 1e6);
+    for (int m = 0; m < kCamModes; m++) worst[m] = std::max(worst[m], biomeWorst[m]);
+  }
+  // The budget: the zoomed-out view's (testStages), which the Dell has to
+  // manage anyway in the fly-out between stages.
+  for (int m = 1; m < kCamModes; m++)
+    CHECK(worst[m] < 6500000, "%s draws %ld vertices at worst", camKey(CamMode(m)), worst[m]);
+}
+
 }  // namespace
 
 int main() {
@@ -237,6 +307,7 @@ int main() {
   testTiles();
   testTrim();
   testStages();
+  testRoadViews();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("lod: all passed\n");
   return failures ? 1 : 0;
