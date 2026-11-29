@@ -2,7 +2,7 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
-//           sweetspot|pyramid|overunders|3030|tempo|sprints]
+//           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
@@ -49,6 +49,7 @@
 #include "renderer.h"
 #include "fit.h"
 #include "results.h"
+#include "training.h"
 #include "strava_queue.h"
 #include "ride_log.h"
 #include "ride.h"
@@ -402,7 +403,7 @@ int main(int argc, char** argv) {
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     confirmEnd = false;
-    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode));
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : modeName(m.spec.mode), p.ftp);
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -429,7 +430,7 @@ int main(int argc, char** argv) {
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
     m.start = true;
-    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints"};
+    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery"};
     for (int i = 0; i < kRideCards; i++)
       if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
     m.classic = args.mode == "classic";
@@ -464,6 +465,15 @@ int main(int argc, char** argv) {
     }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
+    {
+      // How the week's going, and (adults) what this ride added.
+      auto all = loadRides(profiles.ridesDir(p));
+      const char* fake = std::getenv("TRAINER_NOW");
+      long now = fake ? std::atol(fake) : long(std::time(nullptr));
+      auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
+      results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
+      if (!p.young()) results.load = rideLoad(sum, p.ftp);
+    }
     sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;

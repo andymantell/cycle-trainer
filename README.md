@@ -42,7 +42,18 @@ difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
 more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
 each with a FIT file of the ride (power, cadence, speed, distance and
 altitude a second at a time, then a lap, session and activity summary);
-R on the profile screen lists them.
+R on the profile screen shows them.
+
+**Training load and weeks:** each ride gets a training load, hours x IF^2
+x 100 with IF its normalised power over the FTP it was ridden at (an hour
+at FTP is 100). R opens on the week view: rides this week against the
+profile's weekly goal (Edit, rides a week, default 3) with a dot per day,
+the streak of weeks in a row that met it, time each week for 12 weeks
+(starred when the goal was met), and for adults fitness (42-day load),
+fatigue (7-day load) and form (the difference) with their trend. Tab
+switches to the list of rides. Riders under 14 see the goal, streak, time
+and distance but no load numbers. The results screen shows the ride's load
+(adults) and how the week is going. See `src/training.h`.
 
 **To Strava:** for a profile connected to Strava with uploads on, the FIT
 file waits in `rides/<profile id>/pending/` and goes up in the background
@@ -57,7 +68,7 @@ Stills without a display (this is how the pictures in `docs/shots` are made):
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints   --seed S   --secs N (ride first)
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery   --seed S   --secs N (ride first)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
 #   --view follow|overview|menu|results   --screen 0-5 (which menu; 4 the ride history, 5 sound)   --zoom Z   --size WxH
 #   --difficulty PCT (0-150)   --trainer-mode hills|erg|resistance
@@ -82,15 +93,17 @@ diorama each time, for as long as you keep pedalling:
 | 30/30s | Sets (3 x 10) of 30 s at 120% of FTP up a 7% kicker and 30 s easy down the far side, 5 min between sets |
 | Tempo | One long block (30 min) at 82% of FTP on a 2.5% false flat |
 | Sprints | 8 flat-out sprints of about 10 s between gantries, 3 min easy between |
+| Endurance | One long steady ride (60 min) at 65% of FTP on gentle road rising and falling round 1%, with a 5 min warm-up and cool-down no harder than the ride; no gantries or countdowns |
+| Recovery | A short, very easy spin (30 min) at 50% of FTP on flat road, no warm-up needed |
 
-The last six are for adults (see Profiles) and come from the usual
+The last eight are for adults (see Profiles) and come from the usual
 coaching recipes: power levels as
 [TrainingPeaks](https://www.trainingpeaks.com/learn/articles/power-training-levels/)
 gives them, interval types from
 [TrainerRoad](https://www.trainerroad.com/blog/interval-training-for-cyclists-interval-types-how-to-use-them/)
 and [TrainRight](https://trainright.com/key-cycling-workouts/), the pyramid
 from [BikeRadar](https://www.bikeradar.com/advice/fitness-and-training/sweet-spot-training-for-cyclists).
-Each comes with a warm-up and cool-down, and during the ride the HUD shows
+Each comes with a warm-up and cool-down (Recovery is easy from the start, so it has neither), and during the ride the HUD shows
 the power to hold ("Ride 220 W", or "Flat out!") and whether you're on it.
 
 While riding, the HUD also helps you along:
@@ -125,6 +138,8 @@ left them:
 | Over-unders | Sets, each set, recovery, under and over power, grade, warm-up, cool-down |
 | 30/30s | Sets, efforts a set, time between sets, power, kicker grade, warm-up, cool-down |
 | Sprints | Sprints, time between, warm-up, cool-down |
+| Endurance | Length, power (56 to 75% of FTP), grade, warm-up, cool-down |
+| Recovery | Length, power (40 to 55% of FTP), warm-up, cool-down |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only
@@ -269,6 +284,19 @@ treat it as untried. In particular the resistance level's encoding differs
 between trainers (the spec's one byte tops out at 25.5); the test shows
 whether the Hub accepts it.
 
+**Wahoo KICKR.** A KICKR, KICKR CORE or KICKR SNAP on current firmware
+has FTMS (Wahoo added it in 2021) and rides exactly like the Hub. Older
+ones don't: they speak Wahoo's own protocol, an extension to the Cycling
+Power service. The game falls back to it when a trainer has no FTMS:
+power (and cadence, if it has a sensor) from Cycling Power Measurement,
+and grade, ERG and resistance through Wahoo's control characteristic.
+Wahoo doesn't publish that protocol; the encodings in `src/ftms.cpp`
+(namespace `wahoo`) are the ones open trainer apps use, and have not met a
+real KICKR here. Power meters offer Cycling Power too, so the game
+connects to each such device once to see whether it's a trainer, and
+passes over the ones that aren't. `--ble-scan` marks them, and
+`--ble-test`'s summary says which protocol the trainer was ridden over.
+
 ### Hills, ERG or a fixed resistance
 
 The ride screen's **Trainer** setting picks how a ride uses the trainer
@@ -386,7 +414,7 @@ crowd and every cue.
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
-| `src/ftms.*`, `src/ble*` | The real trainer: FTMS over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
+| `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test` checks |
 | `src/control.*` | What to ask the trainer each frame: a grade (hills), a power (ERG) or a resistance |
 | `src/profile.*`, `src/strava.*`, `src/menu.*` | Profiles, the Strava connection, the menus |
 | `src/rider.*` | The rider and bike from Blender parts, legs solved from hip to pedal each frame |
@@ -489,7 +517,8 @@ level on the pedal whatever the shin is doing.
 
 ## Not done yet
 
-- Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell).
+- Trying the Bluetooth trainer code on a real Zwift Hub (`--ble-test` on the Dell), and the
+  Wahoo fallback on an older KICKR.
 - A real upload to Strava (tested only against a stand-in; the FIT file
   decodes cleanly with an independent FIT reader, fitdecode).
 - Any test on the Dell itself. Everything so far has run under Mesa's
