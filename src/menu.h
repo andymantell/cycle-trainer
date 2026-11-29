@@ -10,6 +10,7 @@
 #include "ride_log.h"
 #include "strava_login.h"
 #include "synth.h"
+#include "training.h"
 #include "workout.h"
 
 struct MenuResult {
@@ -57,6 +58,14 @@ class Menu {
   sfx::Mix* mix_ = nullptr;
   std::string soundDir_;
   std::vector<RideSummary> history_;  // the shown profile's rides, newest first
+  // The profile's rides screen: the weekly view, or the list of rides.
+  bool weeks_ = true;
+  long now_ = 0;
+  std::vector<WeekSummary> weekList_;      // last 12 weeks, oldest first
+  std::vector<TrainingState> trend_;       // last 84 days, oldest first
+  int streak_ = 0;
+  void weeksView();
+  void ridesTable();
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();

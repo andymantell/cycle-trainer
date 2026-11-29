@@ -39,6 +39,8 @@ struct Profile {
   int jersey = 0;  // index into kJerseys
   // Virtual gears on hills rides: Up/Down shift (see control.h).
   bool gears = false;
+  // Rides a week to aim for, 0 for none (see training.h).
+  int weeklyGoal = 3;
   StravaLink strava;
   // The ride screen's settings as this rider last left them, one per card,
   // and the card they last picked.

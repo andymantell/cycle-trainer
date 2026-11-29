@@ -57,7 +57,11 @@ const std::string kSvc = kHub + "/service0010";
 const std::string kData = kSvc + "/char0011";
 const std::string kCtl = kSvc + "/char0014";
 const std::string kFeat = kSvc + "/char0017";
-std::string full(const char* u) { return std::string("0000") + u + "-0000-1000-8000-00805f9b34fb"; }
+std::string full(const char* u) {
+  std::string s = u;
+  return s.size() == 4 ? "0000" + s + "-0000-1000-8000-00805f9b34fb" : s;
+}
+const char* kWahooControl = "a026e005-0a7d-4ab3-97fa-f1500f9feb8b";
 
 GVariant* bytes(const std::vector<uint8_t>& b) {
   return g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, b.data(), b.size(), 1);
@@ -154,6 +158,20 @@ struct FakeBlueZ::Impl {
     g_source_unref(s);
   }
 
+  // A KICKR's Cycling Power Measurement: power and the crank counter.
+  float revs = 0;
+  uint16_t crankTime = 0;
+  std::vector<uint8_t> powerData() {
+    // The time is that of the last whole revolution, as a crank sensor gives it.
+    float before = revs;
+    revs += self->rpm / 60 * 0.25f;
+    if (uint16_t(revs) != uint16_t(before)) crankTime = uint16_t(std::lround((std::floor(revs) * 60 / self->rpm) * 1024));
+    uint16_t r = uint16_t(revs);
+    int w = self->watts;
+    return {0x20, 0x00, uint8_t(w & 0xff), uint8_t(w >> 8), uint8_t(r & 0xff), uint8_t(r >> 8),
+            uint8_t(crankTime & 0xff), uint8_t(crankTime >> 8)};
+  }
+
   std::vector<uint8_t> bikeData() {
     uint16_t c = uint16_t(std::lround(self->rpm * 2));
     int w = self->watts;
@@ -194,10 +212,10 @@ struct FakeBlueZ::Impl {
         later(50, [this] {
           add(kHub, {{"org.bluez.Device1",
                       {{"Address", g_variant_new_string("E0:11:22:33:44:55")},
-                       {"Name", g_variant_new_string("Zwift Hub")},
-                       {"Alias", g_variant_new_string("Zwift Hub")},
+                       {"Name", g_variant_new_string(self->kickr ? "KICKR 1A2B" : "Zwift Hub")},
+                       {"Alias", g_variant_new_string(self->kickr ? "KICKR 1A2B" : "Zwift Hub")},
                        {"RSSI", g_variant_new_int16(-55)},
-                       {"UUIDs", strv({full("1826"), full("180a")})},
+                       {"UUIDs", self->kickr ? strv({full("1818"), full("180a")}) : strv({full("1826"), full("180a")})},
                        {"Connected", g_variant_new_boolean(FALSE)},
                        {"ServicesResolved", g_variant_new_boolean(FALSE)}}}});
         });
@@ -211,7 +229,7 @@ struct FakeBlueZ::Impl {
       // Services show a moment after connecting, as with the real thing.
       later(30, [this] {
         add(kSvc, {{"org.bluez.GattService1",
-                    {{"UUID", g_variant_new_string(full("1826").c_str())},
+                    {{"UUID", g_variant_new_string(full(self->kickr ? "1818" : "1826").c_str())},
                      {"Device", g_variant_new_object_path(kHub.c_str())},
                      {"Primary", g_variant_new_boolean(TRUE)}}}});
         auto ch = [&](const std::string& p, const char* uuid, std::initializer_list<std::string> flags) {
@@ -221,9 +239,15 @@ struct FakeBlueZ::Impl {
                     {"Value", bytes({})},
                     {"Flags", strv(flags)}}}});
         };
-        ch(kData, "2ad2", {"notify"});
-        ch(kCtl, "2ad9", {"write", "indicate"});
-        ch(kFeat, "2acc", {"read"});
+        if (self->kickr) {
+          ch(kData, "2a63", {"notify"});
+          ch(kCtl, kWahooControl, {"write", "indicate"});
+          ch(kFeat, "2a65", {"read"});
+        } else {
+          ch(kData, "2ad2", {"notify"});
+          ch(kCtl, "2ad9", {"write", "indicate"});
+          ch(kFeat, "2acc", {"read"});
+        }
         changed(kHub, "org.bluez.Device1", "ServicesResolved", g_variant_new_boolean(TRUE));
       });
       return;
@@ -252,7 +276,9 @@ struct FakeBlueZ::Impl {
       g_dbus_method_invocation_return_value(inv, nullptr);
       if (path == kCtl && !v.empty())
         later(10, [this, op = v[0]] {
-          if (objs.count(kCtl)) changed(kCtl, "org.bluez.GattCharacteristic1", "Value", bytes({0x80, op, 0x01}));
+          if (objs.count(kCtl))
+            changed(kCtl, "org.bluez.GattCharacteristic1", "Value",
+                    bytes(self->kickr ? std::vector<uint8_t>{0x01, op, 0x01} : std::vector<uint8_t>{0x80, op, 0x01}));
         });
       return;
     }
@@ -266,7 +292,8 @@ struct FakeBlueZ::Impl {
             [](gpointer p) -> gboolean {
               auto* im = static_cast<Impl*>(p);
               if (!im->notifyData || !im->objs.count(kData)) return G_SOURCE_CONTINUE;
-              im->changed(kData, "org.bluez.GattCharacteristic1", "Value", bytes(im->bikeData()));
+              im->changed(kData, "org.bluez.GattCharacteristic1", "Value",
+                          bytes(im->self->kickr ? im->powerData() : im->bikeData()));
               return G_SOURCE_CONTINUE;
             },
             this, nullptr);
