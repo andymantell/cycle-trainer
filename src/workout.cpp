@@ -17,8 +17,16 @@ const char* modeName(Mode m) {
     case Mode::Sprints: return "Sprints";
     case Mode::Endurance: return "Endurance";
     case Mode::Recovery: return "Recovery";
+    case Mode::RampTest: return "FTP ramp test";
   }
   return "";
+}
+
+int rampSteps(const WorkoutSpec& s) {
+  // On to twice FTP, and never fewer than 15 steps: past where anyone's
+  // test ends, so the steps don't run out first.
+  const int step = std::max(5, s.rampStep);
+  return std::max(15, int(std::ceil((2 * s.ftp - float(s.rampStart)) / float(step))) + 1);
 }
 
 float steadySpeed(float watts, float gradePct, float mass, float crr, float cda) {
@@ -203,6 +211,24 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
         plan_.back().effort = true;  // flat out, whatever the intensity
         plan_.back().target = -1;
         if (r < spec.reps) block(float(spec.restMin), 55, 0.5f, "Easy", false);
+      }
+      coolDown();
+      break;
+    }
+    case Mode::RampTest: {
+      // A ramp test: after the warm-up, one-minute steps from rampStart,
+      // rampStep W more each minute, until the rider can't hold it and
+      // ends the ride (see ftp.h for what it makes of that). The road runs
+      // on at the first step's pace and each step is steeper, so it works
+      // as hills too; ERG holds the steps exactly.
+      warmUp();
+      const Bike b = Bike(spec.bike);
+      const float v = speed(float(spec.rampStart), 1.0f);
+      const int steps = rampSteps(spec);
+      for (int i = 0; i < steps; i++) {
+        const float w = float(spec.rampStart + i * spec.rampStep);
+        const float g = std::max(1.0f, gradeFor(w, v, spec.mass, bikeCrr(b), bikeCda(b)));
+        block(1, w / std::max(ftp, 1.0f) * 100, g, "Step " + std::to_string(i + 1) + ": " + std::to_string(int(w)) + " W", true);
       }
       coolDown();
       break;

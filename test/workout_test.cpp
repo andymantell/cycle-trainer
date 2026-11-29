@@ -195,7 +195,7 @@ int main() {
     // Only the rides with efforts offer it.
     CHECK(hasIntensity(Mode::Intervals) && hasIntensity(Mode::OverUnders) && hasIntensity(Mode::Tempo));
     CHECK(!hasIntensity(Mode::Sprints) && !hasIntensity(Mode::Endurance) && !hasIntensity(Mode::Recovery));
-    CHECK(!hasIntensity(Mode::Climb) && !hasIntensity(Mode::Random));
+    CHECK(!hasIntensity(Mode::Climb) && !hasIntensity(Mode::Random) && !hasIntensity(Mode::RampTest));
     // Out-of-range intensities are held to the range.
     {
       WorkoutSpec w = planOf(Mode::Tempo);

@@ -10,7 +10,7 @@
 
 #include "course.h"
 
-enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints, Endurance, Recovery };
+enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints, Endurance, Recovery, RampTest };
 const char* modeName(Mode m);
 
 struct WorkoutSpec {
@@ -20,6 +20,7 @@ struct WorkoutSpec {
   float effortPct = 105;                   // intervals: effort power, % of FTP (over-unders: the overs)
   float underPct = 95;                     // over-unders: the unders, % of FTP
   int setReps = 10;                        // 30/30s: efforts in each set (reps = sets)
+  int rampStart = 100, rampStep = 20;      // ramp test: the first step's W, and W more each minute
   float effortGrade = 7;                   // intervals: ramps from this to 1.5% steeper
   float minGrade = -4, maxGrade = 9;       // random: the range; climb: its ramps
   float hillGrade = 6.5f;                  // rolling: steepest hill
@@ -41,9 +42,10 @@ constexpr int kMinIntensity = 70, kMaxIntensity = 130;
 // Whether a kind of ride gives target powers, which ERG can hold.
 inline bool hasTargets(Mode m) { return m == Mode::Intervals || m >= Mode::SweetSpot; }
 // Whether a ride has efforts for WorkoutSpec::intensity to scale: the
-// sessions with targets, less the sprints (flat out) and the easy rides.
+// sessions with targets, less the sprints (flat out), the easy rides and
+// the ramp test (which runs to the rider's limit).
 inline bool hasIntensity(Mode m) {
-  return hasTargets(m) && m != Mode::Sprints && m != Mode::Endurance && m != Mode::Recovery;
+  return hasTargets(m) && m != Mode::Sprints && m != Mode::Endurance && m != Mode::Recovery && m != Mode::RampTest;
 }
 
 // The starting settings for each kind of ride, as the game has always made them.
@@ -70,8 +72,14 @@ inline WorkoutSpec defaultSpec(Mode m) {
   // a recovery ride is easy from the first pedal stroke, so no warm-up.
   if (m == Mode::Endurance) s.reps = 1, s.workMin = 60, s.effortPct = 65, s.effortGrade = 1, s.warmMin = 5, s.coolMin = 5;
   if (m == Mode::Recovery) s.reps = 1, s.workMin = 30, s.effortPct = 50, s.effortGrade = 0, s.warmMin = 0, s.coolMin = 0;
+  // The ramp test warms up for 5 minutes, and is best ridden in ERG, which
+  // holds each step whatever the gear.
+  if (m == Mode::RampTest) s.warmMin = 5, s.control = 1;
   return s;
 }
+
+// How many one-minute steps a ramp test's plan has.
+int rampSteps(const WorkoutSpec& s);
 
 class WorkoutStream {
  public:
