@@ -73,7 +73,7 @@ int main() {
 
     StepInfo st = stepAt({&ca}, 400, p);
     CHECK(st.valid);
-    CHECK(near(st.left, 60, 0.01f));  // 600 m at 10 m/s
+    CHECK(near(st.left, 600 / steadySpeed(250, 0, p.mass), 0.5f));  // at the target's pace, not 10 m/s
     CHECK(near(st.progress, 0.4f, 0.01f));
     CHECK(st.hasNext && st.nextLabel == "Recover" && st.nextTarget == 40);
     // Both halves of the recovery, at 40% and 55% of FTP.
@@ -82,13 +82,13 @@ int main() {
 
     // In the first half of the recovery, the time left includes the second.
     st = stepAt({&ca}, 1250, p);
-    CHECK(near(st.left, 25 + 500 / steadySpeed(137.5f, 0, p.mass), 0.5f));
+    CHECK(near(st.left, 250 / steadySpeed(100, 0, p.mass) + 500 / steadySpeed(137.5f, 0, p.mass), 0.5f));
     CHECK(near(st.progress, 0.25f, 0.01f));
     CHECK(st.nextLabel == "Effort 2 of 2");
 
     // The last effort runs on into the next stage when it's there.
     st = stepAt({&ca}, 2700, p);
-    CHECK(near(st.left, 10, 0.01f));  // only to this stage's end
+    CHECK(near(st.left, 10, 0.01f));  // the last 100 m at the speed now, only to this stage's end
     CHECK(!st.hasNext);
     st = stepAt({&ca, &cb}, 2700, p);
     CHECK(near(st.left, 10 + 1200 / steadySpeed(250, 0, p.mass), 0.5f));
@@ -96,6 +96,12 @@ int main() {
     CHECK(near(st.progress, 700.0f / 2000, 0.01f));
     // A missing next stage is skipped.
     CHECK(stepAt({&ca, nullptr}, 2700, p).valid);
+
+    // Just off a descent, far too fast for the effort: not believed.
+    p.speed = 18;
+    st = stepAt({&ca}, 2000.5f, p);
+    CHECK(near(st.left, 799.5f / steadySpeed(250, 0, p.mass), 0.5f));
+    p.speed = 10;
 
     // Standing still: the rest of this segment at its target's pace.
     p.speed = 0;

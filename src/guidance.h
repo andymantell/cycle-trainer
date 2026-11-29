@@ -44,9 +44,9 @@ struct StepInfo {
   float nextSecs = 0;
 };
 
-// How fast the rider is expected to go, for turning road into time: the
-// rest of this segment at the speed they're doing now, later segments at
-// their target power (or the power now, where there's no target).
+// How fast the rider is expected to go, for turning road into time: each
+// segment at its target power (or the power now, where there's no target),
+// except the last ten seconds or so of this one, at the speed they're doing.
 struct Pace {
   float speed = 0;   // m/s now
   float watts = 0;   // the rider's power now (3 s)

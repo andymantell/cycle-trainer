@@ -185,12 +185,19 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   // What the trainer is doing, when it isn't simply making the hills.
   if (!trainerNote.empty()) {
     // As wide as the note needs, growing leftwards from the grade chip's edge.
-    const float w = std::max(chip.width + 40 * k, measure(trainerNote, 24 * k) + 40 * k);
+    float w = std::max(chip.width + 40 * k, measure(trainerNote, 24 * k) + 40 * k);
+    const float beside = chip.width + 30 * k;  // the room beside the target panel
+    bool below = false;
+    if (belowTarget > 0 && w > beside) {
+      // A little too wide to sit beside the target panel: squeeze it (a
+      // short note like ERG's); much too wide: under the panel instead.
+      if (w < beside * 1.2f) w = beside;
+      else below = true;
+    }
     Rectangle d{chip.x + chip.width - w, chip.y + chip.height + 12 * k, w, 44 * k};
-    // Too wide to sit beside the target panel: under it instead.
-    if (belowTarget > 0 && w > chip.width + 40 * k) d.y = belowTarget, belowTarget += d.height + 14 * k;
+    if (below) d.y = belowTarget, belowTarget += d.height + 14 * k;
     panel(d);
-    text(trainerNote, d.x + d.width / 2, d.y + 9 * k, 24 * k, kSoft, 1);
+    textFit(trainerNote, d.x + d.width / 2, d.y + 9 * k, 24 * k, d.width - 24 * k, kSoft, 1);
   } else if (std::fabs(difficulty - 1) > 0.01f) {
     // With the difficulty turned down (or up), what the legs feel.
     Rectangle d{chip.x - 40 * k, chip.y + chip.height + 12 * k, chip.width + 40 * k, 44 * k};

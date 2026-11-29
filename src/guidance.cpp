@@ -57,6 +57,8 @@ std::string countdownText(float secs) {
 
 namespace {
 
+constexpr float kNowSecs = 10;  // how close to a segment end the speed now counts
+
 // A segment in order across the courses given.
 struct Ref {
   const Segment* seg;
@@ -93,7 +95,10 @@ StepInfo stepAt(const std::vector<const Course*>& courses, float s, const Pace& 
   while (last + 1 < segs.size() && sameStep(*segs[last + 1].seg, now)) last++;
   out.valid = true;
   float segLeft = segs[i].start + now.length - s;
-  out.left = p.speed > 1 ? segLeft / p.speed : secsFor(now, segLeft, p);
+  // The speed now only near the segment's end, where it's what the
+  // countdown beeps go by; before that it still carries the last part's
+  // pace (fast off a descent, slow off a climb), so use the target's.
+  out.left = p.speed > 1 && segLeft <= kNowSecs * p.speed ? segLeft / p.speed : secsFor(now, segLeft, p);
   for (size_t j = i + 1; j <= last; j++) out.left += secsFor(*segs[j].seg, segs[j].seg->length, p);
   float from = segs[first].start, to = segs[last].start + segs[last].seg->length;
   out.progress = std::clamp((s - from) / std::max(1.0f, to - from), 0.0f, 1.0f);
