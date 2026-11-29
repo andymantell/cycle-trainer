@@ -31,7 +31,8 @@ json rideJson(const WorkoutSpec& w) {
           {"cool_min", w.coolMin},    {"difficulty", w.difficulty},
           {"same_route", w.sameRoute}, {"seed", w.seed},
           {"bike", w.bike},           {"scenery", w.scenery},
-          {"control", w.control},     {"resistance", w.resistance}};
+          {"control", w.control},     {"resistance", w.resistance},
+          {"ramp_start", w.rampStart}, {"ramp_step", w.rampStep}};
 }
 void readRide(const json& j, WorkoutSpec& w) {
   w.minutes = j.value("minutes", w.minutes);
@@ -54,6 +55,8 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.scenery = j.value("scenery", w.scenery);
   w.control = std::clamp(j.value("control", w.control), 0, 2);
   w.resistance = std::clamp(j.value("resistance", w.resistance), 0, 100);
+  w.rampStart = std::clamp(j.value("ramp_start", w.rampStart), 50, 300);
+  w.rampStep = std::clamp(j.value("ramp_step", w.rampStep), 5, 50);
 }
 }  // namespace
 
@@ -85,6 +88,7 @@ void Profiles::load() {
         CamMode cm = CamMode::Diorama;
         camFromKey(p.value("camera", std::string("diorama")), &cm);
         pr.camera = int(cm);
+        pr.weeklyGoal = std::clamp(p.value("weekly_goal", pr.weeklyGoal), 0, 14);
         pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
         auto rides = p.value("rides", json::array());
         for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
@@ -144,6 +148,7 @@ void Profiles::save() {
                              {"jersey", p.jersey},
                              {"gears", p.gears},
                              {"camera", camKey(CamMode(std::clamp(p.camera, 0, kCamModes - 1)))},
+                             {"weekly_goal", p.weeklyGoal},
                              {"strava",
                               {{"enabled", p.strava.enabled},
                                {"athlete", p.strava.athlete},

@@ -145,9 +145,44 @@ int main() {
       CHECK(count(e, "Sprint!") >= 6);
       for (auto& s : e) CHECK(s.target < 0);
     }
+    // Endurance and recovery: easy, steady, and never harder than asked,
+    // warm-up and cool-down included. No efforts, so no red gantries or
+    // countdowns; every piece has the target, so ERG can hold the ride.
+    for (Mode m : {Mode::Endurance, Mode::Recovery}) {
+      for (unsigned seed : {1u, 4u, 9u}) {
+        WorkoutSpec w = planOf(m, seed);
+        CHECK(hasTargets(m));
+        CHECK(w.effortPct < 76);
+        auto p = plan(w);
+        CHECK(efforts(p).empty());
+        const char* main = m == Mode::Endurance ? "Endurance" : "Easy spin";
+        CHECK(count(p, main) >= 2);  // gentle road in pieces, not one flat line
+        for (auto& s : p) {
+          if (s.label == "Free ride") continue;  // the road on past the plan, in the last stage
+          CHECK(s.target > 0 && s.target <= w.effortPct);
+          if (s.label == main) CHECK(s.target == w.effortPct && std::fabs(s.grade - w.effortGrade) <= 1.5f + 1e-3f);
+        }
+        WorkoutStream ws(w);
+        CHECK(std::fabs(ws.plannedMinutes() - float(w.warmMin + w.workMin + w.coolMin)) < 0.5f);
+      }
+    }
+    {
+      WorkoutSpec e = planOf(Mode::Endurance), r = planOf(Mode::Recovery);
+      CHECK(e.effortPct >= 56 && e.effortPct <= 75 && e.workMin == 60);
+      CHECK(r.effortPct < 55 && r.workMin == 30);
+      CHECK(count(plan(e), "Warm-up") > 0 && count(plan(e), "Cool-down") > 0);
+      CHECK(count(plan(r), "Warm-up") == 0);  // easy from the first pedal stroke
+      // A longer endurance ride plans longer; the length is the setting.
+      e.workMin = 120;
+      CHECK(std::fabs(WorkoutStream(e).plannedMinutes() - float(e.warmMin + 120 + e.coolMin)) < 0.5f);
+      // A recovery ride stays flat-ish.
+      for (auto& s : plan(r))
+        if (s.label != "Free ride") CHECK(std::fabs(s.grade) <= 1.0f + 1e-3f);
+    }
     // Every card maps to a mode with a name, and the Col des Marmottes to rolling road.
     CHECK(cardMode(kClassicCard) == Mode::Rolling);
     CHECK(cardMode(5) == Mode::SweetSpot && cardMode(10) == Mode::Sprints);
+    CHECK(cardMode(11) == Mode::Endurance && cardMode(12) == Mode::Recovery);
     for (int c = 0; c < kRideCards; c++) CHECK(std::string(modeName(cardMode(c))).size() > 0);
   }
 
@@ -270,6 +305,8 @@ int main() {
     ps.list[0].rides[2].difficulty = 60;
     ps.list[0].rides[0].sameRoute = true;
     ps.list[0].rides[0].seed = 777;
+    ps.list[0].rides[11].workMin = 90;  // the newest cards keep their settings too
+    ps.list[0].rides[12].effortPct = 45;
     ps.save();
     Profiles back;
     back.load();
@@ -282,6 +319,8 @@ int main() {
     CHECK(back.list[0].rides[2].difficulty == 60);
     CHECK(back.list[0].rides[0].sameRoute);
     CHECK(back.list[0].rides[0].seed == 777u);
+    CHECK(back.list[0].rides[11].workMin == 90 && back.list[0].rides[11].mode == Mode::Endurance);
+    CHECK(back.list[0].rides[12].effortPct == 45);
     CHECK(back.list[0].rides[1].hillGrade == defaultSpec(Mode::Rolling).hillGrade);
     std::filesystem::remove_all(dir);
   }

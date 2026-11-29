@@ -1,7 +1,8 @@
 // A stand-in BlueZ for tests: owns org.bluez on a private D-Bus and shows
 // one adapter, a pair of headphones, and a trainer that appears once
 // discovery starts. The trainer has the FTMS service, answers the control
-// point, and sends Indoor Bike Data while subscribed.
+// point, and sends Indoor Bike Data while subscribed; or, as an older
+// KICKR, Cycling Power with Wahoo's control characteristic.
 #pragma once
 #include <atomic>
 #include <cstdint>
@@ -26,6 +27,7 @@ class FakeBlueZ {
   std::vector<std::vector<uint8_t>> writes();
   std::atomic<int> connects{0}, discoveries{0}, disconnects{0};
   std::atomic<bool> powered{false};
+  bool kickr = false;  // an older KICKR (Wahoo's protocol) instead of a Zwift Hub; set before start()
   int watts = 200;
   float rpm = 90;
 

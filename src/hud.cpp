@@ -123,7 +123,9 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float fps, float diffi
   text("GRADE", chip.x + 20 * k, chip.y + 30 * k, 22 * k, {255, 255, 255, 220});
   // What the trainer is doing, when it isn't simply making the hills.
   if (!trainerNote.empty()) {
-    Rectangle d{chip.x - 40 * k, chip.y + chip.height + 12 * k, chip.width + 40 * k, 44 * k};
+    // As wide as the note needs, growing leftwards from the grade chip's edge.
+    const float w = std::max(chip.width + 40 * k, measure(trainerNote, 24 * k) + 40 * k);
+    Rectangle d{chip.x + chip.width - w, chip.y + chip.height + 12 * k, w, 44 * k};
     panel(d);
     text(trainerNote, d.x + d.width / 2, d.y + 9 * k, 24 * k, kSoft, 1);
   } else if (std::fabs(difficulty - 1) > 0.01f) {
