@@ -6,6 +6,8 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+#include "workout.h"
+
 using nlohmann::json;
 
 const char* feelName(Feel f) {
@@ -20,6 +22,22 @@ const char* feelName(Feel f) {
 int nextDifficulty(int difficulty, Feel feel) {
   int d = difficulty + (feel == Feel::TooEasy ? 10 : feel == Feel::TooHard ? -10 : 0);
   return std::clamp(d, 0, 150);
+}
+
+int nextIntensity(int intensity, Feel feel) {
+  // From the nearest 5%, so a ride whose targets were nudged mid-ride lands on a step.
+  int i = int(std::lround(intensity / 5.0)) * 5 + (feel == Feel::TooEasy ? 5 : feel == Feel::TooHard ? -5 : 0);
+  return std::clamp(i, kMinIntensity, kMaxIntensity);
+}
+
+std::string nextTimeNote(Adjust what, int now, Feel feel) {
+  if (feel == Feel::Unsaid || what == Adjust::Nothing) return "";
+  const bool hills = what == Adjust::Difficulty;
+  const int next = hills ? nextDifficulty(now, feel) : nextIntensity(now, feel);
+  if (next == now) return feel == Feel::AboutRight ? "Next time: the same" : "Next time: the same (that's the limit)";
+  const char* way = next < now ? "easier" : "harder";
+  if (hills) return std::string("Next time this ride's hills will feel ") + way + " (difficulty " + std::to_string(next) + "%)";
+  return std::string("Next time this session's efforts will be ") + way + " (intensity " + std::to_string(next) + "%)";
 }
 
 void RideLog::start(long unixTime, std::string workout) {

@@ -368,6 +368,8 @@ int main(int argc, char** argv) {
   TrainerMode tmode = TrainerMode::Hills;
   int resistancePct = 30;
   int ergPct = 100;  // ERG: every target as a share of the plan
+  bool structured = false;  // a session with target powers: the feel answer steps its intensity
+  int intensity = 100;      // that session's intensity (WorkoutSpec::intensity)
   bool young = false;
   int gear = 0;  // the virtual gear, 1..kGears; 0 when gears are off (see control.h)
   auto startRide = [&](const MenuResult& m) {
@@ -380,6 +382,8 @@ int main(int argc, char** argv) {
     gear = p.gears && tmode == TrainerMode::Hills ? kNeutralGear : 0;
     resistancePct = std::clamp(m.spec.resistance, 0, 100);
     ergPct = 100;
+    structured = !m.classic && hasTargets(m.spec.mode);
+    intensity = std::clamp(m.spec.intensity, kMinIntensity, kMaxIntensity);
     // The difficulty scales the hills the trainer makes; in the other modes
     // the road rides as made.
     params.difficulty = tmode == TrainerMode::Hills ? float(m.spec.difficulty) / 100.0f : 1.0f;
@@ -425,6 +429,16 @@ int main(int argc, char** argv) {
     startRide(m);
   }
 
+  // What the "how did that feel?" answer steps, and where it stands: a
+  // session's intensity (with any ERG +/- this ride folded in), or the
+  // hills' difficulty. A fixed-resistance free ride keeps its own +/-.
+  auto feelAdjust = [&]() {
+    return structured ? Adjust::Intensity : tmode == TrainerMode::Hills ? Adjust::Difficulty : Adjust::Nothing;
+  };
+  auto feelNow = [&]() {
+    return structured ? int(std::lround(intensity * ergPct / 100.0)) : int(std::lround(params.difficulty * 100));
+  };
+
   // The ride's over: keep it, then show what it came to.
   auto endRide = [&]() {
     Profile& p = profiles.list[size_t(profiles.last)];
@@ -442,8 +456,7 @@ int main(int argc, char** argv) {
       if (!writeFit(fit, log.samples(), sum)) std::printf("couldn't write %s\n", fit.c_str());
       if (upload) strava.nudge();
     }
-    int diff = int(std::lround(params.difficulty * 100));
-    results.open(sum, log.samples(), p.name, diff, keep);
+    results.open(sum, log.samples(), p.name, feelAdjust(), feelNow(), keep);
     sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;
@@ -736,10 +749,10 @@ int main(int argc, char** argv) {
         RideSummary sum = log.summary(ride);
         sum.feel = f;
         if (f != Feel::Unsaid && worthKeeping(sum)) saveRide(profiles.ridesDir(p), sum, true);
-        // (Only hills use the difficulty; the other modes have their own +/-.)
-        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards && tmode == TrainerMode::Hills) {
-          int& d = p.rides[size_t(rideCard)].difficulty;
-          d = nextDifficulty(int(std::lround(params.difficulty * 100)), f);
+        if (f != Feel::Unsaid && rideCard >= 0 && rideCard < kRideCards) {
+          WorkoutSpec& w = p.rides[size_t(rideCard)];
+          if (feelAdjust() == Adjust::Intensity) w.intensity = nextIntensity(feelNow(), f);
+          else if (feelAdjust() == Adjust::Difficulty) w.difficulty = nextDifficulty(feelNow(), f);
         }
         profiles.save();
         state = State::Menu;
@@ -760,6 +773,8 @@ int main(int argc, char** argv) {
         if (std::fabs(params.difficulty - 1) > 0.01f)
           note += "  \xC2\xB7  difficulty " + std::to_string(int(std::lround(params.difficulty * 100))) + "%";
       }
+      if (structured && intensity != 100)
+        note += (note.empty() ? "" : "  \xC2\xB7  ") + std::string("intensity ") + std::to_string(intensity) + "%";
       hud.draw(stage->course, ride, stage->index, showFps || bench ? float(GetFPS()) : 0, params.difficulty, ftp, note);
       if (confirmEnd) {
         float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());

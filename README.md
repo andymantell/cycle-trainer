@@ -37,8 +37,14 @@ asks whether to end the ride (Enter ends it, Esc rides on; a ride under
 
 **After a ride:** the results screen shows the time, distance, climbing,
 average, normalised and maximum power and the road's profile, then asks
-how it felt. Too easy makes that ride's hills 10% harder next time (the
-difficulty setting), too hard 10% easier. Rides of a minute and 100 m or
+how it felt. On the sessions with target powers (intervals, sweet spot,
+pyramid, over-unders, 30/30s, tempo) too easy makes every effort's target
+5% higher next time (the Intensity setting, 70% to 130% of the recipe),
+too hard 5% lower, whichever way the trainer is used; warm-ups,
+recoveries and cool-downs stay as they are, and any ERG +/- during the
+ride counts towards it. On the other rides ridden as hills, too easy
+makes the hills 10% harder next time (the difficulty setting), too hard
+10% easier. Rides of a minute and 100 m or
 more are kept per profile in `~/.config/cycle-trainer/rides/<profile id>/rides.json`,
 each with a FIT file of the ride (power, cadence, speed, distance and
 altitude a second at a time, then a lap, session and activity summary);
@@ -108,6 +114,7 @@ left them:
 | Over-unders | Sets, each set, recovery, under and over power, grade, warm-up, cool-down |
 | 30/30s | Sets, efforts a set, time between sets, power, kicker grade, warm-up, cool-down |
 | Sprints | Sprints, time between, warm-up, cool-down |
+| Sessions with target powers | Intensity: each effort's target, % of the recipe (70-130%) |
 | All | Difficulty; Route (a new one, or the same as last time) except on the Col des Marmottes |
 
 A profile can give the rider's age. Under 14 the ride screen offers only

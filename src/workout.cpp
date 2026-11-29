@@ -61,8 +61,12 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
     planned += len / std::max(0.5f, speed(watts, g)) / 60.0f;
   };
   // A timed piece ridden at `pct` of FTP on grade `g`, with that target shown.
+  // The efforts scale with the intensity (what "too easy" and "too hard"
+  // step); warm-ups, recoveries and cool-downs stay as the recipe has them.
+  const float intensity = float(std::clamp(spec.intensity, kMinIntensity, kMaxIntensity)) / 100.0f;
   auto block = [&](float minutes, float pct, float g, const std::string& label, bool effort) {
     if (minutes <= 0) return;
+    if (effort) pct *= intensity;
     float w = ftp * std::max(pct, 30.0f) / 100.0f;
     add(lengthFor(minutes, w, g), g, label, effort, w);
     plan_.back().target = pct;
@@ -136,7 +140,7 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
       // road runs on at the unders' pace; the overs are steeper to match.
       warmUp();
       const Bike b = Bike(spec.bike);
-      const float underW = ftp * spec.underPct / 100.0f, overW = ftp * spec.effortPct / 100.0f;
+      const float underW = ftp * spec.underPct * intensity / 100.0f, overW = ftp * spec.effortPct * intensity / 100.0f;
       const float v = speed(underW, spec.effortGrade);
       const float gOver = gradeFor(overW, v, spec.mass, bikeCrr(b), bikeCda(b));
       for (int r = 1; r <= spec.reps; r++) {
@@ -170,7 +174,8 @@ WorkoutStream::WorkoutStream(const WorkoutSpec& spec) : spec_(spec), rng_(spec.s
       // easy riding until the next.
       warmUp();
       for (int r = 1; r <= spec.reps; r++) {
-        block(10.0f / 60, 250, 0.5f, of("Sprint!", r, spec.reps), true);
+        block(10.0f / 60, 250, 0.5f, of("Sprint!", r, spec.reps), false);
+        plan_.back().effort = true;  // flat out, whatever the intensity
         plan_.back().target = -1;
         if (r < spec.reps) block(float(spec.restMin), 55, 0.5f, "Easy", false);
       }

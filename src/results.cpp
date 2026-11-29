@@ -13,12 +13,13 @@ std::string clockText(float seconds) {
   return b;
 }
 
-void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, int difficulty,
-                         bool saved) {
+void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, std::string rider, Adjust adjust,
+                         int now, bool saved) {
   s_ = s;
   samples_ = std::move(samples);
   rider_ = std::move(rider);
-  difficulty_ = difficulty;
+  adjust_ = adjust;
+  now_ = now;
   saved_ = saved;
   choice_ = 1;
   feel_ = Feel::Unsaid;
@@ -84,7 +85,7 @@ bool ResultsScreen::frame() {
     hud_.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kSoft, 1);
   }
 
-  // How did it feel? The answer sets next time's difficulty for this ride.
+  // How did it feel? The answer sets next time's difficulty or intensity for this ride.
   hud_.text("How did that feel?", W / 2, 700 * k, 44 * k, WHITE, 1);
   const char* answers[] = {"Too easy", "About right", "Too hard"};
   float bw = 300 * k, bh = 84 * k, bx0 = W / 2 - (3 * bw + 2 * 30 * k) / 2, by = 770 * k;
@@ -109,13 +110,7 @@ bool ResultsScreen::frame() {
     feel_ = Feel(choice_ + 1);
     enter = false;  // this press answered; the next one leaves
   }
-  std::string note;
-  if (feel_ != Feel::Unsaid) {
-    int next = nextDifficulty(difficulty_, feel_);
-    if (next == difficulty_) note = "Next time: the same";
-    else note = std::string("Next time this ride's hills will feel ") + (next < difficulty_ ? "easier" : "harder") +
-                " (difficulty " + std::to_string(next) + "%)";
-  }
+  std::string note = nextTimeNote(adjust_, now_, feel_);
   if (!saved_) note += note.empty() ? "Too short to save" : "  \xC2\xB7  too short to save";
   if (!note.empty()) hud_.text(note, W / 2, by + bh + 26 * k, 30 * k, WHITE, 1);
   if (!strava.empty()) hud_.text(strava, W / 2, by + bh + 70 * k, 26 * k, {255, 255, 255, 220}, 1);

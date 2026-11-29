@@ -642,6 +642,9 @@ MenuResult Menu::workoutScreen() {
   if (w.control == 2) opts.push_back(num("Resistance", &w.resistance, 0, 100, 5, "%"));
   // Difficulty scales the hills, which only hills mode sends to the trainer.
   if (w.control == 0) opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
+  // Intensity scales a session's efforts, whichever way the trainer is used;
+  // "too easy" and "too hard" after the ride step it.
+  if (ergHere) opts.push_back(num("Intensity", &w.intensity, kMinIntensity, kMaxIntensity, 5, "%"));
   if (mode_ != kClassicCard) opts.push_back({"Route", nullptr, &sameRoute, 0, 1, 1, "", kRoute});
 
   const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
