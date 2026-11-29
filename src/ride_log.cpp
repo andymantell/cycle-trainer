@@ -53,6 +53,18 @@ float RideLog::normalisedPower() const {
   return float(std::pow(sum4 / double(n - 29), 0.25));
 }
 
+float bestPower(const std::vector<RideSample>& samples, int seconds) {
+  const size_t n = samples.size(), w = size_t(std::max(1, seconds));
+  if (n < w) return 0;
+  double run = 0, best = 0;
+  for (size_t i = 0; i < n; i++) {
+    run += samples[i].power;
+    if (i >= w) run -= samples[i - w].power;
+    if (i + 1 >= w) best = std::max(best, run);
+  }
+  return float(best / double(w));
+}
+
 RideSummary RideLog::summary(const Ride& r) const {
   RideSummary s;
   s.start = start_;
@@ -63,6 +75,7 @@ RideSummary RideLog::summary(const Ride& r) const {
   s.avgPower = r.avgPower();
   s.normPower = normalisedPower();
   for (auto& x : samples_) s.maxPower = std::max(s.maxPower, x.power);
+  s.best20 = bestPower(samples_, 20 * 60);
   return s;
 }
 
@@ -70,7 +83,8 @@ namespace {
 json toJson(const RideSummary& s) {
   return {{"start", s.start},         {"workout", s.workout},     {"seconds", s.seconds},
           {"distance_m", s.distance}, {"climbed_m", s.climbed},   {"avg_power", s.avgPower},
-          {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"feel", int(s.feel)}};
+          {"norm_power", s.normPower}, {"max_power", s.maxPower}, {"best_20min", s.best20},
+          {"ftp_estimate", s.ftpEstimate}, {"feel", int(s.feel)}};
 }
 RideSummary fromJson(const json& j) {
   RideSummary s;
@@ -82,6 +96,8 @@ RideSummary fromJson(const json& j) {
   s.avgPower = j.value("avg_power", 0.0f);
   s.normPower = j.value("norm_power", 0.0f);
   s.maxPower = j.value("max_power", 0.0f);
+  s.best20 = j.value("best_20min", 0.0f);
+  s.ftpEstimate = j.value("ftp_estimate", 0.0f);
   s.feel = Feel(std::clamp(j.value("feel", 0), 0, 3));
   return s;
 }

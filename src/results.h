@@ -15,6 +15,7 @@ class ResultsScreen {
   bool frame();
   Feel feel() const { return feel_; }
   std::string strava;  // a line about the Strava upload, set each frame
+  std::string ftp;     // what the ride did to the rider's FTP (FtpChange::line), if anything
 
  private:
   Hud& hud_;

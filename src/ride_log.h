@@ -29,8 +29,14 @@ struct RideSummary {
   std::string workout;  // e.g. "Random", "Sweet spot"
   float seconds = 0, distance = 0, climbed = 0;
   float avgPower = 0, normPower = 0, maxPower = 0;
+  float best20 = 0;       // best 20 minutes' average power, W; 0 on a shorter ride
+  float ftpEstimate = 0;  // the FTP this ride shows, W (see ftp.h); 0 if none
   Feel feel = Feel::Unsaid;
 };
+
+// The best average power over any `seconds` in a row, W; 0 if the ride is
+// shorter than that.
+float bestPower(const std::vector<RideSample>& samples, int seconds);
 
 class RideLog {
  public:
