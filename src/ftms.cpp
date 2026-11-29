@@ -13,7 +13,6 @@ std::string bleUuid(const std::string& s) {
 }
 
 namespace ftms {
-namespace {
 
 struct Reader {
   const Bytes& b;
@@ -43,12 +42,10 @@ struct Reader {
   }
 };
 
-void put16(Bytes& b, int v) {
+static void put16(Bytes& b, int v) {
   b.push_back(uint8_t(v & 0xff));
   b.push_back(uint8_t((v >> 8) & 0xff));
 }
-
-}  // namespace
 
 bool parseBikeData(const Bytes& b, BikeData* out) {
   Reader r{b};
@@ -157,6 +154,83 @@ const char* resultName(uint8_t r) {
 
 }  // namespace ftms
 
+bool parsePowerMeasurement(const Bytes& b, PowerData* out) {
+  ftms::Reader r{b};
+  unsigned f = r.u16();
+  PowerData d;
+  d.power = r.s16();
+  if (f & (1u << 0)) r.skip(1);  // pedal power balance
+  if (f & (1u << 2)) r.skip(2);  // accumulated torque
+  if (f & (1u << 4)) r.skip(6);  // wheel revolutions (uint32) and their time
+  if (f & (1u << 5)) {
+    d.crankRevs = uint16_t(r.u16());
+    d.crankTime = uint16_t(r.u16());
+  }
+  if (!r.ok) return false;
+  *out = d;
+  return true;
+}
+
+std::optional<float> crankCadence(uint16_t revs0, uint16_t time0, uint16_t revs1, uint16_t time1) {
+  uint16_t dr = uint16_t(revs1 - revs0), dt = uint16_t(time1 - time0);  // both roll over
+  if (dr == 0 || dt == 0) return std::nullopt;
+  float rpm = float(dr) * 60.0f * 1024.0f / float(dt);
+  if (rpm > 250) return std::nullopt;  // a glitch, or a reading lost in between
+  return rpm;
+}
+
+namespace wahoo {
+namespace {
+void put16(Bytes& b, long v) {
+  v = std::clamp(v, 0L, 65535L);
+  b.push_back(uint8_t(v & 0xff));
+  b.push_back(uint8_t((v >> 8) & 0xff));
+}
+}  // namespace
+
+Bytes unlock() { return {Unlock, 0xee, 0xfc}; }
+
+Bytes erg(int watts) {
+  Bytes b{Erg};
+  put16(b, std::clamp(watts, 0, 4000));
+  return b;
+}
+
+Bytes sim(float massKg, float crr, float cw) {
+  Bytes b{Sim};
+  put16(b, std::lround(massKg * 100));
+  put16(b, std::lround(crr * 10000));
+  put16(b, std::lround(cw * 1000));
+  return b;
+}
+
+Bytes grade(float pct) {
+  Bytes b{Grade};
+  put16(b, std::lround((std::clamp(pct, -100.0f, 99.99f) / 100 + 1) * 32768));
+  return b;
+}
+
+Bytes resistance(float level) {
+  Bytes b{Resistance};
+  put16(b, std::lround((1 - std::clamp(level, 0.0f, 1.0f)) * 16383));
+  return b;
+}
+
+bool parseReply(const Bytes& b, Reply* out) {
+  if (b.size() < 2 || b[0] != 0x01) return false;
+  out->op = b[1];
+  out->rest.assign(b.begin() + 2, b.end());
+  return true;
+}
+}  // namespace wahoo
+
+bool mightBeWahoo(const BleDevice& d) {
+  std::string svc = bleUuid(wahoo::kPowerService);
+  for (auto& u : d.uuids)
+    if (bleUuid(u) == svc) return true;
+  return false;
+}
+
 bool looksLikeTrainer(const BleDevice& d) {
   std::string svc = bleUuid(ftms::kService);
   for (auto& u : d.uuids)
@@ -205,7 +279,8 @@ void FtmsTrainer::scan() {
 
 void FtmsTrainer::found(const BleDevice& d) {
   if (!scanning_) return;
-  bool match = opt_.address.empty() ? looksLikeTrainer(d) : d.address == opt_.address;
+  bool tried = std::find(notTrainers_.begin(), notTrainers_.end(), d.address) != notTrainers_.end();
+  bool match = opt_.address.empty() ? looksLikeTrainer(d) || (mightBeWahoo(d) && !tried) : d.address == opt_.address;
   if (!match) return;
   scanning_ = false;
   ble_->scan(false, nullptr);
@@ -226,17 +301,23 @@ void FtmsTrainer::connected(bool ok, const std::string& err) {
     state_ = State::Off;
     return;
   }
-  if (!ble_->has(ftms::kBikeData) || !ble_->has(ftms::kControl)) {
-    log("connected, but it has no FTMS bike data and control point");
+  // FTMS if it has it (a KICKR on current firmware has both), else Wahoo's own.
+  bool ftmsOk = ble_->has(ftms::kBikeData) && ble_->has(ftms::kControl);
+  bool wahooOk = ble_->has(wahoo::kControl) && ble_->has(wahoo::kPowerMeasurement);
+  if (!ftmsOk && !wahooOk) {
+    log("connected, but it's not a trainer we can control (no FTMS, no Wahoo control); passing it over");
+    notTrainers_.push_back(address());
     ble_->disconnect();
-    retryAt_ = ble_->now() + 5;
+    retryAt_ = ble_->now() + (opt_.address.empty() ? 1 : 5);
     state_ = State::Off;
     return;
   }
-  log("connected");
+  proto_ = ftmsOk ? Protocol::Ftms : Protocol::Wahoo;
+  log(ftmsOk ? "connected (FTMS)" : "connected (Wahoo's own protocol: an older KICKR or SNAP)");
   state_ = State::Setup;
   ble_->onDisconnect([this] { dropped(); });
-  setup(0);
+  if (ftmsOk) setup(0);
+  else setupWahoo(0);
 }
 
 // Reads what the trainer can do, subscribes, then takes control.
@@ -322,10 +403,108 @@ void FtmsTrainer::setup(int step) {
   }
 }
 
+// Power (and cadence, if it has a sensor) from Cycling Power, then the
+// control characteristic, then unlock and the rider's simulation numbers.
+void FtmsTrainer::setupWahoo(int step) {
+  if (state_ != State::Setup) return;
+  auto next = [this, step] { ble_->post([this, step] { setupWahoo(step + 1); }); };
+  switch (step) {
+    case 0: {
+      ftms::Features f;  // what these trainers can do, though they don't say
+      f.machine = (1u << 14);
+      f.target = (1u << 2) | (1u << 3) | (1u << 13);
+      {
+        std::lock_guard<std::mutex> l(m_);
+        features_ = f;
+        range_ = ftms::ResistanceRange{0, 1, 0.01f};
+      }
+      crankRevs_.reset();
+      crankTime_.reset();
+      ble_->subscribe(
+          wahoo::kPowerMeasurement, [this](const Bytes& b) { onPower(b); },
+          [this, next](bool ok, const std::string& err) {
+            if (!ok) log("couldn't subscribe to power: " + err);
+            next();
+          });
+      return;
+    }
+    case 1:
+      ackByWrite_ = false;
+      ble_->subscribe(
+          wahoo::kControl, [this](const Bytes& b) { wahooReply(b); },
+          [this, next](bool ok, const std::string& err) {
+            if (!ok) {
+              log("no replies from the control characteristic (" + err + "); not waiting for them");
+              ackByWrite_ = true;
+            }
+            next();
+          });
+      return;
+    case 2:
+      state_ = State::Ready;
+      inFlight_ = false;
+      queue_.clear();
+      sentGrade_.reset();
+      enqueue({Command::Control, wahoo::unlock()});
+      enqueue({Command::Start, wahoo::sim(opt_.mass, opt_.crr, opt_.cw)});
+      log("ready");
+      return;
+  }
+}
+
+void FtmsTrainer::onPower(const Bytes& b) {
+  PowerData d;
+  if (!parsePowerMeasurement(b, &d)) return;
+  double t = ble_->now();
+  std::optional<float> rpm;
+  bool crank = d.crankRevs.has_value();
+  // Measured from the last reading where the count moved, so a sensor
+  // that updates the time without a new revolution still reads right.
+  if (crank && (!crankRevs_ || *crankRevs_ != *d.crankRevs)) {
+    if (crankRevs_) rpm = crankCadence(*crankRevs_, *crankTime_, *d.crankRevs, *d.crankTime);
+    crankAt_ = t;
+    crankRevs_ = d.crankRevs;
+    crankTime_ = d.crankTime;
+  }
+  std::lock_guard<std::mutex> l(m_);
+  power_ = float(std::max(0, d.power));
+  if (rpm) cadence_ = *rpm;
+  else if (crank && t - crankAt_ > 2.5) cadence_ = 0;  // stopped pedalling
+  else if (crank && cadence_ < 0) cadence_ = 0;
+  dataAt_ = t;
+}
+
+void FtmsTrainer::wahooReply(const Bytes& b) {
+  wahoo::Reply r;
+  if (!wahoo::parseReply(b, &r)) return;
+  if (!inFlight_ || queue_.empty()) return;
+  Command c = queue_.front();
+  queue_.pop_front();
+  inFlight_ = false;
+  // What follows the op code isn't documented: log it for --ble-test.
+  if (c.kind != Command::Grade || opt_.verbose) {
+    char s[64];
+    std::snprintf(s, sizeof s, "command 0x%02x answered:", r.op);
+    std::string line = s;
+    for (uint8_t x : b) std::snprintf(s, sizeof s, " %02x", x), line += s;
+    log(line);
+  }
+  pump();
+}
+
+// The command in flight is finished (a Wahoo that doesn't reply).
+void FtmsTrainer::done() {
+  if (!inFlight_) return;
+  if (!queue_.empty()) queue_.pop_front();
+  inFlight_ = false;
+  pump();
+}
+
 void FtmsTrainer::dropped() {
   log("trainer disconnected");
   if (spinDown().active()) setSpinDown(ftms::SpinDown::Phase::Failed, "the trainer disconnected");
   state_ = State::Off;
+  proto_ = Protocol::None;
   inFlight_ = false;
   haveControl_ = false;
   queue_.clear();
@@ -359,7 +538,9 @@ void FtmsTrainer::pump() {
   inFlight_ = true;
   sentAt_ = ble_->now();
   Bytes b = queue_.front().bytes;
-  ble_->write(ftms::kControl, b, [this](bool ok, const std::string& err) {
+  bool wahoo = proto_ == Protocol::Wahoo;
+  ble_->write(wahoo ? wahoo::kControl : ftms::kControl, b, [this, wahoo](bool ok, const std::string& err) {
+    if (ok && wahoo && ackByWrite_) return ble_->post([this] { done(); });
     if (ok) return;  // the reply comes as an indication
     log("control point write failed: " + err);
     if (!queue_.empty()) queue_.pop_front();
@@ -414,9 +595,14 @@ void FtmsTrainer::tick() {
   if (state_ == State::Off && t >= retryAt_) return scan();
   if (state_ != State::Ready) return;
   if (inFlight_ && t - sentAt_ > opt_.replyTimeout) {
-    log("no reply from the trainer; moving on");
     if (!queue_.empty() && queue_.front().kind == Command::SpinDown)
       setSpinDown(ftms::SpinDown::Phase::Unsupported, "no reply to the spin-down");
+    if (proto_ == Protocol::Wahoo && !ackByWrite_) {
+      log("no reply from the trainer; not waiting for replies from now on");
+      ackByWrite_ = true;
+    } else {
+      log("no reply from the trainer; moving on");
+    }
     if (!queue_.empty()) queue_.pop_front();
     inFlight_ = false;
   }
@@ -431,7 +617,9 @@ void FtmsTrainer::tick() {
     sentGear_ = wantGear_;
     lastGradeAt_ = t;
     ftms::Simulation sim = ftms::gearedSimulation(*wantGrade_, wantGear_, opt_.crr, opt_.cw);
-    enqueue({Command::Grade, ftms::simulation(sim.grade, sim.crr, sim.cw)});
+    // Wahoo's grade goes alone; the gear's rolling resistance is in it, as above.
+    enqueue({Command::Grade, proto_ == Protocol::Wahoo ? wahoo::grade(sim.grade)
+                                                       : ftms::simulation(sim.grade, sim.crr, sim.cw)});
   }
   pump();
 }
@@ -444,6 +632,10 @@ void FtmsTrainer::setResistance(float level) {
   ble_->post([this, level] {
     wantGrade_.reset();
     sentGrade_.reset();
+    if (proto_ == Protocol::Wahoo) {
+      log("resistance " + std::to_string(int(std::lround(level * 100))) + "%");
+      return enqueue({Command::Resistance, wahoo::resistance(level)});
+    }
     ftms::ResistanceRange rr = resistanceRange();
     float v = rr.min + std::clamp(level, 0.0f, 1.0f) * (rr.max - rr.min);
     v = std::round(v / rr.step) * rr.step;
@@ -459,7 +651,7 @@ void FtmsTrainer::setTargetPower(int watts) {
     wantGrade_.reset();
     sentGrade_.reset();
     log("target power " + std::to_string(watts) + " W");
-    enqueue({Command::Power, ftms::targetPower(watts)});
+    enqueue({Command::Power, proto_ == Protocol::Wahoo ? wahoo::erg(watts) : ftms::targetPower(watts)});
   });
 }
 
@@ -515,6 +707,10 @@ void FtmsTrainer::startSpinDown() {
       return;
     }
     setSpinDown(ftms::SpinDown::Phase::Asking);
+    if (proto_ == Protocol::Wahoo) {  // Wahoo's own protocol has its own spin-down, not done here
+      setSpinDown(ftms::SpinDown::Phase::Unsupported, "not over Wahoo's protocol");
+      return;
+    }
     enqueue({Command::SpinDown, ftms::spinDown(true)});
   });
 }

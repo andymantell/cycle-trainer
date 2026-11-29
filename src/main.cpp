@@ -2,7 +2,7 @@
 //
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
-//           sweetspot|pyramid|overunders|3030|tempo|sprints|custom]
+//           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|custom]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor]
 //           [--view follow|overview|menu|results] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
@@ -18,7 +18,8 @@
 //   trainer --ble-test [ADDRESS]    try the trainer: power, cadence, grade, resistance
 //
 // The game rides with the first FTMS trainer (a Zwift Hub) it finds over
-// Bluetooth, and the fake trainer until then or if it drops out.
+// Bluetooth, and the fake trainer until then; if the real one drops out the
+// rider has no power until it's back.
 // Riding keys: Up/Down fake-trainer power, +/- difficulty, O overview, mouse
 // wheel zoom, Space pause, M mute, F1 frame rate, Esc back to the menus.
 #include <algorithm>
@@ -48,6 +49,7 @@
 #include "renderer.h"
 #include "fit.h"
 #include "results.h"
+#include "training.h"
 #include "strava_queue.h"
 #include "ride_log.h"
 #include "ride.h"
@@ -306,6 +308,14 @@ int main(int argc, char** argv) {
     hub->start();
   }
   bool hubLive = false;
+  bool hubSeen = false;   // a real trainer has been ridden this run: no more fake power (see powerSource)
+  float fakeSeconds = 0;  // of this ride, ridden on the fake trainer: such a ride stays off Strava
+  // No power: what a real trainer that has dropped out reads as.
+  struct : Trainer {
+    std::string name() const override { return "No trainer"; }
+    float watts(const Course&, const Ride&) override { return 0; }
+    float cadence() const override { return 0; }
+  } silent;
   TrainerAsk sent;        // what the trainer was last asked
   bool haveSent = false;  // false: ask again, whatever it was
   std::printf("version %s, data from %s\n", trainerVersion(), dataRoot().c_str());
@@ -389,7 +399,7 @@ int main(int argc, char** argv) {
     params.cda = bikeCda(Bike(m.spec.bike));
     rideCard = m.card;
     confirmEnd = false;
-    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : rideName(m.spec));
+    log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : rideName(m.spec), p.ftp);
     fake.target = std::round(p.ftp * 0.85f / 5) * 5;
     fake.ftp = p.ftp;
     if (riderLoaded) rider.unload();
@@ -399,6 +409,7 @@ int main(int argc, char** argv) {
     if (next) next->unload(), next.reset();
     ride = Ride{};
     ride.v = 4;
+    fakeSeconds = 0;
     if (nextF.valid()) nextF.wait();
     nextF = buildStageAsync(journey->nextCourse(), 0);
     tLoad = Clock::now();
@@ -411,7 +422,7 @@ int main(int argc, char** argv) {
   if ((shotMode && args.view != "menu") || bench) {
     MenuResult m;
     m.start = true;
-    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "custom"};
+    const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery", "custom"};
     for (int i = 0; i < kRideCards; i++)
       if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
     if (m.card == kCustomCard) {  // the first workout file there is
@@ -440,7 +451,7 @@ int main(int argc, char** argv) {
     if (keep && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
     if (keep) {
       // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
-      bool upload = p.strava.connected() && p.strava.enabled && profiles.app.stravaReady();
+      bool upload = p.strava.connected() && p.strava.enabled && profiles.app.stravaReady() && realRide(fakeSeconds);
       std::string dir = upload ? pendingDir(profiles, p) : profiles.ridesDir(p);
       std::error_code ec;
       std::filesystem::create_directories(dir, ec);
@@ -450,6 +461,15 @@ int main(int argc, char** argv) {
     }
     int diff = int(std::lround(params.difficulty * 100));
     results.open(sum, log.samples(), p.name, diff, keep);
+    {
+      // How the week's going, and (adults) what this ride added.
+      auto all = loadRides(profiles.ridesDir(p));
+      const char* fake = std::getenv("TRAINER_NOW");
+      long now = fake ? std::atol(fake) : long(std::time(nullptr));
+      auto wk = recentWeeks(all, p.ftp, now, 1, p.weeklyGoal);
+      results.week = weekProgressText(wk.back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
+      if (!p.young()) results.load = rideLoad(sum, p.ftp);
+    }
     sound::cue(sfx::Cue::RideEnd);
     confirmEnd = false;
     state = State::Results;
@@ -485,11 +505,14 @@ int main(int argc, char** argv) {
     if (hub && hub->live() != hubLive) {
       hubLive = !hubLive;
       haveSent = false;
+      if (hubLive) hubSeen = true;
       if (hubLive) hud.toast(hub->name() + " connected", "Pedal to ride", 3);
-      else hud.toast("Trainer disconnected", "Riding the fake trainer until it's back", 4);
+      else hud.toast("Trainer disconnected", "No power until it's back", 4);
       std::printf("%s\n", hub->status().c_str());
     }
-    Trainer& trainer = hubLive ? static_cast<Trainer&>(*hub) : fake;
+    const PowerSource source = powerSource(hubLive, hubSeen);
+    Trainer& trainer = source == PowerSource::Trainer ? static_cast<Trainer&>(*hub)
+                       : source == PowerSource::Fake ? static_cast<Trainer&>(fake) : silent;
     if (hubLive) {
       const bool riding = state == State::Riding && stage;
       ControlInput ci;
@@ -598,8 +621,10 @@ int main(int argc, char** argv) {
     }
     if (state == State::Riding) {
       zoom = Clamp(zoom * std::pow(0.9f, GetMouseWheelMove()), 0.35f, 4.0f);
-      if (!paused && !confirmEnd && !shotMode)
+      if (!paused && !confirmEnd && !shotMode) {
         ride.step(stage->course, trainer.watts(stage->course, ride), dt, params, trainer.cadence());
+        if (source == PowerSource::Fake) fakeSeconds += dt;
+      }
       log.update(ride, stage->course.startElevation + stage->course.heightAt(ride.s));
       intro = std::min(1.0f, intro + dt / 5.0f);
       if (!paused && !confirmEnd && trans < 0) cues.update(ride.s, ride.v);
@@ -735,6 +760,11 @@ int main(int argc, char** argv) {
                GetScreenHeight() / 2 - 24 * k, 40 * k, kInk);
     } else if (state == State::Results) {
       results.strava = strava.status(profiles.list[size_t(profiles.last)]);
+      {
+        const Profile& rp = profiles.list[size_t(profiles.last)];
+        if (!realRide(fakeSeconds) && rp.strava.connected() && rp.strava.enabled)
+          results.strava = "Not sent to Strava: some of this ride was on the fake trainer";
+      }
       if (results.frame()) {
         // Keep the answer with the ride, and set next time's difficulty.
         Profile& p = profiles.list[size_t(profiles.last)];

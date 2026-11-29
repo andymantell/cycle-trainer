@@ -1,6 +1,6 @@
 // The BlueZ code against a stand-in BlueZ on a private D-Bus: scanning,
 // connecting, reading, writing and notifications, through to FtmsTrainer
-// riding, holding a grade and reconnecting. Needs dbus-daemon, not Bluetooth.
+// riding, holding a grade and reconnecting, on a Zwift Hub and an older KICKR. Needs dbus-daemon, not Bluetooth.
 #include <gio/gio.h>
 
 #include <chrono>
@@ -123,6 +123,22 @@ static void trainer(FakeBlueZ& fake) {
   CHECK(waitFor([&] { return wrote(fake, ftms::simulation(-2)); }));
 }
 
+// An older KICKR: Cycling Power and Wahoo's control characteristic.
+static void kickr(FakeBlueZ& fake) {
+  FtmsTrainer t(makeBlueZ(), {});
+  t.start();
+  CHECK(waitFor([&] { return t.live(); }));
+  CHECK(t.protocol() == FtmsTrainer::Protocol::Wahoo);
+  CHECK(t.name() == "KICKR 1A2B");
+  CHECK(std::fabs(t.power() - 200) < 0.5f);
+  CHECK(waitFor([&] { return std::fabs(t.cadence() - 90) < 15; }));  // from the crank counter
+  CHECK(wrote(fake, wahoo::unlock()) && wrote(fake, wahoo::sim(80, 0.005f, 0.18f)));
+  t.setGrade(5);
+  CHECK(waitFor([&] { return wrote(fake, wahoo::grade(5)); }));
+  t.setTargetPower(180);
+  CHECK(waitFor([&] { return wrote(fake, wahoo::erg(180)); }));
+}
+
 int main() {
   // A private bus for the stand-in BlueZ.
   GTestDBus* bus = g_test_dbus_new(G_TEST_DBUS_NONE);
@@ -135,6 +151,13 @@ int main() {
     if (!fake.start()) return std::printf("couldn't start the stand-in BlueZ\n"), 1;
     central(fake);
     trainer(fake);
+    fake.stop();
+  }
+  {
+    FakeBlueZ fake(addr);
+    fake.kickr = true;
+    if (!fake.start()) return std::printf("couldn't start the stand-in BlueZ as a KICKR\n"), 1;
+    kickr(fake);
     fake.stop();
   }
   // No BlueZ on the bus at all: start() says so rather than hanging.

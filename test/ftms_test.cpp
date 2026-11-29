@@ -1,5 +1,5 @@
-// The FTMS protocol bytes, and FtmsTrainer driven through a stand-in
-// Bluetooth central that plays a Zwift-Hub-like trainer. No Bluetooth needed.
+// The FTMS and Wahoo protocol bytes, and FtmsTrainer driven through a
+// stand-in Bluetooth central that plays a Zwift Hub or an older KICKR. No Bluetooth needed.
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -390,6 +390,139 @@ static void spinDownRefusedOrFails() {
   }
 }
 
+static void wahooBytes() {
+  CHECK((wahoo::unlock() == Bytes{0x20, 0xee, 0xfc}));
+  CHECK((wahoo::erg(250) == Bytes{0x42, 0xfa, 0x00}));
+  // 80 kg = 8000 (0x1f40), crr 0.005 = 50, cw 0.18 = 180.
+  CHECK((wahoo::sim(80, 0.005f, 0.18f) == Bytes{0x43, 0x40, 0x1f, 50, 0x00, 180, 0x00}));
+  // Grade: 0% is 32768 (0x8000), 5% is 34406 (0x8666), -10% is 29491 (0x7333).
+  CHECK((wahoo::grade(0) == Bytes{0x46, 0x00, 0x80}));
+  CHECK((wahoo::grade(5) == Bytes{0x46, 0x66, 0x86}));
+  CHECK((wahoo::grade(-10) == Bytes{0x46, 0x33, 0x73}));
+  CHECK((wahoo::grade(200) == Bytes{0x46, 0xfd, 0xff}));  // clamped below 100%, not wrapped
+  // Resistance: none is 16383 (0x3fff), all of it 0, half 8192.
+  CHECK((wahoo::resistance(0) == Bytes{0x40, 0xff, 0x3f}));
+  CHECK((wahoo::resistance(1) == Bytes{0x40, 0x00, 0x00}));
+  CHECK((wahoo::resistance(0.5f) == Bytes{0x40, 0x00, 0x20}));
+  wahoo::Reply r;
+  CHECK(wahoo::parseReply({0x01, 0x42, 0x01, 0x00}, &r) && r.op == 0x42 && r.rest.size() == 2);
+  CHECK(!wahoo::parseReply({0x80, 0x42, 0x01}, &r));
+
+  // Cycling Power Measurement: flags 0x0020 (crank data), 180 W, 1000 revs at 2048/1024 s.
+  PowerData p;
+  CHECK(parsePowerMeasurement({0x20, 0x00, 0xb4, 0x00, 0xe8, 0x03, 0x00, 0x08}, &p));
+  CHECK(p.power == 180 && p.crankRevs && *p.crankRevs == 1000 && *p.crankTime == 2048);
+  // Balance, torque and wheel data before the crank data are stepped over.
+  CHECK(parsePowerMeasurement({0x35, 0x00, 0x64, 0x00, 0x32, 0x10, 0x00, 1, 2, 3, 4, 5, 6, 0x0a, 0x00, 0x00, 0x04}, &p));
+  CHECK(p.power == 100 && *p.crankRevs == 10 && *p.crankTime == 1024);
+  CHECK(parsePowerMeasurement({0x00, 0x00, 0x2c, 0x01}, &p) && p.power == 300 && !p.crankRevs);
+  CHECK(!parsePowerMeasurement({0x20, 0x00, 0x2c, 0x01, 0x01}, &p));
+  // One revolution in 2/3 s is 90 rpm; the counters roll over.
+  NEAR(*crankCadence(10, 1024, 11, 1024 + 683), 89.96f);
+  NEAR(*crankCadence(65535, 65000, 0, uint16_t(65000 + 683)), 89.96f);
+  CHECK(!crankCadence(10, 1024, 10, 2048));
+
+  CHECK(mightBeWahoo({"x", "KICKR", 0, {bleUuid("1818")}}));
+  CHECK(!looksLikeTrainer({"x", "KICKR", 0, {bleUuid("1818")}}));
+}
+
+static void ridesAnOldKickr() {
+  Rig r;
+  r.ble->useWahoo();
+  r.t->start();
+  r.ble->advance(0.5);
+  CHECK(r.t->state() == FtmsTrainer::State::Ready);
+  CHECK(r.t->protocol() == FtmsTrainer::Protocol::Wahoo);
+  CHECK(r.t->name() == "KICKR 1A2B");
+  // Unlocked first, then the rider's numbers.
+  CHECK(r.ble->writes.size() >= 2 && r.ble->writes[0] == wahoo::unlock());
+  CHECK(r.ble->writes[1] == wahoo::sim(80, 0.005f, 0.18f));
+  CHECK(r.t->features().powerTarget() && r.t->features().simulation());
+  // Power, and cadence from the crank counter.
+  r.ble->powerData(220, 100, 0);
+  CHECK(r.t->live());
+  NEAR(r.t->power(), 220.0f);
+  r.ble->advance(0.7);
+  r.ble->powerData(225, 101, 683);
+  NEAR(r.t->cadence(), 89.96f);
+  // Grade, ERG and resistance in Wahoo's encoding.
+  r.ble->writes.clear();
+  r.t->setGrade(5);
+  r.ble->advance(1.1);
+  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == wahoo::grade(5));
+  r.t->setTargetPower(200);
+  r.ble->advance(0.1);
+  CHECK(r.ble->writes.back() == wahoo::erg(200));
+  r.t->setResistance(0.5f);
+  r.ble->advance(0.1);
+  CHECK(r.ble->writes.back() == wahoo::resistance(0.5f));
+  // Stopped pedalling: the counter stops moving, cadence goes to zero.
+  for (int i = 0; i < 4; i++) r.ble->advance(1), r.ble->powerData(0, 101, 683);
+  NEAR(r.t->cadence(), 0.0f);
+  // No FTMS spin-down to ask for: the game guides the coast instead.
+  r.t->startSpinDown();
+  r.ble->run();
+  CHECK(r.t->spinDown().phase == ftms::SpinDown::Phase::Unsupported);
+  CHECK(r.ble->count(0x13) == 0);
+}
+
+static void kickrWithoutCadence() {
+  Rig r;
+  r.ble->useWahoo();
+  r.t->start();
+  r.ble->advance(0.5);
+  r.ble->powerData(150);
+  CHECK(r.t->live());
+  CHECK(r.t->cadence() < 0);  // the ride makes one up
+}
+
+static void kickrThatNeverAnswers() {
+  // Some don't let the control characteristic be subscribed to; others
+  // never answer. Either way commands go one after another without waiting.
+  for (int variant = 0; variant < 2; variant++) {
+    Rig r;
+    r.ble->useWahoo();
+    if (variant == 0) r.ble->controlNotifies = false;
+    else r.ble->autoReply = false;
+    r.t->start();
+    r.ble->advance(variant == 0 ? 0.5 : 4);  // the silent one costs one timeout
+    CHECK(r.t->state() == FtmsTrainer::State::Ready);
+    CHECK(r.ble->count(wahoo::Sim) == 1);
+    r.ble->writes.clear();
+    r.t->setGrade(3);
+    r.ble->advance(1.1);
+    r.t->setGrade(6);
+    r.ble->advance(1.1);
+    CHECK(r.ble->writes.size() == 2 && r.ble->writes[1] == wahoo::grade(6));
+  }
+}
+
+static void kickrOnNewFirmwareUsesFtms() {
+  // A KICKR with FTMS has Wahoo's characteristic too; FTMS wins.
+  Rig r;
+  r.ble->chars.insert({bleUuid("2a63"), bleUuid(wahoo::kControl)});
+  r.ble->dev = {"F1:22:33:44:55:66", "KICKR 1A2B", -58, {bleUuid("1818"), bleUuid("1826")}};
+  r.t->start();
+  r.ble->advance(0.5);
+  CHECK(r.t->protocol() == FtmsTrainer::Protocol::Ftms);
+  CHECK(r.ble->writes[0] == ftms::requestControl());
+}
+
+static void passesOverPowerMeters() {
+  // Power pedals show up first: tried once, let go, and the trainer found.
+  Rig r;
+  r.ble->meter = true;
+  r.ble->useWahoo();
+  r.t->start();
+  r.ble->advance(3);
+  CHECK(r.t->state() == FtmsTrainer::State::Ready);
+  CHECK(r.t->address() == "F1:22:33:44:55:66");
+  CHECK(r.ble->connects == 2);
+  r.ble->drop();
+  r.ble->advance(3);
+  CHECK(r.ble->connects == 3);  // straight back to the trainer, not the pedals
+}
+
 int main() {
   protocol();
   spinDownProtocol();
@@ -403,6 +536,12 @@ int main() {
   resistanceUsesTheRange();
   reconnects();
   notATrainer();
+  wahooBytes();
+  ridesAnOldKickr();
+  kickrWithoutCadence();
+  kickrThatNeverAnswers();
+  kickrOnNewFirmwareUsesFtms();
+  passesOverPowerMeters();
   if (failures) return std::printf("%d failures\n", failures), 1;
   std::printf("ftms: all good\n");
   return 0;
