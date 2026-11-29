@@ -300,7 +300,9 @@ board at each stage, waymarkers in trail-centre colours (green, blue, red,
 black by the steepest 50 m ahead) and boardwalk over wet ground. Climbs
 come in short steeper and easier pitches with the same total climbing.
 From the diorama camera the trees between you and the rider are cut away,
-so the rider is never lost in the woods. Dirt
+so the rider is never lost in the woods.
+
+![Singletrack through the woods: chase, first person and the diorama](docs/shots/singletrack.jpg) Dirt
 and an upright position cost more watts, so the same effort covers less
 ground, and timed efforts are sized for it.
 
