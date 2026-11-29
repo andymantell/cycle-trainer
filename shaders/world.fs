@@ -18,6 +18,7 @@ uniform vec4 horizon;  // xy: centre (x, z); z, w: haze from, haze full
 uniform vec3 camPos;
 uniform float water;  // 1 while drawing the lakes
 uniform float time;
+uniform float ghost;  // > 0 while drawing the ghost rider: how solid it is
 
 out vec4 finalColor;
 
@@ -84,9 +85,16 @@ void main() {
   float rim = pow(1.0 - max(dot(n, normalize(toCam)), 0.0), 3.0);
   col += albedo * skyColor * rim * 0.35;
 
+  // The ghost: pale and see-through, with a glow round its edges.
+  float alpha = 1.0;
+  if (ghost > 0.0) {
+    col = mix(col, vec3(0.75, 0.92, 1.1), 0.55) + vec3(0.35, 0.5, 0.7) * rim;
+    alpha = ghost + (1.0 - ghost) * rim * 0.6;
+  }
+
   col = mix(col, hazeColour(), haze());
 
   // Filmic-ish curve, then back to sRGB.
   col = col / (col + vec3(0.75)) * 1.6;
-  finalColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+  finalColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), alpha);
 }

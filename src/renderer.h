@@ -3,7 +3,9 @@
 // and the grade onto the screen.
 #pragma once
 #include <functional>
+#include <string>
 
+#include "camera.h"
 #include "raylib.h"
 
 struct Light {
@@ -19,20 +21,28 @@ struct Lens {
   float bandHalf = 0.07f;
   float radius = 7.0f;  // blur radius in pixels at 1080p
   float fade = 0;       // white-out for stage changes
+  // The clip planes and haze; fogEnd 0 takes them from how far the camera
+  // is from its target (the diorama's, see dioramaDepth).
+  DepthRange depth{1, 60000, 0, 0};
 };
 
 enum class Pass { Shadow, Scene };
 
 class Renderer {
  public:
-  // quality 0: 1024 shadow map; 1: 2048.
-  void init(int width, int height, int quality = 1);
+  // quality 0: 1024 shadow map; 1: 2048. False if this graphics driver
+  // wouldn't take a shader or a render target: the game can't draw then,
+  // and should say so and stop rather than run with a broken picture.
+  bool init(int width, int height, int quality = 1);
+  // What init() couldn't set up, for the log.
+  const std::string& problem() const { return problem_; }
   void unload();
   void resize(int width, int height);
   // draw(material, pass) draws everything, once per pass.
   void frame(const Camera3D& cam, Vector3 shadowCentre, float shadowExtent, const Light& light, const Lens& lens,
              float time, const std::function<void(Material&, Pass)>& draw);
   void setWater(bool on);  // around the lake draws, in the scene pass
+  void setGhost(float alpha);  // around the ghost rider's draws, in the scene pass: 0 off
   // The haze that hides where the land stops: everything is lost in it by
   // `end` metres (across the ground) from `centre`, starting at `start`.
   void setHorizon(Vector2 centre, float start, float end);
@@ -41,11 +51,12 @@ class Renderer {
 
  private:
   int w_ = 0, h_ = 0;
+  std::string problem_;
   Shader worldShader_{}, depthShader_{}, blur_{}, comp_{};
   Material depth_{};
   RenderTexture2D shadow_{}, scene_{}, halfA_{}, halfB_{};
   int shadowSize_ = 2048;
   int locLightVP_ = -1, locSunDir_, locSunColor_, locSky_, locGround_, locFog_, locFogStart_, locFogEnd_, locCam_,
-      locShadowTexel_, locBias_, locWater_, locTime_, locDepthTime_, locHorizon_;
+      locShadowTexel_, locBias_, locWater_, locGhost_, locTime_, locDepthTime_, locHorizon_;
   int locStep_, locTexel_, locFocus_, locBand_, locFade_, locBlurTex_;
 };
