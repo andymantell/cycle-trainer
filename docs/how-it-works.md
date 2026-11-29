@@ -143,7 +143,7 @@ on to a hazy horizon, which you see in the overview and at the start.
 
 Every model is made by `blender/assets.py` (the alpine set, the road bike
 and its rider), `blender/biomes.py` (the next six biomes, trail furniture,
-the mountain bike), `blender/lands.py` (the biomes since: desert dunes, volcanic island) or
+the mountain bike), `blender/lands.py` (the biomes since: desert dunes, volcanic island, rainforest) or
 `blender/woods.py` (the ferns, grass and stumps along a trail), so they can
 be changed and rebuilt rather than edited by hand. They run in Blender, or
 in plain Python with the `bpy` wheel:

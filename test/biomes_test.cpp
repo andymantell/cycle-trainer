@@ -96,6 +96,35 @@ void testDunes() {
   CHECK(tents >= 2, "tents: %d on four stages", tents);
 }
 
+void testRainforest() {
+  const Biome& b = biome(BiomeId::Rainforest);
+  CHECK(b.falls && b.forest > 1.1f && b.light.haze > 1.5f, "thick, misty forest with waterfalls");
+  int falls = 0, macaws = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Rainforest, bike, seed, bike == Bike::Road ? Mode::Climb : Mode::Rolling);
+      const Terrain& t = *st->terrain;
+      const Scenery& s = st->scenery;
+      // Forest all the way: far more trees than a stage in the Alps has, ferns under them, giants above.
+      int trees = count(s, "jungle_") + count(s, "kapok_");
+      CHECK(trees > 3000, "%d trees in the rainforest", trees);
+      CHECK(count(s, "kapok_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
+      CHECK(count(s, "pine") + count(s, "oak") + count(s, "chalet") == 0, "nothing from the Alps");
+      // Each waterfall comes a good way down to a foot clear of the road, with mist at it.
+      for (auto& f : s.falls) {
+        CHECK(f.top.y - f.foot.y > 8, "a waterfall drops %.1f m", f.top.y - f.foot.y);
+        CHECK(t.roadDistAt(f.foot.x, f.foot.z) > st->road.width / 2 + 2, "its pool is %.1f m from the road's centre", t.roadDistAt(f.foot.x, f.foot.z));
+      }
+      CHECK(count(s, "mist") == int(s.falls.size()), "mist at the foot of each");
+      falls += int(s.falls.size()), macaws += count(s, "macaw");
+    }
+  CHECK(falls >= 4, "%d waterfalls over four stages", falls);
+  CHECK(macaws >= 4, "%d macaws", macaws);
+  // Other biomes have none.
+  auto alps = stageIn(BiomeId::Alpine, Bike::Road, 5, Mode::Climb);
+  CHECK(alps->scenery.falls.empty() && count(alps->scenery, "mist") == 0, "no waterfalls in the Alps");
+}
+
 void testVolcano() {
   // The cone: nothing outside its foot, rising all the way to the rim,
   // a crater inside it; bare lava high up, molten in the crater.
@@ -160,6 +189,7 @@ int main() {
   testEveryBiome();
   testDunes();
   testVolcano();
+  testRainforest();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;
