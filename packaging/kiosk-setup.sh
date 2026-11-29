@@ -159,8 +159,8 @@ say "Boot: hidden one-second menu, quiet"
 mkdir -p /etc/default/grub.d
 cat > /etc/default/grub.d/cycle-trainer.cfg <<'EOF'
 # Written by kiosk-setup.sh. The menu is hidden; press Esc during the one
-# second it waits to see it. (With 0 seconds there is no way in: Debian bug
-# #902928.)
+# second it waits to see it. (With 0 seconds, Debian bug #902928 reports
+# that Shift no longer shows it.)
 GRUB_TIMEOUT=1
 GRUB_TIMEOUT_STYLE=hidden
 GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"

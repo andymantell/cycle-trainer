@@ -21,6 +21,7 @@ to license or download.
 
 - [Features](#features)
 - [Installing on the laptop](#installing-on-the-laptop)
+  ([setting it up from scratch](docs/laptop-setup.md))
 - [Your first ride](#your-first-ride)
 - [Controls](#controls)
 - [Rides and workouts](#rides-and-workouts)
@@ -84,6 +85,12 @@ to license or download.
   a new version that fails to start.
 
 ## Installing on the laptop
+
+**Setting the laptop up from scratch** (a minimal Debian 13 with no
+desktop that boots straight into the game, updates itself and lets
+nothing in) is in [docs/laptop-setup.md](docs/laptop-setup.md); its
+script, `packaging/kiosk-setup.sh`, does all of the steps below too. To
+install on a computer you already use:
 
 The packaged game is built on Ubuntu 22.04, so it needs 64-bit (x86_64)
 Linux with glibc 2.35 or later: **Debian 12, Ubuntu 22.04 or newer**. It
