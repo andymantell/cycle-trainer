@@ -31,7 +31,7 @@ const Mesh* tileMesh(const Tile& t, const TileView& v, bool scenery) {
   float d = distanceTo(t.box, v.eye);
   if (scenery && d > v.sceneryReach) return nullptr;
   bool close = v.forceNear || (!v.forceFar && d < v.lodDistance);
-  if (v.shadow && scenery && !close && d > kFarShadowDistance) return nullptr;
+  if (v.shadow && scenery && !close && d > v.farShadow) return nullptr;
   return t.pick(close);
 }
 

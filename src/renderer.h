@@ -30,14 +30,18 @@ enum class Pass { Shadow, Scene };
 
 class Renderer {
  public:
-  // quality 0: 1024 shadow map; 1: 2048. False if this graphics driver
+  // shadowMap: the shadow map's size; scale: the 3D picture's resolution,
+  // of the screen's (see GraphicsPreset). False if this graphics driver
   // wouldn't take a shader or a render target: the game can't draw then,
   // and should say so and stop rather than run with a broken picture.
-  bool init(int width, int height, int quality = 1);
+  bool init(int width, int height, int shadowMap = 2048, float scale = 1);
   // What init() couldn't set up, for the log.
   const std::string& problem() const { return problem_; }
   void unload();
   void resize(int width, int height);
+  // A new render quality's shadow map size and resolution; false (and the
+  // old ones kept) if the driver won't make the new shadow map.
+  bool setQuality(int shadowMap, float scale);
   // draw(material, pass) draws everything, once per pass.
   void frame(const Camera3D& cam, Vector3 shadowCentre, float shadowExtent, const Light& light, const Lens& lens,
              float time, const std::function<void(Material&, Pass)>& draw);
@@ -50,7 +54,9 @@ class Renderer {
   Material world{};
 
  private:
-  int w_ = 0, h_ = 0;
+  int w_ = 0, h_ = 0;            // the 3D picture's size
+  int screenW_ = 0, screenH_ = 0;
+  float scale_ = 1;
   std::string problem_;
   Shader worldShader_{}, depthShader_{}, blur_{}, comp_{};
   Material depth_{};

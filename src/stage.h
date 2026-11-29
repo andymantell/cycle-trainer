@@ -36,7 +36,8 @@ struct Stage {
   // Full detail for the scenery tiles within kStreamIn of `focus`, nearest
   // first, up to `budget` vertices this frame (0: all of them); tiles past
   // kStreamOut are freed. Only once uploaded. Returns the vertices sent.
-  long streamNear(Vector3 focus, long budget);
+  // scale: of kStreamIn and kStreamOut (the render quality's streamScale).
+  long streamNear(Vector3 focus, long budget, float scale = 1);
   long nearPending = -1;  // vertices of full detail in range still to send (-1: not looked yet)
   long nearResident = 0;  // vertices of full detail on the GPU
 
@@ -58,8 +59,9 @@ struct Journey {
 };
 
 // CPU only; call preloadParts() first.
-std::unique_ptr<Stage> buildStage(Course course, int index, bool trim = true);  // trim: see buildScenery
-std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index);
+// trim, density: see buildScenery.
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim = true, float density = 1);
+std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density = 1);
 
 // A made-up col name for a climb, from its seed.
 std::string colName(unsigned seed);

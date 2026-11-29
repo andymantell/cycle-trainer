@@ -47,4 +47,6 @@ constexpr float kStreamIn = 420;
 constexpr float kStreamOut = 520;
 
 // trim false keeps full detail everywhere (as before the budget), to compare.
-Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true);
+// density: trees of the usual (the render quality's treeDensity); under 1
+// it also thins the ground cover.
+Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

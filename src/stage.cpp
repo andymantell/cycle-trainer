@@ -28,7 +28,7 @@ bool Stage::uploadSome(long budget) {
 
 void Stage::upload() { uploadSome(0); }
 
-long Stage::streamNear(Vector3 f, long budget) {
+long Stage::streamNear(Vector3 f, long budget, float scale) {
   if (!uploaded) return 0;
   auto dist = [&](const Tile& t) {
     float dx = std::max({t.box.min.x - f.x, 0.0f, f.x - t.box.max.x}), dz = std::max({t.box.min.z - f.z, 0.0f, f.z - t.box.max.z});
@@ -37,11 +37,11 @@ long Stage::streamNear(Vector3 f, long budget) {
   std::vector<std::pair<float, Tile*>> want;
   for (auto& t : scenery.tiles) {
     float d = dist(t);
-    if (t.mesh.vboId && d > kStreamOut) {
+    if (t.mesh.vboId && d > kStreamOut * scale) {
       nearResident -= t.mesh.vertexCount;
       UnloadMesh(t.mesh);
       t.mesh = Mesh{};
-    } else if (!t.mesh.vboId && t.nearSrc && d < kStreamIn) {
+    } else if (!t.mesh.vboId && t.nearSrc && d < kStreamIn * scale) {
       want.push_back({d, &t});
     }
   }
@@ -74,20 +74,22 @@ void Stage::unload() {
   uploadWorstMs = 0;
 }
 
-std::unique_ptr<Stage> buildStage(Course course, int index, bool trim) {
+std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float density) {
   auto t0 = std::chrono::steady_clock::now();
   auto st = std::make_unique<Stage>();
   st->index = index;
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
   st->terrain = std::make_unique<Terrain>(st->course, st->road);
-  st->scenery = buildScenery(st->course, st->road, *st->terrain, trim);
+  st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
 
-std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index) {
-  return std::async(std::launch::async, [c = std::move(course), index]() mutable { return buildStage(std::move(c), index); });
+std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density) {
+  return std::async(std::launch::async, [c = std::move(course), index, density]() mutable {
+    return buildStage(std::move(c), index, true, density);
+  });
 }
 
 std::string colName(unsigned seed) {

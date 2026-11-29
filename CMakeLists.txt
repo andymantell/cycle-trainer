@@ -79,6 +79,7 @@ add_executable(trainer
   src/synth.cpp
   src/sound.cpp
   src/sound_settings.cpp
+  src/graphics.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
@@ -242,6 +243,13 @@ target_link_libraries(sound_test PRIVATE nlohmann_json::nlohmann_json)
 target_compile_definitions(sound_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME sound COMMAND sound_test)
 
+# The render quality presets and graphics.json.
+add_executable(graphics_test test/graphics_test.cpp src/graphics.cpp)
+target_include_directories(graphics_test PRIVATE src)
+target_link_libraries(graphics_test PRIVATE nlohmann_json::nlohmann_json)
+target_compile_definitions(graphics_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME graphics COMMAND graphics_test)
+
 # How many vertices each kind of stage makes (no window needed).
 add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
@@ -250,7 +258,7 @@ target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Th
 target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Level of detail and the per-stage GPU budget, on real stages (no window).
-add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+add_executable(lod_test test/lod_test.cpp src/graphics.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(lod_test PRIVATE src)
 target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)

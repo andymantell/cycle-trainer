@@ -44,9 +44,10 @@ void setMatrixLocs(Shader& s) {
 }
 }  // namespace
 
-bool Renderer::init(int width, int height, int quality) {
+bool Renderer::init(int width, int height, int shadowMap, float scale) {
   problem_.clear();
-  shadowSize_ = quality > 0 ? 2048 : 1024;
+  shadowSize_ = shadowMap;
+  scale_ = scale;
   worldShader_ = LoadShader(shaderPath("world.vs").c_str(), shaderPath("world.fs").c_str());
   depthShader_ = LoadShader(shaderPath("depth.vs").c_str(), shaderPath("depth.fs").c_str());
   blur_ = LoadShader(nullptr, shaderPath("blur.fs").c_str());
@@ -102,14 +103,17 @@ bool Renderer::init(int width, int height, int quality) {
 }
 
 void Renderer::resize(int width, int height) {
-  if (width == w_ && height == h_) return;
+  int w = std::max(2, int(float(width) * scale_ + 0.5f)), h = std::max(2, int(float(height) * scale_ + 0.5f));
+  screenW_ = width;
+  screenH_ = height;
+  if (w == w_ && h == h_) return;
   if (w_ > 0) {
     UnloadRenderTexture(scene_);
     UnloadRenderTexture(halfA_);
     UnloadRenderTexture(halfB_);
   }
-  w_ = width;
-  h_ = height;
+  w_ = w;
+  h_ = h;
   scene_ = LoadRenderTexture(w_, h_);
   halfA_ = LoadRenderTexture(w_ / 2, h_ / 2);
   halfB_ = LoadRenderTexture(w_ / 2, h_ / 2);
@@ -117,6 +121,32 @@ void Renderer::resize(int width, int height) {
     SetTextureFilter(t->texture, TEXTURE_FILTER_BILINEAR);
     SetTextureWrap(t->texture, TEXTURE_WRAP_CLAMP);
   }
+}
+
+bool Renderer::setQuality(int shadowMap, float scale) {
+  bool ok = true;
+  if (shadowMap != shadowSize_) {
+    RenderTexture2D t = loadShadowTarget(shadowMap);
+    rlEnableFramebuffer(t.id);
+    ok = t.id != 0 && rlFramebufferComplete(t.id);
+    rlDisableFramebuffer();
+    if (ok) {
+      rlUnloadFramebuffer(shadow_.id);
+      rlUnloadTexture(shadow_.texture.id);
+      rlUnloadTexture(shadow_.depth.id);
+      shadow_ = t;
+      shadowSize_ = shadowMap;
+    } else {
+      rlUnloadFramebuffer(t.id);
+      rlUnloadTexture(t.texture.id);
+      rlUnloadTexture(t.depth.id);
+    }
+  }
+  if (scale != scale_) {
+    scale_ = scale;
+    resize(screenW_, screenH_);
+  }
+  return ok;
 }
 
 void Renderer::unload() {
@@ -235,6 +265,7 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   SetShaderValue(comp_, locBand_, &band, SHADER_UNIFORM_FLOAT);
   SetShaderValue(comp_, locFade_, &lens.fade, SHADER_UNIFORM_FLOAT);
   SetShaderValueTexture(comp_, locBlurTex_, halfB_.texture);
-  DrawTextureRec(scene_.texture, full, {0, 0}, WHITE);
+  // Scaled up to the screen when the 3D is drawn smaller (Low quality).
+  DrawTexturePro(scene_.texture, full, {0, 0, float(screenW_), float(screenH_)}, {0, 0}, 0, WHITE);
   EndShaderMode();
 }
