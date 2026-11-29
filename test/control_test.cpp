@@ -301,7 +301,7 @@ static void drivesTheHub() {
   in.mode = TrainerMode::Resistance;
   in.resistance = 0.4f;
   for (int i = 0; i < 30; i++, in.s += 20) send(trainerAsk(in)), r.ble->advance(0.1);
-  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::resistance(40));
+  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::resistance(40, true));
 
   // The Hub drops out and comes back: the game asks again (it resets what
   // it last sent when the trainer goes live), and the same level goes out.
@@ -312,7 +312,7 @@ static void drivesTheHub() {
   have = false;
   send(trainerAsk(in));
   r.ble->advance(0.2);
-  CHECK(r.ble->count(ftms::SetResistance) == 1 && r.ble->writes.back() == ftms::resistance(40));
+  CHECK(r.ble->count(ftms::SetResistance) == 1 && r.ble->writes.back() == ftms::resistance(40, true));
 }
 
 // The fake trainer rides a workout's targets, so ERG rides look right

@@ -107,13 +107,16 @@ Simulation gearedSimulation(float gradePct, float factor, float crr, float cw) {
   return {factor * gradePct + (factor - 1) * crr * 100, crr, cw * factor};
 }
 
-// The spec gives the level as a uint8 in steps of 0.1, which tops out at
-// 25.5; trainers whose range goes higher take it as a sint16 instead.
-Bytes resistance(float level) {
+// The level goes in steps of 0.1. The FTMS text gives it as a uint8, which
+// tops out at 25.5; its test plan, and the range characteristic, use a
+// sint16, and trainers differ. `wide` picks the sint16. A trainer takes
+// one or the other, so the choice is made once for a trainer (see
+// FtmsTrainer::setResistance), not by how big each value happens to be.
+Bytes resistance(float level, bool wide) {
   long raw = std::lround(level * 10);
   Bytes b{SetResistance};
-  if (raw >= 0 && raw <= 255) b.push_back(uint8_t(raw));
-  else put16(b, int(std::clamp(raw, -32768L, 32767L)));
+  if (wide) put16(b, int(std::clamp(raw, -32768L, 32767L)));
+  else b.push_back(uint8_t(std::clamp(raw, 0L, 255L)));
   return b;
 }
 
@@ -388,6 +391,9 @@ void FtmsTrainer::setup(int step) {
       inFlight_ = false;
       queue_.clear();
       sentGrade_.reset();
+      // A range past 25.5 can't be reached with a uint8 at all.
+      wideResistance_ = resistanceRange().max > 25.5f;
+      triedOtherSize_ = false;
       enqueue({Command::Control, ftms::requestControl()});
       enqueue({Command::Start, ftms::startResume()});
       log("ready");
@@ -555,6 +561,14 @@ void FtmsTrainer::reply(const Bytes& b) {
     haveControl_ = r.result == ftms::Success;
     if (!haveControl_ && ++controlTries_ < 5) queue_.push_front({Command::Control, ftms::requestControl()});
   }
+  if (proto_ != Protocol::Wahoo && c.kind == Command::Resistance && r.result == ftms::InvalidParameter &&
+      !triedOtherSize_) {
+    // It may want the level in the other size (see ftms::resistance): try that, once.
+    triedOtherSize_ = true;
+    wideResistance_ = !wideResistance_;
+    log(wideResistance_ ? "resistance refused as one byte; trying two" : "resistance refused as two bytes; trying one");
+    queue_.push_front({Command::Resistance, ftms::resistance(lastLevel_, wideResistance_)});
+  }
   if (r.result == ftms::NotPermitted && c.kind != Command::Control) {
     // The trainer forgot we had control (it does after a reset): ask again, then resend.
     queue_.push_front(c);
@@ -574,7 +588,11 @@ void FtmsTrainer::tick() {
     } else {
       log("no reply from the trainer; moving on");
     }
-    if (!queue_.empty()) queue_.pop_front();
+    // A request for control that went unanswered is asked again (a few
+    // times): without control the trainer refuses everything after it.
+    bool again = !queue_.empty() && queue_.front().kind == Command::Control && proto_ != Protocol::Wahoo &&
+                 ++controlTries_ < 5;
+    if (!queue_.empty() && !again) queue_.pop_front();
     inFlight_ = false;
   }
   // Grade, at most once per minGap, and only when it's moved; a gear
@@ -611,7 +629,8 @@ void FtmsTrainer::setResistance(float level) {
     char s[64];
     std::snprintf(s, sizeof s, "resistance %.0f%% (level %.1f)", level * 100, v);
     log(s);
-    enqueue({Command::Resistance, ftms::resistance(v)});
+    lastLevel_ = v;
+    enqueue({Command::Resistance, ftms::resistance(v, wideResistance_)});
   });
 }
 
