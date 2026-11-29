@@ -1,0 +1,21 @@
+#pragma once
+// The command line (see main.cpp for what each option does).
+#include <string>
+
+struct Args {
+  std::string shot, mode = "climb", view = "follow", bike = "road", biome = "mixed", lod = "auto";
+  std::string camera;  // --camera: the profile's if not given
+  float secs = 0, zoom = 1, bench = 0, at = -1;
+  int difficulty = 100;
+  std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
+  std::string shading;                // --shading flat|smooth: the land's, over the setting
+  unsigned seed = 0;
+  int w = 0, h = 0;
+  std::string quality;  // --quality: the saved one if not given (Medium for --shot)
+  bool windowed = false, noUpdate = false, fps = false, fake = false, noSound = false, ghost = false;
+  int screen = 0;  // which menu screen a --view menu shot shows
+  std::string model;   // --view models: which models (all of them if empty)
+  float yaw = 25, pitch = 24;
+};
+
+Args parseArgs(int argc, char** argv);
