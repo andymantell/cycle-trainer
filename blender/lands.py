@@ -1186,8 +1186,261 @@ def poppy(i, far=False):
     save("poppy_%d" % i)
 
 
+# ---------------------------------------------------------------- cherry blossom valley
+
+BLOSSOM = [["#f6bfd0", "#f9d0dc", "#f0a9c2", "#fbe2ea"], ["#f9d3de", "#fbe4ec", "#f4bccd", "#ffffff"], ["#f2a6c0", "#f6bcd0", "#ea90b0", "#f9d0dc"]]
+CHERRY_BARK = "#4a3530"
+CEDAR = [["#2f6a3c", "#3a7a46", "#285c34"], ["#35723e", "#42824a", "#2c6236"]]
+VERMILION = "#d2402c"
+PLASTER = "#f0eadc"
+DARK_TIMBER = "#4a3a30"
+ROOF_TILE = "#4a5058"      # the blue-grey of fired tiles
+
+
+def sakura(i, far=False):
+    """A cherry tree in full bloom: a dark trunk forking low, boughs
+    spreading wide, and clouds of pink blossom along them."""
+    h = [5.0, 5.8, 4.4][i]
+    cols = BLOSSOM[i]
+    pads = [[(0.2, 0.0, h, 2.0, 2), (2.0, 0.7, h - 0.7, 1.5, 1), (-1.9, -0.6, h - 0.8, 1.5, 1), (-0.2, 1.9, h - 0.9, 1.4, 1)],
+            [(0.0, 0.2, h, 2.2, 2), (2.2, -0.6, h - 0.8, 1.6, 1), (-2.1, 0.9, h - 0.9, 1.5, 1), (0.3, -1.9, h - 1.1, 1.3, 1)],
+            [(0.0, 0.0, h, 1.9, 2), (1.8, 1.0, h - 0.7, 1.4, 1), (-1.7, -1.2, h - 0.6, 1.4, 1), (-1.0, 1.7, h - 1.0, 1.2, 1)]][i]
+    if far:
+        K.tube(tone(CHERRY_BARK, 0.9), [(0, 0, 0), (0, 0, h - 1.6)], [0.2, 0.12], n=3, caps=(False, False))
+        K.blob(lit(cols[0], top=1.08, under=0.8), 2.8, (0, 0, h - 0.4), subdiv=1, scale=(1.25, 1.2, 0.62), lumps=0.1, seed=11000 + i)
+        return save("sakura_%d_far" % i)
+    bark = lit(CHERRY_BARK, top=1.2, side=1.0, under=0.8)
+    lean = [0.3, -0.25, 0.2][i]
+    fork = (lean, 0.05, h * 0.36)
+    K.tube(bark, [(0, 0, 0), (lean * 0.5, 0.02, h * 0.2), fork], [0.28, 0.22, 0.19], n=6, caps=(False, False))
+    for k, (x, y, z, r, d) in enumerate(pads):
+        K.tube(bark, [fork, ((fork[0] + x) * 0.55, (fork[1] + y) * 0.55, h * 0.62), (x * 0.9, y * 0.9, z - 0.4)], [0.13, 0.09, 0.05], n=4,
+               caps=(False, False))
+        K.blob(dappled(cols, 11010 + 10 * i + k, top=1.08, under=0.78), r, (x, y, z), subdiv=d, scale=(1.15, 1.1, 0.7), lumps=0.14,
+               seed=11020 + 10 * i + k)
+    save("sakura_%d" % i)
+
+
+def cedar(i, far=False):
+    """A Japanese cedar: a straight red-brown trunk bare for a third of its
+    height, then tier on tier of dark green, narrow as a spire."""
+    h = [15.0, 12.0][i]
+    cols = CEDAR[i]
+    if far:
+        K.tube(tone("#7a4a38", 0.9), [(0, 0, 0), (0, 0, h * 0.4)], [0.3, 0.2], n=3, caps=(False, False))
+        K.lathe(lit(cols[0], top=1.1, under=0.7), [(1.9, h * 0.3), (1.2, h * 0.62), (0.0, h)], n=4, caps=(True, False))
+        return save("cedar_%d_far" % i)
+    K.tube(lit("#7a4a38", top=1.1, side=1.0, under=0.75), [(0, 0, 0), (0.05, 0, h * 0.2), (0, 0, h * 0.45)], [0.36, 0.3, 0.22], n=6,
+           caps=(False, False))
+    tiers = 4
+    for k in range(tiers):
+        z0 = h * (0.28 + 0.6 * k / tiers)
+        z1 = h * (0.28 + 0.6 * (k + 1) / tiers) + h * 0.07
+        r = (2.1 - 1.4 * k / tiers) * (1.0 if i == 0 else 0.9)
+        K.lathe(dappled(cols, 11100 + 10 * i + k, top=1.12, under=0.6), [(r * 0.55, z0 - 0.3), (r, z0), (r * 0.55, (z0 + z1) / 2), (0.12 if k < tiers - 1 else 0.0, z1)],
+                n=6, caps=(False, False), phase=0.5 * k, wobble=lambda s, p, k=k: 1.0 + 0.12 * (((s * 7 + k * 3) % 5) / 4.0 - 0.5))
+    save("cedar_%d" % i)
+
+
+def bamboo(i, far=False):
+    """A clump of bamboo: jointed green canes leaning out, feathery tops."""
+    rng = random.Random(11200 + i)
+    cane = ["#7fae4c", "#6fa044", "#8cba58"]
+    leaf = ["#8fc058", "#7fb24e", "#a0cc66"]
+    n = 6 if i == 0 else 5
+    if far:
+        for k in range(3):
+            a = k * 2.1 + i
+            blade(leaf[k % 3], (0.3 * math.cos(a), 0.3 * math.sin(a), 0), (1.5 * math.cos(a), 1.5 * math.sin(a), 6.2), 1.8)
+        return save("bamboo_%d_far" % i)
+    for k in range(n):
+        a = k * 6.283 / n + rng.uniform(-0.3, 0.3)
+        r = rng.uniform(0.15, 0.55)
+        x, y, h = r * math.cos(a), r * math.sin(a), rng.uniform(5.0, 6.6)
+        lx, ly = x + 0.9 * math.cos(a), y + 0.9 * math.sin(a)
+        K.tube([lit(cane[k % 3]), lit(cane[(k + 1) % 3]), lit(cane[k % 3])], [(x, y, 0), (x * 1.3, y * 1.3, h * 0.4), ((x + lx) / 2, (y + ly) / 2, h * 0.75), (lx, ly, h)],
+               [0.055, 0.05, 0.04, 0.015], n=3, caps=(False, False))
+        K.blob(dappled(leaf, 11210 + 10 * i + k, top=1.12, under=0.7), 0.75, (lx * 0.9, ly * 0.9, h * 0.86), subdiv=1, scale=(1.0, 1.0, 1.25),
+               lumps=0.25, seed=11220 + 10 * i + k)
+    save("bamboo_%d" % i)
+
+
+def azalea(i, far=False):
+    """An azalea clipped round, thick with flowers."""
+    cols = [["#e8508c", "#f070a4", "#d83c7a", "#4f8a48"], ["#f58a6c", "#f8a080", "#ee7458", "#5a9650"]][i]
+    if far:
+        K.blob(lit(cols[0], top=1.1, under=0.75), 0.6, (0, 0, 0.32), subdiv=0, scale=(1.2, 1.2, 0.75), seed=11300 + i, floor=0.0)
+        return save("azalea_%d_far" % i)
+    K.blob(dappled(cols, 11310 + i, top=1.1, under=0.72), 0.62, (0, 0, 0.34), subdiv=2, scale=(1.25, 1.15, 0.78), lumps=0.12, seed=11320 + i,
+           floor=0.0)
+    K.blob(dappled(cols, 11330 + i, top=1.1, under=0.72), 0.4, (0.55, 0.2, 0.24), subdiv=1, scale=(1.1, 1.1, 0.8), lumps=0.12, seed=11340 + i,
+           floor=0.0)
+    save("azalea_%d" % i)
+
+
+def _hip_roof(colour, lx, ly, z, rise, over=0.9, flare=0.25, ridge=0.45):
+    """A hipped roof with upturned eaves over a hall lx by ly: the eaves at
+    height z, the ridge (a share `ridge` of the length) `rise` above."""
+    ex, ey = lx / 2 + over, ly / 2 + over
+    mx, my = ex * 0.62, ey * 0.55
+    rx = lx * ridge / 2
+    pts = [(-ex, -ey, z + flare), (ex, -ey, z + flare), (ex, ey, z + flare), (-ex, ey, z + flare),
+           (-mx, -my, z + rise * 0.3), (mx, -my, z + rise * 0.3), (mx, my, z + rise * 0.3), (-mx, my, z + rise * 0.3),
+           (-rx, 0, z + rise), (rx, 0, z + rise),
+           (0, -ey, z), (ex, 0, z), (0, ey, z), (-ex, 0, z)]
+    faces = [[0, 10, 4], [10, 5, 4], [10, 1, 5], [1, 11, 5], [11, 6, 5], [11, 2, 6], [2, 12, 6], [12, 7, 6], [12, 3, 7], [3, 13, 7],
+             [13, 4, 7], [13, 0, 4], [4, 5, 9, 8], [6, 7, 8, 9], [5, 6, 9], [7, 4, 8],
+             [0, 1, 2, 3][::-1]]
+    K.add(colour, pts, faces)
+
+
+def minka(i):
+    """A farmhouse of the valley: white plaster between dark posts on a
+    stone footing, sliding screens; the first under a tall roof of thatch,
+    the second under grey tiles."""
+    lx, ly, wh = [(8.4, 5.6, 2.5), (7.4, 5.0, 2.7)][i]
+    plaster = lit(PLASTER, top=1.04, side=1.0, under=0.85)
+    timber = lit(DARK_TIMBER, top=1.2, side=1.0, under=0.8)
+    K.box(lit("#8c8a84", top=1.1), (lx + 0.5, ly + 0.5, 0.35), (0, 0, 0.175), skip="z")
+    K.box(plaster, (lx, ly, wh), (0, 0, 0.35 + wh / 2), skip="zZ")
+    for k in range(6):
+        x = -lx / 2 + lx * k / 5
+        for s in (-1, 1):
+            K.box(timber, (0.16, 0.08, wh), (x, s * (ly / 2 + 0.02), 0.35 + wh / 2), skip="zZ")
+    for s in (-1, 1):
+        K.box(timber, (lx + 0.1, 0.08, 0.16), (0, s * (ly / 2 + 0.02), 0.35 + wh - 0.08))
+        K.box(timber, (0.08, ly, 0.16), (s * (lx / 2 + 0.02), 0, 0.35 + wh - 0.08))
+        K.box(timber, (0.08, 0.16, wh), (s * (lx / 2 + 0.02), 0, 0.35 + wh / 2), skip="zZ")
+    front = -ly / 2 - 0.05
+    for k in (1, 2, 3):  # paper screens between the posts
+        x = -lx / 2 + lx * (k + 0.5) / 5
+        K.box(lit("#f8f2e0", top=1.0, side=1.05), (lx / 5 - 0.3, 0.04, wh * 0.72), (x, front, 0.35 + wh * 0.4), skip="Y")
+        for dz in (0.2, 0.42, 0.64):
+            K.box(timber, (lx / 5 - 0.3, 0.05, 0.035), (x, front - 0.01, 0.35 + wh * dz), skip="Y")
+        K.box(timber, (0.035, 0.05, wh * 0.72), (x, front - 0.01, 0.35 + wh * 0.4), skip="Y")
+    K.box(lit("#9a7a58", top=1.15), (lx * 0.62, 1.0, 0.12), (lx * 0.02, front - 0.5, 0.5))                 # the veranda
+    for x in (-lx * 0.28, lx * 0.32):
+        K.box(timber, (0.1, 0.1, 0.45), (x, front - 0.9, 0.225), skip="z")
+    if i == 0:
+        thatch = dappled(["#a89468", "#98845c", "#b8a478", "#8c7850"], 11400, top=1.1, under=0.6)
+        _hip_roof(thatch, lx, ly, 0.35 + wh - 0.2, 3.6, over=0.8, flare=0.0, ridge=0.5)
+        K.box(lit("#6e5e44", top=1.15), (lx * 0.56, 0.7, 0.3), (0, 0, 0.35 + wh + 3.45))
+    else:
+        tile = dappled([ROOF_TILE, tone(ROOF_TILE, 0.92), tone(ROOF_TILE, 1.1)], 11401, top=1.2, under=0.6)
+        _hip_roof(tile, lx, ly, 0.35 + wh - 0.1, 2.3, over=0.9, flare=0.22, ridge=0.5)
+        K.box(tone(ROOF_TILE, 0.8), (lx * 0.54, 0.3, 0.22), (0, 0, 0.35 + wh + 2.25))
+        # A pine clipped into clouds by the door.
+        K.tube(lit(CHERRY_BARK), [(lx * 0.42, front - 1.6, 0), (lx * 0.46, front - 1.5, 1.2), (lx * 0.38, front - 1.7, 2.1)], [0.1, 0.08, 0.05], n=4,
+               caps=(False, False))
+        for k, (dx, dz, r) in enumerate([(0.0, 2.2, 0.6), (0.35, 1.5, 0.45), (-0.3, 1.2, 0.4)]):
+            K.blob(dappled(CEDAR[0], 11410 + k, top=1.15, under=0.65), r, (lx * 0.4 + dx, front - 1.65, dz), subdiv=1, scale=(1.2, 1.2, 0.5),
+                   lumps=0.1, seed=11420 + k)
+    save("minka_%d" % i)
+
+
+def torii():
+    """A shrine gate over a path, vermilion, the top beam curving up at its ends. The path runs along Y."""
+    red = lit(VERMILION, top=1.1, side=1.0, under=0.75)
+    black = dark("#2a2624")
+    for s in (-1, 1):
+        K.tube([black, red, red], [(s * 1.75, 0, 0), (s * 1.72, 0, 0.5), (s * 1.6, 0, 4.2), (s * 1.58, 0, 4.9)], [0.2, 0.19, 0.16, 0.16], n=6,
+               caps=(False, True))
+    K.box(red, (4.2, 0.2, 0.3), (0, 0, 3.9))                                                           # the tie beam
+    K.box(red, (0.2, 0.16, 0.7), (0, 0, 4.4))
+    for s in (-1, 1):  # the lintel and its black cap, in three lengths so they lift at the ends
+        K.box(red, (2.0, 0.3, 0.32), (s * 1.9, 0, 5.02), rot=(0, -s * 0.11, 0))
+        K.box(black, (2.15, 0.42, 0.14), (s * 2.0, 0, 5.26), rot=(0, -s * 0.11, 0))
+    K.box(red, (1.9, 0.3, 0.32), (0, 0, 4.93))
+    K.box(black, (1.9, 0.42, 0.14), (0, 0, 5.16))
+    save("torii")
+
+
+def stone_lantern():
+    """A stone lantern by the road: a post, a lamp box with a window lit, a cap like a little roof."""
+    stone = lit("#9a9890", top=1.15, side=1.0, under=0.75)
+    moss = lit("#7f9468", top=1.15, side=1.0, under=0.75)
+    K.lathe([stone, moss], [(0.38, 0), (0.34, 0.16), (0.14, 0.26)], n=6, caps=(False, False))
+    K.lathe(stone, [(0.13, 0.24), (0.11, 1.0), (0.3, 1.1)], n=6, caps=(False, True))
+    K.box(stone, (0.42, 0.42, 0.4), (0, 0, 1.3))
+    for a in range(4):
+        with K.group(rot=(0, 0, a * math.pi / 2)):
+            K.box("#f6d27a", (0.2, 0.02, 0.22), (0, -0.215, 1.3), skip="Y")
+    K.lathe([stone, moss], [(0.52, 1.52), (0.2, 1.74), (0.0, 1.78)], n=6, caps=(True, False), phase=math.pi / 6)
+    K.lathe(stone, [(0.09, 1.76), (0.11, 1.88), (0.0, 1.98)], n=5, caps=(False, False))
+    save("lantern")
+
+
+def pagoda():
+    """A five-storey pagoda: vermilion posts and white walls, each storey
+    under a wide grey roof turned up at the corners, a spire of rings."""
+    tile = dappled([ROOF_TILE, tone(ROOF_TILE, 0.92), tone(ROOF_TILE, 1.1)], 11500, top=1.2, under=0.55)
+    red = lit(VERMILION, top=1.1, side=1.0, under=0.72)
+    white = lit(PLASTER, top=1.04, side=1.0, under=0.85)
+    K.box(lit("#8c8a84", top=1.1), (7.4, 7.4, 0.6), (0, 0, 0.3), skip="z")
+    z = 0.6
+    for k in range(5):
+        w = 5.0 - 0.62 * k
+        hgt = 2.5 - 0.15 * k
+        K.box(white, (w, w, hgt), (0, 0, z + hgt / 2), skip="zZ")
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                K.box(red, (0.24, 0.24, hgt), (sx * w / 2, sy * w / 2, z + hgt / 2), skip="zZ")
+        for a in range(4):
+            with K.group(rot=(0, 0, a * math.pi / 2)):
+                K.box(red, (w, 0.1, 0.2), (0, -w / 2 - 0.03, z + hgt - 0.1))
+                K.box(red, (w, 0.1, 0.16), (0, -w / 2 - 0.03, z + 0.3))
+                K.box(lit("#5a3a2c"), (w * 0.26, 0.06, hgt * 0.62), (0, -w / 2 - 0.03, z + 0.3 + hgt * 0.31), skip="Y")
+        _hip_roof(tile, w, w, z + hgt - 0.15, 1.0, over=1.5 - 0.1 * k, flare=0.38, ridge=0.0)
+        z += hgt + 0.55
+    brass = lit("#b89a4a", top=1.3, side=1.0, under=0.7)
+    K.tube(brass, [(0, 0, z), (0, 0, z + 3.6)], [0.09, 0.04], n=4)
+    for k in range(5):
+        K.lathe(brass, [(0.36 - 0.05 * k, z + 0.6 + 0.5 * k), (0.36 - 0.05 * k, z + 0.72 + 0.5 * k)], n=6, caps=(True, True))
+    save("pagoda")
+
+
+def temple():
+    """A temple hall on a stone platform: vermilion columns along the
+    front, white walls, a great grey roof sweeping out over the steps."""
+    tile = dappled([ROOF_TILE, tone(ROOF_TILE, 0.92), tone(ROOF_TILE, 1.1)], 11600, top=1.2, under=0.55)
+    red = lit(VERMILION, top=1.1, side=1.0, under=0.72)
+    white = lit(PLASTER, top=1.04, side=1.0, under=0.85)
+    stone = lit("#8c8a84", top=1.12, side=1.0, under=0.8)
+    lx, ly, wh = 11.0, 7.0, 3.4
+    K.box(stone, (lx + 3.0, ly + 3.0, 1.0), (0, 0, 0.5), skip="z")
+    for k in range(4):  # the steps
+        K.box(stone, (4.0, 0.4, 1.0 - 0.25 * k), (0, -ly / 2 - 1.7 - 0.4 * k, (1.0 - 0.25 * k) / 2), skip="zY")
+    K.box(white, (lx, ly, wh), (0, 0, 1.0 + wh / 2), skip="zZ")
+    for k in range(7):
+        x = -lx / 2 + lx * k / 6
+        K.tube(red, [(x, -ly / 2 - 0.9, 1.0), (x, -ly / 2 - 0.9, 1.0 + wh)], 0.17, n=6, caps=(False, False))
+        K.box(red, (0.2, 0.1, wh), (x, ly / 2 + 0.03, 1.0 + wh / 2), skip="zZ")
+    K.box(red, (lx + 0.4, 0.3, 0.3), (0, -ly / 2 - 0.9, 1.0 + wh - 0.15))
+    for s in (-1, 1):
+        K.box(red, (0.1, ly, 0.24), (s * (lx / 2 + 0.03), 0, 1.0 + wh - 0.12))
+    for x in (-lx / 6, lx / 6):  # the great doors, open on the dark inside
+        K.box(lit("#5a3a2c"), (lx / 6 - 0.3, 0.06, wh * 0.78), (x * 0.5 + (-0.9 if x < 0 else 0.9), -ly / 2 - 0.03, 1.0 + wh * 0.39), skip="Y")
+    K.box(dark("#2a2220"), (1.5, 0.05, wh * 0.78), (0, -ly / 2 - 0.02, 1.0 + wh * 0.39), skip="Y")
+    for x in (-lx * 0.36, lx * 0.36):
+        K.box(lit("#f8f2e0", top=1.0, side=1.05), (1.5, 0.05, 1.5), (x, -ly / 2 - 0.03, 1.0 + wh * 0.55), skip="Y")
+        K.box(red, (1.6, 0.06, 0.08), (x, -ly / 2 - 0.04, 1.0 + wh * 0.55), skip="Y")
+        K.box(red, (0.08, 0.06, 1.5), (x, -ly / 2 - 0.04, 1.0 + wh * 0.55), skip="Y")
+    _hip_roof(tile, lx, ly + 1.2, 1.0 + wh - 0.1, 3.4, over=1.7, flare=0.5, ridge=0.6)
+    K.box(tone(ROOF_TILE, 0.8), (lx * 0.64, 0.4, 0.35), (0, 0, 1.0 + wh + 3.4))
+    for s in (-1, 1):
+        K.lathe(lit("#b89a4a", top=1.3), [(0.16, 0), (0.22, 0.3), (0.0, 0.7)], n=5, loc=(s * lx * 0.32, 0, 1.0 + wh + 3.55), caps=(False, False))
+    save("temple")
+
+
 def main():
     reset_scene()
+    for i in range(3):
+        for far in (False, True):
+            sakura(i, far)
+    for i in range(2):
+        minka(i)
+        for far in (False, True):
+            cedar(i, far), bamboo(i, far), azalea(i, far)
     for i in range(2):
         mas(i)
         for far in (False, True):
@@ -1208,7 +1461,7 @@ def main():
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
     for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
-               fish_rack, lavender, lambda: lavender(True), moulin, borie, hives):
+               fish_rack, lavender, lambda: lavender(True), moulin, borie, hives, torii, stone_lantern, pagoda, temple):
         build()
 
 

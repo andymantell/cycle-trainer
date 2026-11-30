@@ -35,6 +35,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Savanna */ {0, 0.0f, 0.0f, 1.5f, 1.0f, 1.0f},  // open plain; a rise for the view, acacia groves
       /* Fjord   */ {0, 3.0f, 0.0f, 1.0f, 1.5f, 2.0f},  // corniches above the water, fishing villages
       /* Provence*/ {0, 1.0f, 0.5f, 2.5f, 0.8f, 2.5f},  // open roads between the fields, hill villages
+      /* Sakura  */ {0, 1.5f, 0.6f, 0.8f, 2.5f, 2.0f},  // under the trees by the river, villages
   };
   return kW[std::clamp(int(biome), 0, kBiomeCount - 1)][std::clamp(int(s), 0, kSettings - 1)];
 }

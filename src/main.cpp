@@ -3,7 +3,7 @@
 //   trainer                         menus, then ride
 //   trainer --shot out.png [--secs N] [--mode climb|rolling|intervals|random|classic|
 //           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom]
-//           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence]
+//           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura]
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed              a window instead of fullscreen

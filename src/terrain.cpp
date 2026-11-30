@@ -387,6 +387,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f * (1 - coarse * 0.6f));
       }
       if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
       if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
       // An oasis: green round the water, in the sand.

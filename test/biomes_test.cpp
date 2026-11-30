@@ -237,6 +237,37 @@ void testProvence() {
   CHECK(hives >= 8 && huts >= 4 && mills >= 2, "%d rows of hives, %d stone huts, %d windmills", hives, huts, mills);
 }
 
+void testSakura() {
+  const Biome& b = biome(BiomeId::Sakura);
+  CHECK(b.petals, "fallen blossom on the grass");
+  int temples = 0, pagodas = 0, houses = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Sakura, bike, seed);
+      const Scenery& s = st->scenery;
+      // Blossom below, cedars above, bamboo in groves, azaleas in the verge.
+      CHECK(count(s, "sakura_") > 300 && count(s, "cedar_") > 100, "%d cherries, %d cedars", count(s, "sakura_"), count(s, "cedar_"));
+      CHECK(count(s, "bamboo_") > 60, "%d bamboos", count(s, "bamboo_"));
+      CHECK(count(s, "azalea_") > 100, "%d azaleas", count(s, "azalea_"));
+      // Gates over the way: one or two great ones on a road, runs of them on a trail.
+      int gates = count(s, "torii") - count(s, "temple");  // (each temple has its own)
+      if (bike == Bike::Mtb) CHECK(gates >= 4, "%d gates over the trail", gates);
+      else CHECK(gates >= 1, "%d gates over the road", gates);
+      CHECK(count(s, "lantern") >= 8, "%d stone lanterns", count(s, "lantern"));
+      CHECK(count(s, "pine_") + count(s, "cottage") == 0, "nothing from the Alps");
+      // The temples stand back from the road on level ground, turned to face it.
+      for (const Scenery::Shrine& sh : s.shrines) {
+        float rd = st->terrain->roadDistAt(sh.pos.x, sh.pos.z);
+        CHECK(rd > 18 && rd < 160, "a %s %.0f m from the road", sh.pagoda ? "pagoda" : "temple", rd);
+        float nearer = st->terrain->roadDistAt(sh.pos.x + 10 * sh.toRoad.x, sh.pos.z + 10 * sh.toRoad.z);
+        if (!sh.pagoda) CHECK(nearer < rd, "a temple faces the road (%.0f m, then %.0f m)", rd, nearer);
+      }
+      temples += count(s, "temple"), pagodas += count(s, "pagoda"), houses += count(s, "minka_");
+    }
+  CHECK(temples >= 4 && pagodas >= 3, "%d temples, %d pagodas over four stages", temples, pagodas);
+  CHECK(houses >= 6, "%d farmhouses", houses);
+}
+
 void testVolcano() {
   // The cone: nothing outside its foot, rising all the way to the rim,
   // a crater inside it; bare lava high up, molten in the crater.
@@ -305,6 +336,7 @@ int main() {
   testSavanna();
   testFjord();
   testProvence();
+  testSakura();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

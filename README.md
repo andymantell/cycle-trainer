@@ -47,10 +47,10 @@ to license or download.
   grade, scaled by a difficulty from 0 to 150%), ERG (it holds the target
   power) or a fixed resistance, like a turbo's lever. Optional **virtual
   gears** on hills rides: twelve gears on Up and Down.
-- **Thirteen biomes and two bikes.** Alpine, autumn woods, red rock canyon,
+- **Fourteen biomes and two bikes.** Alpine, autumn woods, red rock canyon,
   winter, coast, Tuscan hills, highland moor, desert dunes, a volcanic
-  island, rainforest, savanna, fjords and Provence in lavender, or Mixed
-  for a new one each stage. Every biome can be ridden on either bike. A mountain bike rides
+  island, rainforest, savanna, fjords, Provence in lavender and a cherry
+  blossom valley, or Mixed for a new one each stage. Every biome can be ridden on either bike. A mountain bike rides
   narrow singletrack winding through the woods, with switchbacks, berms,
   waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
@@ -297,6 +297,7 @@ used, and it can be set on the profile's edit screen.
 | Savanna | A wide plain of gold grass and red earth under a big sky, low rises, waterholes | Flat-topped acacias, baobabs, termite mounds, granite kopjes, round thatched huts; herds of zebra and gazelle, giraffes and elephants grazing back from the road; doves, and a lion far off |
 | Fjords | Steep green land and dark rock round deep, dark water; across it the far shore stands straight up into snow-topped mountains; waterfalls by the road | Red, ochre and white wooden houses, turf-roofed boathouses at the water's edge, racks of drying fish, boats on the fjord, lupins along the verge, pines and sheep; gulls and a boat's horn |
 | Provence lavender | A patchwork of fields, half of them lavender in rows, the rest vines, wheat and sunflowers; pale limestone hills, ochre trails, a hard blue sky | Rows of lavender and vines by the road, umbrella pines and olives, poppies in the verge, stone farmhouses with blue shutters and a dovecote, beehives, shepherds' stone huts, a windmill on a rise; cicadas, doves and a church bell |
+| Cherry blossom valley | A green valley in spring, fallen blossom pink on the grass, wooded hills, snow still on the peaks | Cherry trees in flower along the road and through the valley, dark cedars above, bamboo groves, azaleas, stone lanterns, vermilion gates over the way (a run of them on a trail), farmhouses under thatch and tile, a temple and a five-storey pagoda, deer; a bush warbler, a river and a temple bell |
 
 ![Desert dunes: the road, the trail, a kasbah village and the models](docs/shots/dunes.jpg)
 ![Volcanic island: a climb under lava cliffs, the trail, the island from above and the models](docs/shots/volcano.jpg)
@@ -304,6 +305,7 @@ used, and it can be set on the profile's edit screen.
 ![Savanna: giraffes by the road, the trail through acacias, a village of round huts and the animals](docs/shots/savanna.jpg)
 ![Fjords: a village of wooden houses, the trail under a waterfall, the fjord from above and the models](docs/shots/fjord.jpg)
 ![Provence: lavender by the road, the trail through the rows, the patchwork from above and the models](docs/shots/provence.jpg)
+![Cherry blossom valley: an avenue of cherries, gates over the trail, a temple and the models](docs/shots/sakura.jpg)
 
 *Mixed* puts each stage somewhere new: every biome once before any comes
 round again. A climb outside the Alps gets a name to match (Lizard Butte,
@@ -658,7 +660,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom
 #   --seed S   --secs N (ride that long first)   --size WxH   --zoom Z
 #   --at METRES (put the rider that far along the stage; TRAINER_LAND=1 prints what the stage's road passes through)
-#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence
+#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura
 #   --view follow|overview|menu|results|models   --screen 0-7 (which menu; 4 ride history, 5 sound, 6 calibrate, 7 graphics)
 #   --quality low|medium|high (screenshots are Medium otherwise)
 #   --camera diorama|chase|cockpit   --difficulty PCT   --trainer-mode hills|erg|resistance   --ghost
