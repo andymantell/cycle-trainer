@@ -69,6 +69,7 @@ float obstacleWeight(BiomeId biome, ObstacleKind k) {
     case BiomeId::Fjord: { static const Mix x{{0.8f, 0.8f, 1.6f, 1.2f, 1.0f}}; m = &x; break; }  // rock everywhere
     case BiomeId::Provence: { static const Mix x{{0.6f, 0.5f, 1.3f, 1.0f, 1.3f}}; m = &x; break; }  // dry limestone, few trees
     case BiomeId::Sakura: { static const Mix x{{1.5f, 1.0f, 0.8f, 1.2f, 1.0f}}; m = &x; break; }  // roots under the cherries
+    case BiomeId::Neon: { static const Mix x{{0.3f, 0.3f, 0.6f, 1.6f, 1.6f}}; m = &x; break; }  // a city park: built features
     default: break;
   }
   return m->w[std::clamp(int(k), 0, kObstacleKinds - 1)];

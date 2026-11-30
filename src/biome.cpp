@@ -310,8 +310,33 @@ Biome sakura() {
   return b;
 }
 
+// A city at night: dark streets under lamps, shopfronts and signs lit in
+// pink and blue, blocks of flats with a window lit here and there
+// stepping up behind them to towers, a purple glow on the sky.
+Biome neon() {
+  Biome b = alpine();
+  b.id = BiomeId::Neon, b.name = "Neon city at night", b.key = "neon";
+  b.grassA = hex(0x3c4450), b.grassB = hex(0x343c48), b.grassDark = hex(0x2a303a), b.meadow = hex(0x3a5446);
+  b.turf = hex(0x38404a), b.verge = hex(0x5a5e68), b.rockA = hex(0x4a4e58), b.rockB = hex(0x3a3e48), b.sand = hex(0x4a4a50);
+  b.strata[0] = hex(0x444852), b.strata[1] = hex(0x3a3e48), b.strata[2] = hex(0x4e525c), b.strata[3] = hex(0x34383f);
+  b.waterTop = hex(0x1a2244);
+  b.trailDirt = hex(0x50525c), b.trailWorn = hex(0x7c7e88);  // gravel
+  b.relief = 0.3f, b.mountains = 0.25f, b.lakes = 0.25f, b.city = true;
+  b.snowLine = 4000, b.treeLine = 1000;
+  b.trees = {"tree", 3}, b.highTrees = {"tree", 3}, b.forest = 0.1f;
+  b.cover = {}, b.house = {"shop", 3}, b.animal = {};
+  b.clouds = 0;
+  b.light.sunDir = {-0.35f, 0.8f, -0.45f};  // the moon, high
+  b.light.sunColor = {0.42f, 0.48f, 0.74f};
+  b.light.skyColor = {0.2f, 0.21f, 0.42f};
+  b.light.groundColor = {0.22f, 0.12f, 0.24f};  // the signs, off the wet street
+  b.light.skyTop = {8, 10, 34, 255}, b.light.skyHorizon = {70, 38, 96, 255};
+  b.light.haze = 1.2f, b.light.glow = 1;
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), neon()};
   return t;
 }
 
@@ -385,6 +410,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Col du Berger", "Giant of Provence"},
       {"Blossom Pass", "Thousand Gates Climb", "Cedar Shrine Road", "Pagoda Hill", "Crane Ridge", "Tea Field Rise",
        "Moon Bridge Climb", "Snow Monkey Pass"},
+      {"Skyline Drive", "Neon Heights", "Midnight Hill", "Arcade Rise", "Overpass Climb", "Radio Tower Road",
+       "Lantern Street Climb", "Last Train Hill"},
   };
   if (id == BiomeId::Alpine) return "";
   return kNames[int(id)][seed % 8];

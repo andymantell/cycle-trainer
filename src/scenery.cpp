@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <functional>
 #include <random>
+#include <set>
 #include <string>
 
 #include "biome.h"
@@ -476,6 +477,72 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         }
       }
       (void)gates;
+      break;
+    }
+    case BiomeId::Neon: {
+      const bool path = c.bike == Bike::Mtb;
+      const Landform& F = t.form;
+      // Street lamps, on one side and then the other, their arms out over the way.
+      int k = 0;
+      for (float s = 8; s < c.length; s += path ? 24 : 30, k++) {
+        float side = k % 2 ? 1.0f : -1.0f;
+        if (F.bridgeAt(s, 3)) continue;
+        Vector3 q = beside(s, side, hw + (path ? 0.7f : 1.1f));
+        Vector3 p = ground(q.x, q.z);
+        put("streetlamp", place({p.x, p.y - 0.1f, p.z}, alongYaw(Vector3Scale(road.at(s).right, -side)), path ? 0.6f : 1.0f), p);
+      }
+      // The city: shops on the street, then blocks of flats and towers,
+      // each row taller and further back. Nothing's roof stands higher
+      // than 0.6 of its distance from the road (a mast or a set-back top
+      // storey may), so the camera always sees over the near rows to the
+      // rider, and the far ones make the skyline.
+      struct Row {
+        float off, gap, tall;
+        const char* model;
+        int variants;
+      };
+      const Row rows[] = {{13, 11, 10.9f, "shop", 3}, {31, 19, 19, "tower_0", 0}, {54, 23, 30, "tower_1", 0},
+                          {88, 29, 47, "tower_2", 0}, {122, 38, 68, "tower_3", 0}};
+      std::set<std::pair<int, int>> taken;
+      for (const Row& row : rows)
+        for (float side : {-1.0f, 1.0f})
+          for (float s = row.gap * u(rng); s < c.length; s += row.gap * (0.9f + 0.5f * u(rng))) {
+            RoadPoint rp = road.at(s);
+            float off = hw + row.off + 5 * (u(rng) - 0.5f), sc = 0.88f + 0.24f * u(rng), turn = (u(rng) - 0.5f) * 0.12f;
+            // (A village builds its own street of shops.)
+            if (row.off < 20 && F.weight(Setting::Village, s) > 0) continue;
+            if (F.bridgeAt(s, 12) || F.weight(Setting::Woods, s) > 0) continue;  // (a park)
+            Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
+            float rd = t.roadDistAt(q.x, q.z);
+            if (!t.inside(q.x, q.z, 12) || rd < off - 4 || row.tall * sc > 0.6f * rd + 2 || !flat(q.x, q.z, 0.96f)) continue;
+            Vector3 p = ground(q.x, q.z);
+            if (p.y < t.waterY + 1 || std::fabs(p.y - rp.pos.y) > 0.12f * off + 3) continue;
+            std::pair<int, int> cell{int(std::floor(q.x / 13)), int(std::floor(q.z / 13))};
+            if (!taken.insert(cell).second) continue;
+            std::string name = row.variants ? std::string(row.model) + "_" + std::to_string(int(u(rng) * row.variants) % row.variants) : row.model;
+            // (Sunk to where the slope leaves its lowest corner.)
+            float ny = t.normalAt(q.x, q.z).y, sink = 0.3f + (row.off < 20 ? 5.0f : 9.0f) * std::sqrt(1 - ny * ny) / ny;
+            put(name, place({p.x, p.y - sink, p.z}, faceYaw(Vector3Scale(rp.right, -side)) + turn, sc), p);
+          }
+      // A screen over the street now and then, turned to who's coming;
+      // vending machines glowing by the kerb.
+      for (float s = 200 + 300 * u(rng); s < c.length - 60; s += 450 + 400 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        RoadPoint rp = road.at(s);
+        if (F.bridgeAt(s, 10) || rp.hairpin > 0.2f) continue;
+        Vector3 q = beside(s, side, hw + 6.5f);
+        if (!t.inside(q.x, q.z, 6) || !clear(q.x, q.z, 5)) continue;
+        Vector3 p = ground(q.x, q.z);
+        Vector3 to = Vector3Normalize(Vector3Add(Vector3Negate(rp.forward), Vector3Scale(rp.right, -side * 0.5f)));
+        if (p.y > t.waterY + 0.5f) put("billboard", place({p.x, p.y - 0.2f, p.z}, faceYaw(to), 0.5f), p);
+      }
+      for (float s = 60 + 100 * u(rng); s < c.length - 30; s += 140 + 200 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        if (F.bridgeAt(s, 4)) continue;
+        Vector3 q = beside(s, side, hw + (path ? 1.8f : 2.6f));
+        Vector3 p = ground(q.x, q.z);
+        if (p.y > t.waterY + 0.5f) put("vending", place(p, faceYaw(Vector3Scale(road.at(s).right, -side))), p);
+      }
       break;
     }
     case BiomeId::Moor: {
@@ -1057,6 +1124,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // A tree of the biome's kind for this height, unless (on a trail) its
   // trunk or low boughs would be in the rider's way.
   auto plant = [&](Vector3 p, float r, float sc, const std::function<std::string(const std::string&, float, float)>& pick) {
+    // (The city stands by the road: its trees are in the parks, the Woods stretches, and beyond.)
+    if (B.city && t.roadDistAt(p.x, p.z) < 140 && F.weight(Setting::Woods, t.roadSAt(p.x, p.z)) <= 0) return;
     for (const Scenery::Shrine& sh : out.shrines)  // (not through a temple's roof)
       if (std::hypot(p.x - sh.pos.x, p.z - sh.pos.z) < (sh.pagoda ? 9.0f : 15.0f)) return;
     bool lowland = p.y < t.treeLine - 140 || p.y < t.waterY + 40;
@@ -1235,10 +1304,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                     B.cover.name == "lupin" || B.cover.name == "poppy" || B.cover.name == "azalea";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
+      if (B.cover.empty()) want = 0;
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
-      } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes) {
+      } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes && !B.city) {
         put(lod("bush_" + std::to_string(int(r * 1000) % 2), px, pz), place(p, r * 40, 0.8f + r), p, 1, true);
       }
     }

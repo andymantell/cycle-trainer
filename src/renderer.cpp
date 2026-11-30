@@ -71,6 +71,7 @@ bool Renderer::init(int width, int height, int shadowMap, float scale) {
   locCam_ = GetShaderLocation(worldShader_, "camPos");
   locShadowTexel_ = GetShaderLocation(worldShader_, "shadowTexel");
   locBias_ = GetShaderLocation(worldShader_, "biasUnit");
+  locGlow_ = GetShaderLocation(worldShader_, "glow");
   locWater_ = GetShaderLocation(worldShader_, "water");
   locGhost_ = GetShaderLocation(worldShader_, "ghost");
   locPeek_ = GetShaderLocation(worldShader_, "peek");
@@ -215,6 +216,7 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   set3(worldShader_, locCam_, cam.position);
   set1(worldShader_, locShadowTexel_, 1.0f / float(shadowSize_));
   set1(worldShader_, locBias_, 1.0f / float(shadowFar));
+  set1(worldShader_, locGlow_, light.glow);
   setWater(false);
   setSmooth(false);
   setGhost(0);

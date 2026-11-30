@@ -1432,8 +1432,147 @@ def temple():
     save("temple")
 
 
+# ---------------------------------------------------------------- neon city by night
+# Colours whose brightest channel is near full glow in the dark (see
+# Light::glow and world.fs): signs, lit windows, lamps. Everything else
+# here is kept dark so that it doesn't.
+
+NEON = ["#ff3fa4", "#35e8ff", "#ffe04a", "#a05cff", "#4dff9a", "#ff6a3c"]
+WARM = ["#ffd98a", "#ffe6a8", "#ffc870"]         # a room with its lights on
+CONCRETE = ["#2c303e", "#34313f", "#262c38", "#30343c"]
+
+
+def _lit_windows(rng, w, d, z0, floors, cols, share, floor_h=3.5, tint=None):
+    """Lit windows on the four walls of a block w by d: each a small bright
+    pane, `share` of them lit (the dark ones are left out: they're wall)."""
+    for face in range(4):
+        along = w if face % 2 == 0 else d
+        out = (d if face % 2 == 0 else w) / 2 + 0.02
+        pw = along / cols * 0.62
+        for f in range(floors):
+            z = z0 + floor_h * (f + 0.5)
+            for k in range(cols):
+                if rng.random() > share:
+                    continue
+                c = rng.choice(WARM) if rng.random() < 0.72 else (tint or rng.choice(NEON))
+                u = -along / 2 + along * (k + 0.5) / cols
+                q = [(u - pw / 2, z - 0.8), (u + pw / 2, z - 0.8), (u + pw / 2, z + 0.8), (u - pw / 2, z + 0.8)]
+                if face == 0:
+                    pts = [(x, -out, zz) for x, zz in q]
+                elif face == 2:
+                    pts = [(-x, out, zz) for x, zz in q]
+                elif face == 1:
+                    pts = [(out, -x, zz) for x, zz in q][::-1]
+                else:
+                    pts = [(-out, x, zz) for x, zz in q][::-1]
+                K.add(c, pts, [[0, 1, 2, 3]])
+
+
+def tower(i):
+    """A block of the city at night: dark concrete, windows lit here and
+    there, a sign or a light on the roof. Four heights, 16 to 70 m."""
+    rng = random.Random(12000 + i)
+    w, d, floors = [(12, 10, 4), (14, 12, 8), (16, 14, 13), (18, 16, 19)][i]
+    h = floors * 3.5 + 1.5
+    wall = lit(CONCRETE[i], top=1.3, side=1.0, under=0.8)
+    K.box(wall, (w, d, h), (0, 0, h / 2), skip="z")
+    K.box(lit(tone(CONCRETE[i], 0.8), top=1.3), (w + 0.4, d + 0.4, 0.5), (0, 0, h + 0.25))
+    _lit_windows(rng, w, d, 1.0, floors, [4, 4, 5, 5][i], [0.5, 0.45, 0.4, 0.36][i], tint=NEON[(i * 2 + 1) % 6])
+    c = NEON[i]
+    if i == 0:  # a sign standing on the roof, over the street
+        K.box(dark("#1a1c24"), (7.0, 0.3, 2.4), (0, -d / 2 + 0.6, h + 1.9))
+        K.add(c, [(-3.2, -d / 2 + 0.44, h + 1.0), (3.2, -d / 2 + 0.44, h + 1.0), (3.2, -d / 2 + 0.44, h + 2.8), (-3.2, -d / 2 + 0.44, h + 2.8)],
+              [[0, 1, 2, 3]])
+    elif i == 1:  # a strip of light down each front corner
+        for s in (-1, 1):
+            K.box(c, (0.35, 0.35, h - 2), (s * (w / 2 + 0.05), -d / 2 - 0.05, h / 2 + 1), skip="zZ")
+    elif i == 2:  # a crown of light round the top, a set-back storey above it
+        K.box(c, (w + 0.5, d + 0.5, 0.5), (0, 0, h - 1.0), skip="zZ")
+        K.box(wall, (w * 0.6, d * 0.6, 5), (0, 0, h + 2.5), skip="z")
+        K.box(NEON[3], (w * 0.6 + 0.3, d * 0.6 + 0.3, 0.35), (0, 0, h + 4.6), skip="zZ")
+    else:  # a spire with a red light, bands of light up the front
+        K.box(wall, (w * 0.55, d * 0.55, 8), (0, 0, h + 4), skip="z")
+        K.tube(lit("#3a3e4a"), [(0, 0, h + 8), (0, 0, h + 20)], [0.35, 0.1], n=4)
+        K.box("#ff3a30", (0.7, 0.7, 0.7), (0, 0, h + 20.2))
+        for s in (-1, 1):
+            K.box(c, (0.4, 0.3, h - 6), (s * w * 0.3, -d / 2 - 0.05, h / 2), skip="zZY")
+    save("tower_%d" % i)
+
+
+def shop(i):
+    """A shophouse on the street: the shop lit behind its glass, a sign
+    over it and another hung down the corner, rooms above."""
+    rng = random.Random(12100 + i)
+    w, d, h = [(8.0, 7.0, 7.4), (7.0, 6.5, 10.6), (9.0, 7.0, 6.8)][i]
+    wall = lit(CONCRETE[(i + 1) % 4], top=1.3, side=1.0, under=0.8)
+    K.box(wall, (w, d, h), (0, 0, h / 2), skip="z")
+    K.box(lit(tone(CONCRETE[i], 0.8), top=1.3), (w + 0.3, d + 0.3, 0.3), (0, 0, h + 0.15))
+    f = -d / 2 - 0.03
+    c, c2 = NEON[(i * 2) % 6], NEON[(i * 2 + 3) % 6]
+    K.add(WARM[i], [(-w * 0.42, f, 0.5), (w * 0.2, f, 0.5), (w * 0.2, f, 2.7), (-w * 0.42, f, 2.7)], [[0, 1, 2, 3]])       # the shop window
+    K.box(dark("#1a1c24"), (0.12, 0.06, 2.2), (-w * 0.11, f - 0.02, 1.6), skip="Y")
+    K.add(WARM[(i + 1) % 3], [(w * 0.26, f, 0.1), (w * 0.42, f, 0.1), (w * 0.42, f, 2.4), (w * 0.26, f, 2.4)], [[0, 1, 2, 3]])  # the door
+    K.box(dark("#22242e"), (w * 0.94, 1.3, 0.14), (0, f - 0.6, 3.0), rot=(math.radians(-10), 0, 0))                          # the awning
+    K.box(dark("#1a1c24"), (w * 0.8, 0.25, 1.2), (0, f - 0.1, 4.0))                                                           # the sign over it
+    K.add(c, [(-w * 0.37, f - 0.24, 3.55), (w * 0.37, f - 0.24, 3.55), (w * 0.37, f - 0.24, 4.45), (-w * 0.37, f - 0.24, 4.45)], [[0, 1, 2, 3]])
+    for k in range(4):  # (dark marks on it: the writing)
+        x = -w * 0.28 + w * 0.56 * k / 3
+        K.box(dark("#1a1c24"), (w * 0.09, 0.03, 0.5), (x, f - 0.26, 4.0), skip="Y")
+    # The sign down the corner: blocks of light, one over another.
+    n = int((h - 4.2) / 0.9)
+    K.box(dark("#1a1c24"), (0.9, 0.2, n * 0.9 + 0.3), (w / 2 + 0.5, f - 0.3, 4.4 + n * 0.45))
+    for k in range(n):
+        for s in (-1, 1):
+            y = f - 0.3 + s * 0.11
+            pts = [(w / 2 + 0.15, y, 4.5 + 0.9 * k), (w / 2 + 0.85, y, 4.5 + 0.9 * k), (w / 2 + 0.85, y, 5.2 + 0.9 * k), (w / 2 + 0.15, y, 5.2 + 0.9 * k)]
+            K.add(c2, pts if s < 0 else pts[::-1], [[0, 1, 2, 3]])
+    _lit_windows(rng, w, d, 3.6 if i != 1 else 4.6, 1 if i != 1 else 2, 3, 0.6, floor_h=3.0)
+    if i == 2:  # lanterns on a line across the front
+        for k in range(5):
+            K.lathe("#ff5a3c", [(0.0, 0.0), (0.2, 0.15), (0.2, 0.4), (0.0, 0.55)], n=5, loc=(-w * 0.4 + w * 0.2 * k, f - 1.2, 2.9), caps=(False, False))
+    save("shop_%d" % i)
+
+
+def street_lamp():
+    """A street lamp: a tall pole, an arm out over the road (+X), the light at its end."""
+    pole = lit("#3a3e4a", top=1.3, side=1.0, under=0.8)
+    K.tube(pole, [(0, 0, 0), (0, 0, 6.6), (0.5, 0, 7.2), (2.2, 0, 7.3)], [0.11, 0.08, 0.07, 0.06], n=5)
+    K.box(pole, (0.9, 0.34, 0.14), (2.3, 0, 7.3))
+    K.box("#fff0c0", (0.8, 0.28, 0.08), (2.3, 0, 7.2))
+    save("streetlamp")
+
+
+def vending():
+    """Two vending machines side by side against a wall, glowing."""
+    for k, (c, x) in enumerate((("#35e8ff", -0.6), ("#ff3fa4", 0.6))):
+        K.box(lit(["#d8dce4", "#c23a4a"][k], top=1.0, side=0.6, under=0.5), (1.1, 0.8, 1.9), (x, 0, 0.95), skip="z")
+        K.add("#fff6dc", [(x - 0.45, -0.41, 0.85), (x + 0.45, -0.41, 0.85), (x + 0.45, -0.41, 1.75), (x - 0.45, -0.41, 1.75)], [[0, 1, 2, 3]])
+        K.add(c, [(x - 0.45, -0.41, 0.3), (x + 0.45, -0.41, 0.3), (x + 0.45, -0.41, 0.7), (x - 0.45, -0.41, 0.7)], [[0, 1, 2, 3]])
+        for j in range(3):
+            K.box(dark("#22242e"), (0.9, 0.02, 0.04), (x, -0.42, 1.08 + 0.22 * j), skip="Y")
+    save("vending")
+
+
+def billboard():
+    """A great screen on a pair of legs, bright with an advertisement: blocks of colour."""
+    leg = lit("#3a3e4a", top=1.3, side=1.0, under=0.8)
+    for x in (-3.2, 3.2):
+        K.box(leg, (0.5, 0.5, 9), (x, 0.3, 4.5), skip="z")
+    K.box(dark("#1a1c24"), (11, 0.5, 6), (0, 0, 11.5))
+    y = -0.27
+    panes = [(-5.2, 9.0, 0.2, 14.0, "#35e8ff"), (0.2, 11.6, 5.2, 14.0, "#ff3fa4"), (0.2, 9.0, 2.6, 11.4, "#ffe04a"), (2.8, 9.0, 5.2, 11.4, "#a05cff")]
+    for x0, z0, x1, z1, c in panes:
+        K.add(c, [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], [[0, 1, 2, 3]])
+    K.lathe(dark("#1a1c24"), [(1.5, 0), (1.5, 0.05)], n=8, loc=(-2.5, y - 0.02, 11.5), rot=(math.pi / 2, 0, 0), caps=(True, True))   # (a dark disc on the blue: a moon, a face)
+    save("billboard")
+
+
 def main():
     reset_scene()
+    for i in range(4):
+        tower(i)
+    for i in range(3):
+        shop(i)
     for i in range(3):
         for far in (False, True):
             sakura(i, far)
@@ -1461,7 +1600,7 @@ def main():
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
     for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
-               fish_rack, lavender, lambda: lavender(True), moulin, borie, hives, torii, stone_lantern, pagoda, temple):
+               fish_rack, lavender, lambda: lavender(True), moulin, borie, hives, torii, stone_lantern, pagoda, temple, street_lamp, vending, billboard):
         build()
 
 

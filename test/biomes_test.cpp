@@ -268,6 +268,34 @@ void testSakura() {
   CHECK(houses >= 6, "%d farmhouses", houses);
 }
 
+void testNeon() {
+  // Night: a dark sky, a dim moon, and the brightest colours shining by themselves.
+  const Biome& b = biome(BiomeId::Neon);
+  CHECK(b.city && b.light.glow > 0, "a city, lit");
+  CHECK(b.light.skyTop.r + b.light.skyTop.g + b.light.skyTop.b < 120, "a night sky");
+  CHECK(b.light.sunColor.x + b.light.sunColor.y + b.light.sunColor.z < 2, "moonlight");
+  for (int k = 0; k < kBiomeCount; k++)
+    if (BiomeId(k) != BiomeId::Neon) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
+  // The ground is dark enough not to shine (the shader lights colours whose brightest channel is over 0.86).
+  for (Color c : {b.grassA, b.grassB, b.meadow, b.verge, b.rockA, b.sand, b.trailDirt, b.trailWorn})
+    CHECK(std::max({c.r, c.g, c.b}) < 200, "the ground doesn't glow (%d %d %d)", c.r, c.g, c.b);
+  int shops = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Neon, bike, seed);
+      const Scenery& s = st->scenery;
+      // Lamps all along the way; blocks and towers behind the shops, fewer the taller they are.
+      int lamps = count(s, "streetlamp"), want = int(st->course.length / (bike == Bike::Mtb ? 24 : 30));
+      CHECK(lamps > want * 0.8f, "%d street lamps along %.0f m", lamps, st->course.length);
+      int low = count(s, "tower_0") + count(s, "tower_1"), high = count(s, "tower_2") + count(s, "tower_3");
+      CHECK(low > 60 && high > 20 && low > high, "%d blocks, %d towers", low, high);
+      CHECK(count(s, "billboard") >= 1 && count(s, "vending") >= 3, "%d screens, %d vending machines", count(s, "billboard"), count(s, "vending"));
+      CHECK(count(s, "cow") + count(s, "chalet") + count(s, "flowers_") + count(s, "pine_") == 0, "nothing from the Alps");
+      shops += count(s, "shop_");
+    }
+  CHECK(shops > 80, "%d shops over four stages", shops);
+}
+
 void testVolcano() {
   // The cone: nothing outside its foot, rising all the way to the rim,
   // a crater inside it; bare lava high up, molten in the crater.
@@ -337,6 +365,7 @@ int main() {
   testFjord();
   testProvence();
   testSakura();
+  testNeon();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;
