@@ -1000,8 +1000,198 @@ def lupin(i, far=False):
     save("lupin_%d" % i)
 
 
+# ---------------------------------------------------------------- lavender and vineyards
+
+LAVENDER = ["#7d5fc0", "#8a6ccc", "#6f52b0", "#9478d4"]
+LIMESTONE = "#e8dcc0"
+ROMAN_TILE = "#cf7a4a"
+SHUTTER = "#7f93c8"       # the blue of Provence's shutters
+PINE_BARK = "#9a6248"
+STONE_PINE = [["#3f7a3c", "#4c8a44", "#356c36"], ["#47803a", "#558f44", "#3b7034"]]
+
+
+def lavender(far=False):
+    """A 6.4 m row of lavender along X: one long rounded hummock, purple
+    over the top, ragged with flower spikes."""
+    rng = random.Random(10000)
+    if far:
+        K.add(lambda c, n: tone(LAVENDER[0], 0.8 + 0.32 * max(n.z, 0)),
+              [(-3.2, -0.5, 0), (3.2, -0.5, 0), (3.2, 0.5, 0), (-3.2, 0.5, 0), (-3.2, -0.3, 0.9), (3.2, -0.3, 0.9), (3.2, 0.3, 0.9), (-3.2, 0.3, 0.9)],
+              [[0, 1, 5, 4], [2, 3, 7, 6], [4, 5, 6, 7], [1, 2, 6, 5], [3, 0, 4, 7]])
+        return save("lavender_far")
+
+    def paint(centre, normal):
+        if normal.z < -0.1:
+            return tone("#7f9a78", 0.8)
+        c = LAVENDER[int(abs(centre.x * 2.3 + centre.y * 5 + centre.z * 9)) % 4]
+        return tone(c, 0.8 + 0.32 * max(normal.z, 0))
+    path, radii = [], []
+    for k in range(7):
+        x = -3.2 + 6.4 * k / 6
+        dip = 0.82 if k % 2 == 0 else 1.0     # the bushes, each a swell in the row
+        path.append((x, rng.uniform(-0.04, 0.04), 0.4))
+        radii.append((0.4 * dip + rng.uniform(-0.02, 0.0), 0.5 * dip))
+    K.tube(paint, path, radii, n=6, caps=(False, False), up=(0, 0, 1))
+    for k in range(8):
+        x = -2.9 + 0.83 * k + rng.uniform(-0.1, 0.1)
+        y = rng.uniform(-0.22, 0.22)
+        blade(LAVENDER[k % 4], (x, y, 0.6), (x + rng.uniform(-0.12, 0.12), y * 1.6, 0.94 + rng.uniform(0, 0.12)), 0.16)
+    save("lavender")
+
+
+def mas(i):
+    """A Provencal farmhouse: pale limestone, a low roof of Roman tiles,
+    blue shutters. The second has a dovecote tower and a lean-to."""
+    stone = dappled([LIMESTONE, tone(LIMESTONE, 0.95), tone(LIMESTONE, 1.04)], 10100 + i, top=1.05, under=0.82)
+    tile = dappled([ROMAN_TILE, tone(ROMAN_TILE, 0.9), tone(ROMAN_TILE, 1.08), "#d98e5a"], 10110 + i, top=1.1, under=0.62)
+    lx, ly, wh = [(9.0, 5.4, 4.6), (7.4, 5.0, 4.2)][i]
+    ridge = K.gable_house(stone, tile, (lx, ly), wh, 17, eave=0.4, verge=0.3, roof_thick=0.2)
+    K.box(tone(ROMAN_TILE, 0.82), (lx + 0.6, 0.3, 0.12), (0, 0, ridge + 0.22))
+    front = -ly / 2 - 0.02
+    frame = "#d8c8a4"
+    door(-lx * 0.18, front, 0, 1.0, 2.0, "#6f83b8", frame=frame)
+    for x in (-lx * 0.36, lx * 0.08, lx * 0.32):
+        K.window(x, front, wh * 0.72, w=0.75, h=1.05, frame=frame, shutters=SHUTTER)
+    for x in (lx * 0.08, lx * 0.32):
+        K.window(x, front, wh * 0.3, w=0.75, h=1.0, frame=frame, shutters=SHUTTER)
+    for x in (-lx * 0.25, lx * 0.25):
+        K.window(x, ly / 2 + 0.02, wh * 0.72, w=0.7, h=1.0, frame=frame, shutters=SHUTTER, face=1)
+    K.window(-lx / 2 - 0.02, 0, wh * 0.7, w=0.7, h=1.0, frame=frame, shutters=SHUTTER, face=-1, along="y")
+    B.chimney(lx * 0.3, 0.7, wh, ridge + 0.5, stone, size=0.55)
+    if i == 0:
+        # A lean-to along the east end, a terrace under a vine at the front.
+        K.box(stone, (3.2, ly - 0.6, 2.6), (lx / 2 + 1.6, 0.3, 1.3), skip="zx")
+        K.box(tile, (3.5, ly - 0.2, 0.18), (lx / 2 + 1.7, 0.3, 2.85), rot=(0, math.radians(14), 0))
+        door(lx / 2 + 1.6, -ly / 2 + 0.58, 0, 1.6, 2.0, "#8a6a48", frame=frame, knob=BLACK)
+        wood = lit("#8a6a4a", top=1.15, side=1.0, under=0.8)
+        for x in (-0.6, 1.6, 3.8):
+            K.box(wood, (0.12, 0.12, 2.4), (x, front - 2.0, 1.2), skip="zZ")
+            K.box(wood, (0.1, 2.1, 0.1), (x, front - 1.0, 2.45))
+        K.box(wood, (4.6, 0.1, 0.1), (1.6, front - 2.0, 2.4))
+        for k in range(4):
+            K.blob(dappled(["#5d8a3a", "#6c9a40", "#4f7d34"], 10120 + k, under=0.75), 0.8, (-0.2 + 1.2 * k, front - 1.1 + 0.2 * (k % 2), 2.6),
+                   subdiv=1, scale=(1, 1.3, 0.3), lumps=0.2, seed=10130 + k)
+    else:
+        # The dovecote: a square tower with a pyramid of tiles, holes under the eaves.
+        with K.group(loc=(-lx / 2 - 1.3, 0.6, 0)):
+            K.box(stone, (2.9, 2.9, 7.0), (0, 0, 3.5), skip="z")
+            K.lathe(tile, [(2.4, 6.9), (0.0, 7.9)], n=4, phase=math.pi / 4, caps=(True, False))
+            for x in (-0.5, 0, 0.5):
+                K.box(dark("#3a332c"), (0.22, 0.05, 0.26), (x, -1.46, 6.2), skip="Y")
+            K.window(0, -1.47, 4.2, w=0.6, h=0.9, frame=frame, shutters=SHUTTER)
+            K.window(0, -1.47, 1.6, w=0.6, h=0.9, frame=frame, shutters=SHUTTER)
+    for k, x in enumerate((-lx * 0.36, -lx * 0.3)):  # oil jars by the door
+        K.lathe(lit("#c8793f", top=1.12), [(0.14, 0.0), (0.3, 0.3), (0.28, 0.55), (0.16, 0.7), (0.2, 0.76)], n=6,
+                loc=(x + 0.35 * k, front - 0.55 - 0.3 * k, 0), caps=(False, False))
+    save("mas_%d" % i)
+
+
+def moulin():
+    """A windmill on its hill: a round stone tower, a cone of a cap, four
+    sails of lattice."""
+    stone = dappled([LIMESTONE, tone(LIMESTONE, 0.93), tone(LIMESTONE, 1.04), "#d8c8a4"], 10200, top=1.05, under=0.8)
+    K.lathe(stone, [(2.6, 0), (2.45, 2.0), (2.3, 4.0), (2.2, 6.0)], n=12, caps=(False, False), phase=math.pi / 12)
+    cap = dappled(["#8a6f58", "#7c6450", "#967a60"], 10201, top=1.12, under=0.6)
+    K.lathe(cap, [(2.5, 5.9), (1.4, 7.2), (0.0, 8.3)], n=12, caps=(True, False), phase=math.pi / 12)
+    door(0, -2.6 * math.cos(math.pi / 12) + 0.03, 0, 0.95, 1.9, "#6f83b8", frame="#d8c8a4")
+    K.window(0, -2.36, 4.0, w=0.55, h=0.8, frame="#d8c8a4", shutters=SHUTTER)
+    wood = lit("#8a7458", top=1.12, side=1.0, under=0.75)
+    hub = (0, -2.9, 6.5)
+    K.tube(wood, [(0, -1.6, 6.6), hub], 0.14, n=5)
+    for k in range(4):
+        a = math.radians(22 + 90 * k)
+        with K.group(loc=hub, rot=(0, a, 0)):
+            K.box(wood, (0.12, 0.1, 5.2), (0, -0.05, 2.6))                     # the stock
+            for z in (1.2, 2.0, 2.8, 3.6, 4.4, 5.1):
+                K.box(wood, (1.15, 0.05, 0.06), (0.55, -0.06, z))                # the bars
+            K.box(wood, (0.06, 0.05, 4.0), (1.1, -0.06, 3.15))
+            K.add("#efe8d6", [(0.08, -0.08, 1.25), (1.05, -0.08, 1.25), (1.05, -0.08, 5.05), (0.08, -0.08, 5.05)],
+                  [[0, 1, 2, 3], [3, 2, 1, 0]])                                    # the canvas
+    save("moulin")
+
+
+def borie():
+    """A shepherd's hut of dry stone, laid without mortar into a beehive."""
+    def paint(centre, normal):
+        c = ["#cfc2a4", "#bfb294", "#d8ccb0", "#b0a488"][int(abs(centre.z * 5 + centre.x * 3 + centre.y * 2)) % 4]
+        return tone(c, 0.82 + 0.26 * max(normal.z, 0) + (0.06 if normal.x > 0.2 else 0))
+    K.lathe(paint, [(2.1, 0), (2.05, 0.8), (1.85, 1.6), (1.4, 2.4), (0.75, 3.0), (0.0, 3.25)], n=10, caps=(False, False),
+            phase=math.pi / 10)
+    K.box(dark("#2c2620"), (0.8, 0.1, 1.35), (0, -2.0, 0.675), skip="Yz")
+    K.box(lit("#b8ac90", top=1.1), (1.2, 0.3, 0.2), (0, -1.98, 1.45))                                  # the lintel
+    save("borie")
+
+
+def hives():
+    """Beehives in a row at the edge of the lavender, each its own colour."""
+    K.box(lit("#8a7458", top=1.12), (3.4, 0.6, 0.1), (0, 0, 0.35))
+    for x in (-1.5, 1.5):
+        K.box(lit("#6e5c46"), (0.1, 0.5, 0.3), (x, 0, 0.15), skip="z")
+    for k, c in enumerate(["#e8dcc0", "#8fb0d8", "#e6c860", "#b8d0a0"]):
+        x = -1.2 + 0.8 * k
+        K.box(lit(c, top=1.08, side=0.98, under=0.78), (0.56, 0.5, 0.62), (x, 0, 0.71), skip="z")
+        K.box(lit("#c8c4bc", top=1.15), (0.66, 0.6, 0.06), (x, 0, 1.05))
+        K.box(BLACK, (0.2, 0.02, 0.03), (x, -0.26, 0.45))
+    save("hives")
+
+
+def stone_pine(i, far=False):
+    """An umbrella pine: a tall bare trunk, red-brown, holding up a wide
+    dome of dark needles."""
+    h = [8.2, 6.8][i]
+    cols = STONE_PINE[i]
+    lean = [0.5, -0.35][i]
+    if far:
+        K.tube(tone(PINE_BARK, 0.9), [(0, 0, 0), (lean, 0, h - 1.0)], [0.22, 0.12], n=3, caps=(False, False))
+        K.blob(lit(cols[0], top=1.12, under=0.66), 2.9, (lean, 0, h), subdiv=1, scale=(1.2, 1.15, 0.42), lumps=0.08, seed=10300 + i)
+        return save("stonepine_%d_far" % i)
+    bark = lit(PINE_BARK, top=1.12, side=1.0, under=0.75)
+    fork = (lean * 0.8, 0.05, h * 0.68)
+    K.tube(bark, [(0, 0, 0), (lean * 0.3, 0.1, h * 0.3), fork], [0.3, 0.22, 0.17], n=6, caps=(False, False))
+    pads = [[(0.0, 0.0, h + 0.1, 2.5, 2), (1.9, 0.8, h - 0.5, 1.6, 1), (-1.8, -0.7, h - 0.45, 1.6, 1), (-0.2, 1.9, h - 0.6, 1.5, 1)],
+            [(0.0, 0.0, h, 2.3, 2), (1.8, -0.9, h - 0.5, 1.5, 1), (-1.7, 0.9, h - 0.45, 1.5, 1), (0.3, 1.8, h - 0.6, 1.3, 1)]][i]
+    for k, (x, y, z, r, d) in enumerate(pads):
+        x += lean
+        K.tube(bark, [fork, ((fork[0] + x) * 0.5, (fork[1] + y) * 0.5, h * 0.84), (x * 0.9, y * 0.9, z - 0.3)], [0.12, 0.08, 0.05], n=4,
+               caps=(False, False))
+        K.blob(dappled(cols, 10310 + 10 * i + k, top=1.14, under=0.6), r, (x, y, z), subdiv=d, scale=(1.15, 1.1, 0.5), lumps=0.1,
+               seed=10320 + 10 * i + k)
+    save("stonepine_%d" % i)
+
+
+def poppy(i, far=False):
+    """Poppies in the verge: red cups nodding on thin stems over a tuft of grass."""
+    red = ["#d83a2c", "#e2462f", "#c83228"]
+    green = ["#7a9a4a", "#8aa854", "#6a8a42"]
+    rng = random.Random(10400 + i)
+    if far:
+        for k in range(3):
+            a = k * 2.1 + i
+            blade(green[k % 3], (0.1 * math.cos(a), 0.1 * math.sin(a), 0), (0.3 * math.cos(a), 0.3 * math.sin(a), 0.5), 0.3)
+        K.lathe(lit(red[i], top=1.2), [(0.3, 0.5), (0.0, 0.66)], n=3, caps=(True, False))
+        return save("poppy_%d_far" % i)
+    n = 5 if i == 0 else 4
+    for k in range(n):
+        a = k * 6.283 / n + rng.uniform(-0.3, 0.3)
+        r = rng.uniform(0.1, 0.42)
+        x, y, h = r * math.cos(a), r * math.sin(a), rng.uniform(0.42, 0.7)
+        K.tube(lit(green[2]), [(x * 0.4, y * 0.4, 0), (x, y, h)], 0.012, n=3, caps=(False, False))
+        K.lathe(lit(red[(k + i) % 3], top=1.2, side=1.0, under=0.75), [(0.02, h - 0.02), (0.1, h + 0.03), (0.085, h + 0.09)], n=5,
+                loc=(x, y, 0), caps=(False, False), phase=k)
+        K.lathe(dark("#2a2228"), [(0.03, h + 0.02), (0.0, h + 0.03)], n=3, loc=(x, y, 0), caps=(False, False))
+    for k in range(8):
+        a = k * 6.283 / 8 + rng.uniform(-0.2, 0.2)
+        blade(green[k % 3], (0.04 * math.cos(a), 0.04 * math.sin(a), 0), (0.34 * math.cos(a), 0.34 * math.sin(a), rng.uniform(0.3, 0.46)), 0.12,
+              bend=(0, 0, 0.1))
+    save("poppy_%d" % i)
+
+
 def main():
     reset_scene()
+    for i in range(2):
+        mas(i)
+        for far in (False, True):
+            stone_pine(i, far), poppy(i, far)
     for i in range(3):
         fjord_house(i)
     for i in range(2):
@@ -1018,7 +1208,7 @@ def main():
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
     for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
-               fish_rack):
+               fish_rack, lavender, lambda: lavender(True), moulin, borie, hives):
         build()
 
 
