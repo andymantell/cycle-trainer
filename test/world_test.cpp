@@ -247,7 +247,7 @@ int main() {
           for (float r : outer) CHECK(r > t.horizonEnd);
           CHECK(t.horizonStart > (t.maxX - t.minX) / 2 + 2000);
           CHECK(t.horizonEnd > t.horizonStart);
-          if (BiomeId(k) == BiomeId::Coast) CHECK(farSea > far * 0.6f);  // open sea out to the horizon
+          if (biome(BiomeId(k)).sea) CHECK(farSea > far * 0.6f);  // open sea out to the horizon
           else CHECK(farLake == 0);  // (a far lake's shore would flicker)
         }
         if (BiomeId(k) == BiomeId::Coast) {

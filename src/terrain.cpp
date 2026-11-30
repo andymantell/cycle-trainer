@@ -220,6 +220,22 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   boxBlur(level, nx_, nz_, std::max(1, int(6 / cell_)));
 
   const float midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
+  if (B.volcano) {
+    // The volcano stands where the road leaves it most room, as big as
+    // fits; and there's always another across the water.
+    size_t far = 0;
+    for (size_t k = 0; k < N; k++)
+      if (d_[k] > d_[far]) far = k;
+    float room = d_[far] * 0.82f - 25;
+    if (room >= 170) {
+      volcano.x = minX + float(far % size_t(nx_)) * cell_, volcano.z = minZ + float(far / size_t(nx_)) * cell_;
+      volcano.r = std::min(room, 520.0f), volcano.h = volcano.r * 0.52f;
+      volcano.foot = base[far], volcano.seed = seed;
+    }
+    float a = hash01(3, 7, seed) * 6.2831853f, out = std::max(maxX - minX, maxZ - minZ) / 2 + 1500 + 900 * hash01(4, 7, seed);
+    farVolcano.x = midX + out * std::cos(a), farVolcano.z = midZ + out * std::sin(a);
+    farVolcano.r = 1250, farVolcano.h = 640, farVolcano.foot = waterY - 20, farVolcano.seed = seed + 1;
+  }
   const float shelf = halfW + std::max(0.6f, 1.45f * cell_);
   h_.resize(N);
   parallelRows(nz_, [&](int z) {
@@ -267,6 +283,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         coast *= smoothstep(halfW + 30, halfW + 130, d_[k]);
         h += (waterY - 12 - h) * coast;
       }
+      // The volcano: the land rises to it from wherever it was (the sea too).
+      if (float cone = volcano.height(px, pz)) h = std::max(h, std::max(h, volcano.foot - 15) + cone);
       if (B.terraces) {
         // Red rock: the land steps down in ledges with sheer faces between.
         const float step = 7.5f;
@@ -385,6 +403,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         col = mix(col, mix(grassDark, B.id == BiomeId::Autumn ? hex(0x9a6a3a) : hex(0x6e5a3c), 0.35f + 0.3f * fine), 0.6f * w);
       }
     }
+    if (m.y > waterY) col = farVolcano.colour(volcano.colour(col, m.x, m.z, fine), m.x, m.z, fine);
     return col;
   };
   // A block triangle's colour (or with smooth shading, a vertex's) from
@@ -491,6 +510,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         // Open sea, with the odd island.
         float isle = smoothstep(0.62f, 0.85f, ridged(px * 0.0016f, pz * 0.0016f, seed + 55, 3));
         h = waterY - 35 + isle * (60 + 80 * B.mountains);
+        if (float cone = volcano.height(px, pz)) h = std::max(h, std::max(h, volcano.foot - 15) + cone);
+        if (float cone = farVolcano.height(px, pz)) h = std::max(h, farVolcano.foot + cone);
       } else {
         // No lakes out here: they would flicker against the land at this distance.
         h = std::max(h, waterY + 2 + d * 0.004f);

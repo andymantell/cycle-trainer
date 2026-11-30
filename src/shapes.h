@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "noise.h"
+#include "raylib.h"
 
 // Sand dunes. The wind blows from the west-south-west, and the crests run
 // across it in long wavering lines: a long gentle back up the windward
@@ -25,3 +26,48 @@ inline float duneHeight(float x, float z, uint32_t seed) {
                             : std::pow(1 - (f - crest) / (1 - crest), 1.2f);  // down the slip face
   return profile * (3.5f + 11.5f * size);
 }
+
+// A volcano: a cone that steepens towards the top, a crater in it, gullies
+// run down its flanks by the rain. r 0: there isn't one.
+struct Cone {
+  float x = 0, z = 0, r = 0, h = 0;  // centre, radius at the foot, height of the rim above the foot
+  float foot = 0;                    // the height it stands on
+  uint32_t seed = 0;
+
+  // 0 at the foot .. 1 at the centre; < 0 outside.
+  float in(float px, float pz) const { return r <= 0 ? -1.0f : 1 - std::hypot(px - x, pz - z) / r; }
+  static constexpr float kCrater = 0.86f;  // `in` at the crater's rim
+  // Metres above the foot.
+  float height(float px, float pz) const {
+    float t = in(px, pz);
+    if (t <= 0) return 0;
+    float a = std::atan2(pz - z, px - x);
+    // Gullies: deeper down the middle of the flanks, none at the foot or the rim.
+    float gully = 0.5f + 0.5f * std::sin(a * 9 + 2.5f * noise2(a * 1.3f, t * 2, seed + 81));
+    float up = std::min(t, kCrater) / kCrater;
+    float y = h * std::pow(up, 1.55f) * (1 - 0.1f * gully * std::sin(3.14159265f * up));
+    if (t > kCrater) y -= 0.3f * h * smoothstep(kCrater, kCrater + 0.07f, t);  // down into the crater
+    return y;
+  }
+  // The land's colour on the cone: what grows gives way to bare black
+  // lava, streaked with rust, and molten rock glows in the crater and in a
+  // few channels running down from the rim.
+  Color colour(Color under, float px, float pz, float fine) const {
+    float t = in(px, pz);
+    if (t <= 0) return under;
+    auto mixc = [](Color a, Color b, float f) {
+      f = std::clamp(f, 0.0f, 1.0f);
+      return Color{(unsigned char)(a.r + (b.r - a.r) * f), (unsigned char)(a.g + (b.g - a.g) * f),
+                   (unsigned char)(a.b + (b.b - a.b) * f), 255};
+    };
+    float a = std::atan2(pz - z, px - x);
+    const Color lava{50, 47, 52, 255}, rust{92, 60, 50, 255}, glow{255, 118, 30, 255}, hot{255, 208, 90, 255};
+    float bare = smoothstep(0.3f, 0.52f, t + 0.1f * noise2(px * 0.02f, pz * 0.02f, seed + 83));
+    Color c = mixc(under, mixc(lava, rust, 0.22f * fine + 0.25f * noise2(a * 4, t * 5, seed + 85)), bare);
+    if (t > kCrater + 0.05f) return mixc(glow, hot, fine * 0.7f + smoothstep(kCrater + 0.07f, 1.0f, t) * 0.4f);
+    // Lava running down: three or four narrow tongues, fading out below.
+    float tongue = std::sin(a * 2 + 1.7f * noise2(t * 3, 0.5f, seed + 87) + float(seed % 7));
+    if (t > 0.45f && std::fabs(tongue) < 0.05f + 0.05f * (t - 0.45f)) c = mixc(c, glow, smoothstep(0.45f, 0.62f, t) * (0.75f + 0.25f * fine));
+    return c;
+  }
+};

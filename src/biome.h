@@ -18,7 +18,7 @@
 #include "raylib.h"
 #include "renderer.h"
 
-constexpr int kBiomeCount = 8;  // BiomeId and Bike are in course.h
+constexpr int kBiomeCount = 9;  // BiomeId and Bike are in course.h
 
 // One kind of prop: `variants` models named name_0..name_{n-1}, or just
 // `name` when variants is 0.
@@ -48,6 +48,7 @@ struct Biome {
   bool fields = false;    // a patchwork of fields on the gentle ground
   bool heath = false;     // purple and brown heather patches
   bool dunes = false;     // sand dunes: long crests across the wind, sharp on the lee side
+  bool volcano = false;   // a volcano on the island and another out at sea (shapes.h)
   float oasis = 0;        // > 0: trees only grow within this many metres above the water
   Color trailDirt, trailWorn;  // a mountain bike trail's surface and its worn line
 

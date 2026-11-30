@@ -164,8 +164,33 @@ Biome dunes() {
   return b;
 }
 
+// An island thrown up by a volcano: the cone stands over it, bare black
+// lava above and thick green below, down to beaches of black sand. Steam
+// rises from vents by the road and from the crater.
+Biome volcano() {
+  Biome b = alpine();
+  b.id = BiomeId::Volcano, b.name = "Volcanic island", b.key = "volcano";
+  b.grassA = hex(0x58a548), b.grassB = hex(0x47913f), b.grassDark = hex(0x357536), b.meadow = hex(0x74b552);
+  b.turf = hex(0x6a8a4a), b.rockA = hex(0x4a464a), b.rockB = hex(0x38353a), b.sand = hex(0x55504f);
+  b.verge = hex(0x6a625c), b.snow = hex(0xe8e4de);
+  b.waterTop = hex(0x2f95c8);
+  b.relief = 1.25f, b.mountains = 0, b.lakes = 0.3f, b.sea = true, b.volcano = true;
+  b.snowLine = 3000, b.treeLine = 30;
+  b.trees = {"palm", 2}, b.highTrees = {"treefern", 2}, b.forest = 1.0f;
+  b.rocks = {"lavarock", 3}, b.cover = {"hibiscus", 2}, b.house = {"fale", 0}, b.animal = {};
+  b.clouds = 9;
+  b.trailDirt = hex(0x5e4e44), b.trailWorn = hex(0x7a685c);
+  b.light.sunDir = {-0.5f, 0.7f, -0.5f};
+  b.light.sunColor = {1.7f, 1.48f, 1.18f};
+  b.light.skyColor = {0.4f, 0.56f, 0.76f};
+  b.light.groundColor = {0.26f, 0.3f, 0.22f};
+  b.light.skyTop = {70, 150, 226, 255}, b.light.skyHorizon = {220, 232, 236, 255};
+  b.light.haze = 1.15f;
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano()};
   return t;
 }
 
@@ -227,6 +252,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Windy Knott", "Peat Moss Edge"},
       {"Camel Pass", "Erg Tamra", "Jebel Sirocco", "Oasis Ridge", "Scorpion Col", "Dune of the Moon",
        "Caravan Gap", "Mirage Hill"},
+      {"Crater Road", "Cinder Cone", "Lava Tongue Climb", "Mount Ember", "Black Sand Rise", "Fumarole Pass",
+       "Obsidian Ridge", "Ash Col"},
   };
   if (id == BiomeId::Alpine) return "";
   return kNames[int(id)][seed % 8];

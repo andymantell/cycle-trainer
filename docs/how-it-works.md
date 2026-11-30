@@ -99,7 +99,7 @@ laptop will say.
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
-| `src/shapes.h` | The shapes particular biomes add to the land (sand dunes) |
+| `src/shapes.h` | The shapes particular biomes add to the land (sand dunes, a volcano's cone) |
 | `src/landform.*` | What the road passes through on a stage: stretches of balcony, gorge, ridge, woods and village, streams and their bridges, and which side of the stage is open; chosen from the seed and the biome's odds |
 | `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
@@ -143,7 +143,7 @@ on to a hazy horizon, which you see in the overview and at the start.
 
 Every model is made by `blender/assets.py` (the alpine set, the road bike
 and its rider), `blender/biomes.py` (the next six biomes, trail furniture,
-the mountain bike), `blender/lands.py` (the biomes since: desert dunes) or
+the mountain bike), `blender/lands.py` (the biomes since: desert dunes, volcanic island) or
 `blender/woods.py` (the ferns, grass and stumps along a trail), so they can
 be changed and rebuilt rather than edited by hand. They run in Blender, or
 in plain Python with the `bpy` wheel:

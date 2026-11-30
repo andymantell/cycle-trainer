@@ -14,6 +14,7 @@
 #include "landform.h"
 #include "meshes.h"
 #include "road.h"
+#include "shapes.h"
 
 class Terrain {
  public:
@@ -47,6 +48,7 @@ class Terrain {
   float snowLine, treeLine;
   bool frozen = false;      // the lakes are ice
   bool smooth = false;      // built with smooth shading (the shader is told, per draw)
+  Cone volcano, farVolcano;  // on the block where there is room, and one out at sea (volcanic island only)
   std::vector<Tile> tiles;  // after upload()
   std::vector<Tile> skirt;  // the land beyond the block, after upload()
   // How far the land goes on past the block's edges, and the haze that

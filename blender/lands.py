@@ -299,6 +299,209 @@ def well():
     save("well")
 
 
+# ---------------------------------------------------------------- volcanic island
+
+FERN = ["#3f9a48", "#52ad52", "#2f8440"]
+BASALT = ["#3c393d", "#48444a", "#322f34", "#514a4a"]
+THATCH = ["#c9a765", "#b8944f", "#d6b877"]
+
+
+def tree_fern(i, far=False):
+    """A tree fern: a dark shaggy trunk and a wide flat crown of long fronds,
+    new ones standing curled in the middle."""
+    rng = random.Random(7000 + i)
+    h = 3.4 if i == 0 else 2.5
+    lean = 0.3 if i == 0 else -0.2
+    pts = [(lean * (k / 4) ** 2, 0, h * k / 4) for k in range(5)]
+    top = Vector(pts[-1])
+    if far:
+        K.tube("#4a382c", [pts[0], pts[2], pts[4]], [0.22, 0.18, 0.16], n=3, caps=(False, False))
+        for k in range(6):
+            a = k * math.pi / 3 + 0.4 * i
+            d = Vector((math.cos(a), math.sin(a), 0))
+            s = Vector((-d.y, d.x, 0)) * 0.7
+            mid = top + d * 1.4 + Vector((0, 0, 0.45))
+            K.add(tone(FERN[k % 3], 0.95), [top, mid + s, top + d * 2.9 + Vector((0, 0, -0.3)), mid - s], [[0, 1, 2], [0, 2, 3]])
+        return save("treefern_%d_far" % i)
+    bark = [lit(c, top=1.15, side=1.0, under=0.7) for c in ("#4a382c", "#5a4636")]
+    K.tube([bark[k % 2] for k in range(4)], pts, [0.27, 0.22, 0.2, 0.19, 0.23], n=5, caps=(False, False))
+    K.lathe(bark[0], [(0.4, -0.05), (0.26, 0.3)], n=5, caps=(False, False))
+    for k in range(8):
+        a = k * 2 * math.pi / 8 + rng.uniform(-0.15, 0.15)
+        frond(FERN[k % 3], top, a, 3.0 + rng.uniform(-0.3, 0.3), 0.75, 0.9, 0.55, segs=4)
+    for k in range(3):  # fiddleheads
+        a = k * 2.1 + 0.5
+        K.tube(lit("#8fbf5a", top=1.15), [top, top + Vector((0.12 * math.cos(a), 0.12 * math.sin(a), 0.5)),
+                                          top + Vector((0.3 * math.cos(a), 0.3 * math.sin(a), 0.72)),
+                                          top + Vector((0.4 * math.cos(a), 0.4 * math.sin(a), 0.6))], [0.045, 0.04, 0.035, 0.05], n=3,
+               caps=(False, True))
+    save("treefern_%d" % i)
+
+
+def lava_rock(i, far=False):
+    """Basalt thrown out by the volcano: black, sharp-edged, pitted, rust
+    where the rain has got at it."""
+    def paint(centre, normal):
+        c = BASALT[int(abs(centre.x * 7.3 + centre.y * 5.1 + centre.z * 9.7)) % 4]
+        if normal.z > 0.75 and (int(centre.x * 3 + centre.y * 4 + 10) % 4 == 0):
+            c = mix(c, "#6a4638", 0.4)                                    # rust on the tops
+        z = normal.z
+        return tone(c, round((1.0 + 0.35 * z if z > 0 else 1.0 + 0.3 * z) / 0.05) * 0.05)
+    sc = [(1.2, 1.0, 0.9), (0.95, 1.2, 1.25), (1.5, 1.0, 0.65)][i]
+    if far:
+        K.blob(paint, 1.0, (0, 0, 0.25), subdiv=1, scale=sc, lumps=0.14, seed=7100 + i, floor=0, chops=9, chop_depth=(0.45, 0.8))
+        return save("lavarock_%d_far" % i)
+    K.blob(paint, 1.0, (0, 0, 0.25), subdiv=2, scale=sc, lumps=0.14, seed=7100 + i, floor=0, chops=9, chop_depth=(0.45, 0.8))
+    rng = random.Random(7110 + i)
+    for k in range(2):
+        a = rng.uniform(0, 6.28)
+        r = rng.uniform(0.3, 0.5)
+        K.blob(paint, r, (1.0 * sc[0] * math.cos(a), 1.0 * sc[1] * math.sin(a), r * 0.3), subdiv=1, scale=(1.1, 0.9, 0.9), lumps=0.2,
+               seed=7120 + 10 * i + k, floor=0, chops=3, chop_depth=(0.4, 0.8))
+    save("lavarock_%d" % i)
+
+
+def hibiscus(i, far=False):
+    """A low hibiscus bush in flower: red on one, yellow on the other."""
+    leaves = ["#3f8f40", "#4fa04a", "#327a38"]
+    bloom = ["#e23a4a", "#f2b632"][i]
+    if far:
+        K.blob(lit(leaves[i], under=0.8), 0.6, (0, 0, 0.3), subdiv=1, scale=(1.2, 1.1, 0.85), lumps=0.12, seed=7200 + i, floor=0)
+        return save("hibiscus_%d_far" % i)
+    rng = random.Random(7210 + i)
+    for k, (x, y, r) in enumerate([(0, 0, 0.5), (0.45, 0.2, 0.36), (-0.35, -0.3, 0.33)][:2 + i]):
+        K.blob(dappled(leaves, 7220 + 10 * i + k, top=1.12, under=0.75), r, (x, y, r * 0.75), subdiv=1, scale=(1.1, 1.0, 0.9), lumps=0.18,
+               seed=7230 + 10 * i + k, floor=0)
+    for k in range(6):
+        a, d, z = k * 1.05 + rng.uniform(-0.3, 0.3), rng.uniform(0.25, 0.55), rng.uniform(0.45, 0.8)
+        x, y = d * math.cos(a), d * math.sin(a)
+        K.lathe(bloom, [(0.0, 0.0), (0.12, 0.06), (0.0, 0.02)], n=5, loc=(x, y, z), rot=(0.8 * math.sin(a), -0.8 * math.cos(a), 0),
+                caps=(False, False))
+        K.lathe("#f6e27a", [(0.02, 0.02), (0.0, 0.12)], n=3, loc=(x, y, z), rot=(0.8 * math.sin(a), -0.8 * math.cos(a), 0),
+                caps=(False, False))
+    save("hibiscus_%d" % i)
+
+
+def fale():
+    """An island house: a floor on posts, open sides with a low rail, a
+    big steep roof of thatch, steps up the front, a hammock under it."""
+    wood = lit("#8a6238", top=1.15, side=1.0, under=0.75)
+    darkwood = lit("#6b4a2b", top=1.15, side=1.0, under=0.75)
+    thatch = dappled(THATCH, 7300, top=1.1, under=0.6)
+    lx, ly, floor = 6.0, 4.4, 0.9
+    for x in (-2.7, -0.9, 0.9, 2.7):
+        for y in (-1.9, 1.9):
+            K.tube(darkwood, [(x, y, 0), (x, y, 3.1)], 0.09, n=5)
+    K.box(wood, (lx, ly, 0.16), (0, 0, floor))
+    # Woven half-walls at the back and ends; the front is open.
+    mat = dappled(["#d6bf8a", "#c4a970", "#e0cc9c"], 7310, top=1.0, under=0.9)
+    K.box(mat, (lx - 0.3, 0.06, 1.0), (0, 1.9, floor + 0.58), skip="z")
+    for s in (-1, 1):
+        K.box(mat, (0.06, ly - 0.6, 1.0), (s * 2.7, 0, floor + 0.58), skip="z")
+        K.tube(wood, [(s * 2.7, -1.9, floor + 0.75), (s * 0.9, -1.9, floor + 0.75)], 0.045, n=4)      # the front rail, a gap for the steps
+    # The roof: hipped, its eaves well below the wall tops, a comb of thatch along the ridge.
+    ez, rz = 2.75, 5.3
+    eave = [(-3.7, -2.9, ez), (3.7, -2.9, ez), (3.7, 2.9, ez), (-3.7, 2.9, ez)]
+    ridge = [(-1.5, 0, rz), (1.5, 0, rz)]
+    K.add(thatch, eave + ridge, [[0, 1, 5, 4], [1, 2, 5], [2, 3, 4, 5], [3, 0, 4]])
+    K.box(lit(THATCH[1], top=1.15, under=0.7), (3.5, 0.34, 0.26), (0, 0, rz + 0.06))
+    for x in (-1.5, 1.5):
+        K.tube(darkwood, [(x, -0.5, rz - 0.25), (x, 0.5, rz + 0.45)], 0.04, n=3)
+        K.tube(darkwood, [(x, 0.5, rz - 0.25), (x, -0.5, rz + 0.45)], 0.04, n=3)
+    # Steps, a hammock, a surfboard against a post, a stem of bananas.
+    for k in range(4):
+        K.box(wood, (1.5, 0.3, 0.07), (0, -2.35 - 0.3 * k, floor - 0.02 - 0.22 * k))
+    for s in (-1, 1):
+        K.tube(darkwood, [(s * 0.78, -2.2, floor), (s * 0.78, -3.4, 0.05)], 0.035, n=3)
+    hang = [(-2.6, 0.9, 2.3), (-2.0, 0.9, 1.75), (-1.3, 0.9, 1.6), (-0.6, 0.9, 1.75), (0.0, 0.9, 2.3)]
+    for k in range(4):
+        (ax, ay, az), (bx, by, bz) = hang[k], hang[k + 1]
+        w = 0.45 if 0 < k < 3 else 0.12
+        w2 = 0.45 if k in (0, 1, 2) and k + 1 in (1, 2, 3) else 0.12
+        K.add(lit(["#e8e2d0", "#3f8fb0"][k % 2], top=1.0, under=0.8), [(ax, ay - w if k else ay, az), (ax, ay + w if k else ay, az),
+                                                                      (bx, by + (w2 if k < 3 else 0), bz), (bx, by - (w2 if k < 3 else 0), bz)],
+              [[0, 1, 2, 3], [3, 2, 1, 0]])
+    K.prism(lit("#f2c230", top=1.0, side=1.0), [(-0.26, 0), (0.26, 0), (0.3, 1.2), (0.2, 1.9), (0, 2.2), (-0.2, 1.9), (-0.3, 1.2)], 0.07,
+            loc=(3.05, -2.05, 0.0), rot=(0.12, 0, 0.3))
+    K.box("#e23a4a", (0.07, 0.075, 1.9), (3.05, -2.07, 1.0), rot=(0.12, 0, 0.3))
+    K.tube(lit("#6fa03c", top=1.1), [(-2.9, -2.1, 2.55), (-2.95, -2.15, 2.2), (-2.95, -2.15, 1.75)], [0.03, 0.17, 0.05], n=5)
+    save("fale")
+
+
+def vent():
+    """A fumarole: a low cone of cinders crusted yellow with sulphur, steam
+    rolling up out of it. (The game lets the steam sway like a tree.)"""
+    def crust(centre, normal):
+        if centre.z > 0.42:
+            return tone("#e0c83a", 1.05 if normal.z > 0.3 else 0.85)                  # sulphur round the mouth
+        c = BASALT[int(abs(centre.x * 9 + centre.y * 7)) % 4]
+        return tone(mix(c, "#b89a3a", 0.25 if centre.z > 0.25 else 0.0), 1.2 if normal.z > 0.4 else 0.95)
+    wob = {}
+    rng = random.Random(7400)
+    K.lathe(crust, [(1.25, 0.0), (0.85, 0.3), (0.5, 0.62), (0.3, 0.7), (0.22, 0.45)], n=9, caps=(False, False),
+            wobble=lambda k, j: wob.setdefault((k, j), rng.uniform(0.85, 1.15)))
+    K.lathe("#2a2628", [(0.22, 0.45), (0.0, 0.4)], n=9, caps=(False, False))
+    steam = [lit(c, top=1.0, side=0.97, under=0.88) for c in ("#f4f4f0", "#e9ecee", "#f8f8f6")]
+    z, r, x = 0.9, 0.3, 0.0
+    for k in range(5):
+        K.blob(steam[k % 3], r, (x, 0.08 * math.sin(k * 2.0), z), subdiv=2, scale=(1.0, 1.0, 0.85), lumps=0.13, seed=7410 + k)
+        z += r * 1.25
+        r *= 1.33
+        x += 0.12 * (k + 1)
+    save("vent")
+
+
+def plume():
+    """The cloud over the crater: ash-grey where it leaves the mountain,
+    whiter as it rises and spreads, leaning with the wind. Scaled up many
+    times in the game."""
+    z, r, x = 1.72, 2.2, 0.0
+    for k in range(7):
+        t = k / 6
+        c = mix("#8a8684", "#f2f0ec", min(1.0, t * 1.5))
+        K.blob(lit(c, top=1.0, side=0.94, under=0.78), r, (x, 0.5 * math.sin(k * 1.7), z), subdiv=2, scale=(1.1, 1.0, 0.8), lumps=0.16,
+               seed=7500 + k)
+        z += r * 1.05
+        x += 0.9 + 0.7 * k
+        r *= 1.24
+    save("plume")
+
+
+def stone_head():
+    """A great stone head on a plinth: heavy brow, long nose, pursed lips,
+    a red stone topknot."""
+    stone = dappled(["#6a6660", "#5e5a56", "#757068"], 7600, top=1.2, under=0.7)
+    # Seen from the side (x forward is +, facing -Y in the game so turn it).
+    side = [(-0.55, 0.0), (0.62, 0.0), (0.66, 0.9), (0.5, 1.05), (0.72, 1.25), (0.7, 1.45), (0.56, 1.5), (0.6, 1.62), (0.88, 1.75),
+            (0.94, 2.35), (0.62, 2.55), (0.74, 2.85), (0.6, 3.3), (-0.2, 3.45), (-0.6, 3.1), (-0.66, 1.4)]
+    with K.group(rot=(0, 0, -math.pi / 2)):
+        K.prism(stone, side, 1.0, taper=1.0)
+        for s in (-1, 1):
+            K.box(stone, (0.32, 0.12, 1.15), (0.0, s * 0.56, 2.3), rot=(0, 0.08, 0))                    # long ears
+            K.box("#2c2a2a", (0.03, 0.2, 0.14), (0.675, s * 0.24, 2.62), rot=(0, -0.1, 0))             # eyes in the brow's shadow
+        K.prism(stone, [(0.6, 1.7), (1.02, 1.82), (1.02, 2.3), (0.6, 2.5)], 0.3)                         # the nose stands proud
+    K.lathe(lit("#9a4a36", top=1.15, under=0.7), [(0.5, 3.36), (0.56, 3.9), (0.3, 3.95), (0.28, 4.1), (0.0, 4.12)], n=8, loc=(0, 0.1, 0),
+            caps=(False, False))
+    K.box(dappled(["#5e5a56", "#6a6660"], 7601, top=1.15, under=0.7), (1.6, 1.9, 0.3), (0, 0, 0.05), taper=(0.94, 0.94))
+    save("stonehead")
+
+
+def outrigger():
+    """An outrigger canoe drawn up on the sand, paddle across it."""
+    hull = lit("#b85a2e", top=1.1, side=1.0, under=0.7)
+    wood = lit("#c9a26a", top=1.1, side=1.0, under=0.75)
+    K.tube([hull] * 6, [(-2.6, 0, 0.62), (-2.2, 0, 0.36), (-1.2, 0, 0.26), (0.0, 0, 0.24), (1.2, 0, 0.26), (2.2, 0, 0.36), (2.6, 0, 0.62)],
+           [(0.0, 0.0), (0.2, 0.16), (0.27, 0.27), (0.29, 0.3), (0.27, 0.27), (0.2, 0.16), (0.0, 0.0)], n=6, up=(0, 0, 1),
+           phase=math.pi / 6)
+    K.box("#f2e8d0", (4.0, 0.5, 0.03), (0, 0, 0.47), taper=(0.9, 0.7))                                 # the open top, pale inside
+    K.tube(wood, [(-1.9, -1.5, 0.16), (-0.9, -1.56, 0.12), (0.9, -1.56, 0.12), (1.9, -1.5, 0.16)], [0.0, 0.1, 0.1, 0.0], n=5)   # the float
+    for x in (-0.8, 0.8):
+        K.tube(wood, [(x, 0.25, 0.5), (x, -0.8, 0.56), (x, -1.52, 0.2)], 0.035, n=4)
+    K.tube(wood, [(-0.5, 0.42, 0.5), (0.9, -0.3, 0.52)], 0.025, n=4)                                    # the paddle
+    K.box(wood, (0.5, 0.2, 0.03), (1.08, -0.39, 0.52), rot=(0, 0, -0.47), taper=(1, 0.6))
+    save("outrigger")
+
+
 def main():
     reset_scene()
     for i in range(3):
@@ -307,7 +510,11 @@ def main():
     for i in range(2):
         for far in (False, True):
             date_palm(i, far), dry_grass(i, far)
-    for build in (camel, kasbah, tent, well):
+            tree_fern(i, far), hibiscus(i, far)
+    for i in range(3):
+        for far in (False, True):
+            lava_rock(i, far)
+    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger):
         build()
 
 
