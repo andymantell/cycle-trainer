@@ -378,14 +378,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       if (m.y > rockLine - 15) col = mix(col, turf, 0.35f);
       if (B.fields && n.y > 0.9f && dist > halfW + 5 && coarse < 0.2f) {
         // A patchwork of fields on a grid turned to the land.
-        float fu = m.x * 0.8f + m.z * 0.6f, fv = -m.x * 0.6f + m.z * 0.8f;
-        int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
-        float edgeU = std::fabs(fu / 46 - cu - 0.5f), edgeV = std::fabs(fv / 34 - cv - 0.5f);
-        if (hash01(cu, cv, seed + 41) > 0.45f && std::max(edgeU, edgeV) < 0.46f) {
-          float pick = hash01(cu, cv, seed + 43);  // mostly wheat, grass and plough; some sunflowers, a little lavender
-          int f = pick < 0.3f ? 0 : pick < 0.55f ? 1 : pick < 0.75f ? 2 : pick < 0.88f ? 5 : pick < 0.96f ? 3 : 4;
-          col = mix(fieldCols[f], col, 0.15f * fine);
-        }
+        float edge;
+        int f = fieldAt(m.x, m.z, seed, B.lavender, &edge);
+        if (f >= 0 && edge < 0.46f) col = mix(fieldCols[f], col, 0.15f * fine);
       }
       if (B.heath) {
         float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);
@@ -544,7 +539,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       if (B.fields && coarse >= 0.2f && soft.y > 0.9f) {
         // Farmland far off: a soft wash of the fields' colours.
         float f = fbm(m.x * 0.004f, m.z * 0.004f, seed + 59, 2);
-        col = mix(col, f > 0 ? fieldCols[0] : fieldCols[2], std::fabs(f) * 0.6f);
+        col = mix(col, f > 0 ? fieldCols[B.lavender ? 4 : 0] : fieldCols[B.lavender ? 0 : 2], std::fabs(f) * 0.6f);
       }
       // Woods: from afar the trees read as darker patches on the green.
       if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&

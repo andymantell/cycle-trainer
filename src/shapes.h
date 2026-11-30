@@ -85,3 +85,20 @@ struct Cone {
     return c;
   }
 };
+
+// The patchwork of fields (biomes with `fields`): a grid turned to the
+// land, 46 m by 34 m. Which crop the field at a point grows, as an index
+// into terrain.cpp's field colours (0 wheat, 1 green, 2 plough, 3
+// sunflowers, 4 lavender, 5 stubble), or -1 where there's no field; edge
+// is how far the point is from the field's middle (0.5 at its boundary).
+// Where `lavender`, most land is fields, and half of them lavender.
+inline int fieldAt(float x, float z, uint32_t seed, bool lavender, float* edge = nullptr) {
+  float fu = x * 0.8f + z * 0.6f, fv = -x * 0.6f + z * 0.8f;
+  int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
+  if (edge) *edge = std::max(std::fabs(fu / 46 - cu - 0.5f), std::fabs(fv / 34 - cv - 0.5f));
+  if (hash01(cu, cv, seed + 41) <= (lavender ? 0.22f : 0.45f)) return -1;
+  float pick = hash01(cu, cv, seed + 43);
+  if (lavender) return pick < 0.5f ? 4 : pick < 0.68f ? 1 : pick < 0.84f ? 0 : pick < 0.93f ? 3 : 2;
+  // Mostly wheat, grass and plough; some sunflowers, a little lavender.
+  return pick < 0.3f ? 0 : pick < 0.55f ? 1 : pick < 0.75f ? 2 : pick < 0.88f ? 5 : pick < 0.96f ? 3 : 4;
+}

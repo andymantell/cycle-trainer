@@ -265,8 +265,31 @@ Biome fjord() {
   return b;
 }
 
+// Provence in July: lavender in rows to the foot of pale limestone hills,
+// vineyards and wheat between, umbrella pines and olives, stone farmhouses
+// with blue shutters, a hard blue sky.
+Biome provence() {
+  Biome b = tuscany();
+  b.id = BiomeId::Provence, b.name = "Provence lavender", b.key = "provence";
+  b.grassA = hex(0xb2b668), b.grassB = hex(0x9ea85a), b.grassDark = hex(0x84904c), b.meadow = hex(0xcdc67a);
+  b.turf = hex(0xbdb478), b.verge = hex(0xe2d6b6), b.rockA = hex(0xdad2be), b.rockB = hex(0xc2baa6);
+  b.strata[0] = hex(0xe0d6c0), b.strata[1] = hex(0xcabfa6), b.strata[2] = hex(0xeae2ce), b.strata[3] = hex(0xb8ad94);
+  b.trailDirt = hex(0xb98a5c), b.trailWorn = hex(0xd9b98a);  // the ochre of Roussillon
+  b.relief = 0.75f, b.mountains = 0.5f, b.lakes = 0.2f, b.fields = true, b.lavender = true;
+  b.snowLine = 1500, b.treeLine = 500;
+  b.trees = {"olive", 2}, b.highTrees = {"stonepine", 2}, b.forest = 0.32f;
+  b.cover = {"poppy", 2}, b.house = {"mas", 2}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.clouds = 4;
+  b.light.sunDir = {-0.5f, 0.66f, -0.55f};
+  b.light.sunColor = {1.8f, 1.5f, 1.12f};
+  b.light.skyColor = {0.42f, 0.54f, 0.78f};
+  b.light.groundColor = {0.38f, 0.32f, 0.26f};
+  b.light.skyTop = {62, 132, 224, 255}, b.light.skyHorizon = {222, 226, 226, 255};
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence()};
   return t;
 }
 
@@ -336,6 +359,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Giraffe Gap", "Waterhole Hill"},
       {"Troll Ladder", "Eagle Road", "Fjord View Climb", "Stave Church Hill", "Waterfall Bends", "Glacier Gap",
        "North Cape Rise", "Seter Pass"},
+      {"Col de la Lavande", "Mont Mistral", "Montee des Cigales", "Cote des Oliviers", "Ochre Cliffs Climb", "Windmill Hill",
+       "Col du Berger", "Giant of Provence"},
   };
   if (id == BiomeId::Alpine) return "";
   return kNames[int(id)][seed % 8];

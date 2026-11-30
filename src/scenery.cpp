@@ -10,6 +10,7 @@
 #include "noise.h"
 #include "obstacle.h"
 #include "raymath.h"
+#include "shapes.h"
 
 namespace {
 
@@ -39,7 +40,7 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   soup.at(p).append(part(name), m, tint, sway);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
-  bool plant = sway || name == "vines";
+  bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
   if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name, plant), m, tint, false);
 }
 // A piece of road or trail surface: the same in both layers.
@@ -304,6 +305,58 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           if (p.y < t.waterY + 1) continue;
           put("vines", place({p.x, p.y - 0.05f, p.z}, alongYaw(rowDir)), p);
         }
+      break;
+    }
+    case BiomeId::Provence: {
+      // Lavender in rows on the lavender fields, vines on the green ones,
+      // following the field grid (see fieldAt): only near the road, where
+      // you can see they're rows; further off the land's colour does it.
+      const Vector3 rowDir{0.8f, 0, 0.6f};
+      float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
+      for (float x : {t.minX, t.maxX})
+        for (float z : {t.minZ, t.maxZ}) {
+          u0 = std::min(u0, x * 0.8f + z * 0.6f), u1 = std::max(u1, x * 0.8f + z * 0.6f);
+          v0 = std::min(v0, -x * 0.6f + z * 0.8f), v1 = std::max(v1, -x * 0.6f + z * 0.8f);
+        }
+      auto rows = [&](const char* model, int crop, float gap, float reach) {
+        for (float fv = std::floor(v0 / gap) * gap; fv < v1; fv += gap)
+          for (float fu = std::floor(u0 / 6.4f) * 6.4f; fu < u1; fu += 6.4f) {
+            float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f, edge;
+            if (fieldAt(px, pz, c.seed, true, &edge) != crop || edge > 0.4f) continue;
+            if (!t.inside(px, pz, 4) || !clear(px, pz, 4) || t.roadDistAt(px, pz) > reach || !flat(px, pz, 0.9f)) continue;
+            Vector3 p = ground(px, pz);
+            if (p.y < t.waterY + 1) continue;
+            // (Lavender in full only close by: there's a lot of it.)
+            bool plain = crop == 4 && t.roadDistAt(px, pz) > hw + 24;
+            put(plain ? std::string(model) + "_far" : model, place({p.x, p.y - 0.05f, p.z}, alongYaw(rowDir)), p);
+          }
+      };
+      rows("lavender", 4, 2.5f, 60);
+      rows("vines", 1, 3.2f, 70);
+      // Beehives at the edge of the lavender, a shepherd's stone hut here
+      // and there, a windmill on a rise.
+      int hives = 0, huts = 0, mills = 0;
+      for (int k = 0; k < 4000 && (hives < 10 || huts < 5); k++) {
+        Vector3 q = randomPoint(10);
+        float rd = t.roadDistAt(q.x, q.z), edge;
+        if (rd > 60 || !clear(q.x, q.z, 5) || !flat(q.x, q.z, 0.93f) || t.heightAt(q.x, q.z) < t.waterY + 1) continue;
+        int crop = fieldAt(q.x, q.z, c.seed, true, &edge);
+        Vector3 p = ground(q.x, q.z);
+        if (hives < 10 && crop == 4 && edge > 0.44f && edge < 0.48f) put("hives", place(p, alongYaw(rowDir)), p), hives++;
+        else if (huts < 5 && crop < 0 && rd > 14) put("borie", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f), p), huts++;
+      }
+      for (int k = 0; k < 3000 && mills < 2; k++) {
+        Vector3 q = randomPoint(25);
+        float rd = t.roadDistAt(q.x, q.z);
+        if (rd < 25 || rd > 130 || !flat(q.x, q.z, 0.95f)) continue;
+        // On a rise: higher than the land round it.
+        float h = t.heightAt(q.x, q.z), round = 0;
+        for (int j = 0; j < 8; j++) round += t.heightAt(q.x + 45 * std::cos(j * 0.785f), q.z + 45 * std::sin(j * 0.785f)) / 8;
+        if (h < round + 2.5f || h < t.waterY + 3 || fieldAt(q.x, q.z, c.seed, true) == 4) continue;
+        Vector3 p = ground(q.x, q.z);
+        put("moulin", place({p.x, p.y - 0.2f, p.z}, u(rng) * 6.283f), p);
+        mills++;
+      }
       break;
     }
     case BiomeId::Moor: {
@@ -912,6 +965,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!t.inside(px, pz, 2.5f) || (!trail && !clear(px, pz, 3.5f))) continue;
       Vector3 p = ground(px, pz);
       if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;  // (not in a stream)
+      if (B.lavender) {  // not in the rows of lavender and vines
+        float edge;
+        int crop = fieldAt(px, pz, c.seed, true, &edge);
+        if ((crop == 4 || crop == 1) && edge < 0.45f) continue;
+      }
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
       float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
       float density = B.forest * (trail ? 1.25f : 1.0f);
@@ -1051,7 +1109,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // sparse for the odd things (toadstools, sledges, hay bales).
       const bool ferns = B.cover.name == "junglefern";
       bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass" ||
-                    B.cover.name == "lupin";
+                    B.cover.name == "lupin" || B.cover.name == "poppy";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
       if (r < want) {

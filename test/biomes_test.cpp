@@ -206,6 +206,37 @@ void testFjord() {
   CHECK(falls >= 3, "%d waterfalls over four stages", falls);
 }
 
+void testProvence() {
+  // The patchwork: with lavender, most of the land is fields and about
+  // half the fields lavender; without (Tuscany), lavender is a rarity.
+  int n = 0, purple = 0, crops = 0, tuscan = 0;
+  for (float x = -3000; x < 3000; x += 37)
+    for (float z = -3000; z < 3000; z += 41) {
+      int f = fieldAt(x, z, 5, true);
+      n++, crops += f >= 0, purple += f == 4, tuscan += fieldAt(x, z, 5, false) == 4;
+    }
+  CHECK(crops > n * 0.7f && purple > crops * 0.4f && purple < crops * 0.6f, "%d of %d fields lavender, of %d", purple, crops, n);
+  CHECK(tuscan < n * 0.05f, "%d of %d lavender in Tuscany", tuscan, n);
+
+  const Biome& b = biome(BiomeId::Provence);
+  CHECK(b.fields && b.lavender, "fields of lavender");
+  int houses = 0, hives = 0, mills = 0, huts = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Provence, bike, seed);
+      const Scenery& s = st->scenery;
+      // Rows of lavender and of vines beside the road, pines and olives, poppies in the verge.
+      CHECK(count(s, "lavender") > 400, "%d rows of lavender", count(s, "lavender"));
+      CHECK(count(s, "vines") > 60, "%d rows of vines", count(s, "vines"));
+      CHECK(count(s, "stonepine_") > 20 && count(s, "olive_") > 20, "%d pines, %d olives", count(s, "stonepine_"), count(s, "olive_"));
+      CHECK(count(s, "poppy_") > 100, "%d poppies", count(s, "poppy_"));
+      CHECK(count(s, "farmhouse") + count(s, "cypress_") == 0, "nothing from Tuscany");
+      houses += count(s, "mas_"), hives += count(s, "hives"), mills += count(s, "moulin"), huts += count(s, "borie");
+    }
+  CHECK(houses >= 6, "%d farmhouses", houses);
+  CHECK(hives >= 8 && huts >= 4 && mills >= 2, "%d rows of hives, %d stone huts, %d windmills", hives, huts, mills);
+}
+
 void testVolcano() {
   // The cone: nothing outside its foot, rising all the way to the rim,
   // a crater inside it; bare lava high up, molten in the crater.
@@ -273,6 +304,7 @@ int main() {
   testRainforest();
   testSavanna();
   testFjord();
+  testProvence();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;
