@@ -240,12 +240,13 @@ const Bed kBeds[] = {
     {0.42f, 430, 0.5f, 0.0f, 600, 0, 0, 0.5f, 0.4f, 0.12f, 0},      // Savanna: warm wind in dry grass, insects
     {0.5f, 500, 0.5f, 0.05f, 650, 0.25f, 0.3f, 0, 0, 0.1f, 0.3f},  // Fjords: wind off the water, lapping waves, falls
     {0.24f, 520, 0.45f, 0.0f, 600, 0, 0, 0.7f, 0.12f, 0.06f, 0.08f},  // Provence: cicadas loud in the heat, a light mistral
+    {0.32f, 480, 0.4f, 0.0f, 600, 0.4f, 0, 0, 0, 0.28f, 0.2f},  // Cherry blossom valley: a river, a breeze in the blossom
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
 enum class Call {
   Songbird, Robin, Skylark, Swallow, Crow, Raven, Woodpecker, Cowbells, Chough, Hawk, Gull, ChurchBell,
-  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey, Dove, Lion
+  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey, Dove, Lion, Warbler, TempleBell
 };
 struct Caller {
   Call call;
@@ -266,6 +267,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Dove, 7}, {Call::Songbird, 11}, {Call::Hawk, 32}, {Call::Lion, 70}},  // Savanna
     {{Call::Gull, 9}, {Call::Raven, 22}, {Call::Songbird, 12}, {Call::Sheep, 18}, {Call::BoatHorn, 60}},  // Fjords
     {{Call::Swallow, 7}, {Call::Dove, 13}, {Call::Songbird, 14}, {Call::Sheep, 34}, {Call::ChurchBell, 50}},  // Provence
+    {{Call::Warbler, 9}, {Call::Songbird, 8}, {Call::Crow, 30}, {Call::TempleBell, 48}},  // Cherry blossom valley
 };
 
 }  // namespace
@@ -533,6 +535,41 @@ struct Engine::State {
           }
           t += r.r(0.25f, 0.5f);
         }
+        break;
+      }
+      case Call::Warbler: {
+        // A bush warbler: one long whistle swelling, then three quick notes tumbling off the end.
+        float pan = r.r(-0.8f, 0.8f), d = r.r(0.15f, 0.55f), f = r.r(1700, 2100);
+        Note w;
+        w.freq = f;
+        w.attack = 0.5f, w.hold = r.r(0.35f, 0.6f), w.release = 0.03f;
+        w.tone = 5000;
+        w.gain = 0.05f, w.pan = pan;
+        add(far(w, d));
+        float t = w.attack + w.hold + 0.04f;
+        const float pitch[3] = {1.9f, 1.5f, 1.75f}, len[3] = {0.06f, 0.07f, 0.12f};
+        for (int k = 0; k < 3; k++) {
+          Note n;
+          n.delay = t;
+          n.freq = f * pitch[k];
+          n.attack = 0.01f, n.hold = len[k], n.release = 0.04f;
+          n.glide = k == 2 ? -0.25f : 0.2f, n.glideFor = len[k];
+          n.tone = 6000;
+          n.gain = 0.055f, n.pan = pan;
+          add(far(n, d));
+          t += len[k] + 0.035f;
+        }
+        break;
+      }
+      case Call::TempleBell: {
+        // The great bronze bell of a temple, struck once with a log: deep, and a long time dying.
+        Note n;
+        n.shape = Shape::Bell;
+        n.partials = kChurch, n.nPartials = 6;
+        n.freq = r.r(104, 124);
+        n.attack = 0.01f, n.hold = 9, n.release = 1.5f, n.decay = 3.2f;
+        n.gain = 0.12f, n.pan = r.r(-0.5f, 0.5f), n.echo = true;
+        add(far(n, 0.75f));
         break;
       }
       case Call::Lion: {

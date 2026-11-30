@@ -288,8 +288,30 @@ Biome provence() {
   return b;
 }
 
+// A valley in Japan in the week the cherries flower: blossom along the
+// road and the river, cedars dark on the hills above, bamboo, farmhouses
+// under thatch and tile, a temple and its pagoda, snow still on the peaks.
+Biome sakura() {
+  Biome b = alpine();
+  b.id = BiomeId::Sakura, b.name = "Cherry blossom valley", b.key = "sakura";
+  b.grassA = hex(0x86c065), b.grassB = hex(0x74b05a), b.grassDark = hex(0x5a964c), b.meadow = hex(0xa6d274);
+  b.turf = hex(0x8aa868), b.verge = hex(0xb8b49c), b.rockA = hex(0x8c8e8a), b.rockB = hex(0x70746e);
+  b.relief = 1.05f, b.mountains = 0.95f, b.lakes = 0.45f, b.petals = true;
+  b.snowLine = 380, b.treeLine = 230;
+  b.trees = {"sakura", 3}, b.highTrees = {"cedar", 2}, b.forest = 0.66f;
+  b.cover = {"azalea", 2}, b.house = {"minka", 2}, b.animal = {"deer", 0}, b.animalScale = 1.0f;
+  b.clouds = 12;
+  b.light.sunDir = {-0.55f, 0.55f, -0.6f};
+  b.light.sunColor = {1.5f, 1.38f, 1.26f};
+  b.light.skyColor = {0.48f, 0.56f, 0.72f};
+  b.light.groundColor = {0.32f, 0.3f, 0.28f};
+  b.light.skyTop = {110, 166, 226, 255}, b.light.skyHorizon = {242, 228, 230, 255};
+  b.light.haze = 1.3f;
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura()};
   return t;
 }
 
@@ -361,6 +383,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "North Cape Rise", "Seter Pass"},
       {"Col de la Lavande", "Mont Mistral", "Montee des Cigales", "Cote des Oliviers", "Ochre Cliffs Climb", "Windmill Hill",
        "Col du Berger", "Giant of Provence"},
+      {"Blossom Pass", "Thousand Gates Climb", "Cedar Shrine Road", "Pagoda Hill", "Crane Ridge", "Tea Field Rise",
+       "Moon Bridge Climb", "Snow Monkey Pass"},
   };
   if (id == BiomeId::Alpine) return "";
   return kNames[int(id)][seed % 8];
