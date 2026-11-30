@@ -512,6 +512,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         h = waterY - 35 + isle * (60 + 80 * B.mountains);
         if (float cone = volcano.height(px, pz)) h = std::max(h, std::max(h, volcano.foot - 15) + cone);
         if (float cone = farVolcano.height(px, pz)) h = std::max(h, farVolcano.foot + cone);
+        if (B.fjord)
+          if (float wall = fjordWall(px, pz, d, seed)) h = std::max(h, waterY - 35 + wall);
       } else {
         // No lakes out here: they would flicker against the land at this distance.
         h = std::max(h, waterY + 2 + d * 0.004f);

@@ -166,6 +166,46 @@ void testSavanna() {
   CHECK(alps->scenery.herds.empty() && count(alps->scenery, "zebra") == 0, "no zebra in the Alps");
 }
 
+void testFjord() {
+  // The far shore: water first, then a wall of mountains.
+  float nearWall = 0, farLow = 1e9f, farHigh = 0;
+  for (float a = 0; a < 6.28f; a += 0.05f) {
+    float x = 3000 * std::cos(a), z = 3000 * std::sin(a);
+    nearWall = std::max(nearWall, fjordWall(x, z, 200, 9));
+    float w = fjordWall(x, z, 1600, 9);
+    farLow = std::min(farLow, w), farHigh = std::max(farHigh, w);
+  }
+  CHECK(nearWall == 0, "open water 200 m out");
+  CHECK(farLow > 250 && farHigh > 550 && farHigh < 1300, "the far shore stands %.0f to %.0f m high", farLow, farHigh);
+
+  const Biome& b = biome(BiomeId::Fjord);
+  CHECK(b.sea && b.fjord && b.falls, "sea, a far shore and waterfalls");
+  CHECK(b.waterTop.r + b.waterTop.g + b.waterTop.b < 200, "dark water");
+  int falls = 0, sheds = 0, racks = 0, houses = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(BiomeId::Fjord, bike, seed);
+      const Terrain& t = *st->terrain;
+      const Scenery& s = st->scenery;
+      // Beyond the block: water close in, land standing high over it further out.
+      int close = 0, closeWet = 0, far = 0, farTall = 0;
+      for (const Soup* sp : t.skirtSoup().soups())
+        for (Vector3 p : sp->pos) {
+          float out = std::max({t.minX - p.x, p.x - t.maxX, t.minZ - p.z, p.z - t.maxZ});
+          if (out > 110 && out < 200) close++, closeWet += p.y < t.waterY;
+          if (out > 1300 && out < 2600) far++, farTall += p.y > t.waterY + 200;
+        }
+      CHECK(close > 0 && closeWet > close * 0.5f, "water round the block (%d of %d)", closeWet, close);
+      CHECK(far > 0 && farTall > far * 0.8f, "mountains across it (%d of %d)", farTall, far);
+      // Every boathouse stands at the water's edge.
+      CHECK(count(s, "palm") + count(s, "beachhut") + count(s, "parasol") == 0, "nothing from the coast");
+      falls += int(s.falls.size()), sheds += count(s, "naust"), racks += count(s, "fishrack"), houses += count(s, "fjordhouse_");
+    }
+  CHECK(houses >= 8, "%d wooden houses", houses);
+  CHECK(sheds >= 4 && racks >= 4, "%d boathouses, %d fish racks", sheds, racks);
+  CHECK(falls >= 3, "%d waterfalls over four stages", falls);
+}
+
 void testVolcano() {
   // The cone: nothing outside its foot, rising all the way to the rim,
   // a crater inside it; bare lava high up, molten in the crater.
@@ -232,6 +272,7 @@ int main() {
   testVolcano();
   testRainforest();
   testSavanna();
+  testFjord();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

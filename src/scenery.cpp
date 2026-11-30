@@ -398,6 +398,41 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       }
       break;
     }
+    case BiomeId::Fjord: {
+      // Boats out on the water; boathouses where the land meets it, their
+      // doors to the fjord; racks of fish drying in the wind.
+      int boats = 0, sheds = 0, racks = 0;
+      for (int k = 0; k < 5000 && (boats < 7 || sheds < 6 || racks < 8); k++) {
+        Vector3 q = randomPoint(6);
+        float h = t.heightAt(q.x, q.z);
+        if (h < t.waterY - 4 && boats < 7) {
+          bool open = true;
+          for (float a = 0; a < 6.28f && open; a += 1.05f) open = t.heightAt(q.x + 9 * std::cos(a), q.z + 9 * std::sin(a)) < t.waterY - 1;
+          if (!open) continue;
+          Vector3 p{q.x, t.waterY - 0.15f, q.z};
+          put("boat_" + std::to_string(boats % 2), place(p, u(rng) * 6.283f, 1.1f), p);
+          boats++;
+        } else if (h > t.waterY + 0.5f && h < t.waterY + 2.6f && sheds < 6 && clear(q.x, q.z, 7) && flat(q.x, q.z, 0.86f)) {
+          // The water has to be right there, and that's the way the doors face.
+          float toSea = -1;
+          for (float a = 0; a < 6.28f && toSea < 0; a += 0.524f)
+            if (t.heightAt(q.x + 9 * std::cos(a), q.z + 9 * std::sin(a)) < t.waterY - 0.5f) toSea = a;
+          if (toSea < 0) continue;
+          float y = 1e9f;
+          for (float dx : {-2.5f, 2.5f})
+            for (float dz : {-2.5f, 2.5f}) y = std::min(y, t.heightAt(q.x + dx, q.z + dz));
+          Vector3 p{q.x, std::max(y, t.waterY + 0.25f) - 0.1f, q.z};
+          put("naust", place(p, alongYaw({std::cos(toSea), 0, std::sin(toSea)})), p);
+          sheds++;
+        } else if (h > t.waterY + 1.2f && h < t.waterY + 14 && racks < 8 && clear(q.x, q.z, 5) && flat(q.x, q.z, 0.93f) &&
+                   t.roadDistAt(q.x, q.z) < 90) {
+          Vector3 p{q.x, h - 0.1f, q.z};
+          put("fishrack", place(p, u(rng) * 6.283f), p);
+          racks++;
+        }
+      }
+      break;
+    }
     case BiomeId::Savanna: {
       // Herds grazing well back from the road: zebra and gazelle in
       // numbers, a few giraffes, a family of elephants.
@@ -856,7 +891,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       kind = lowland && r < 0.35f ? "tree_" + std::to_string(int(r * 10) % 3) : "pine_" + std::to_string(int(r * 97) % 3);
     else if (B.id == BiomeId::Rainforest)  // a giant here and there, standing through the canopy
       kind = r < 0.09f ? B.highTrees.pick(std::fmod(r * 13, 1.0f)) : B.trees.pick(std::fmod(r * 7, 1.0f));
-    else if (B.id == BiomeId::Coast)
+    else if (B.id == BiomeId::Coast || B.fjord)  // (the fjord's: broadleaves by the water, pines above)
       kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     else
       kind = (lowland ? r < 0.7f : r < 0.3f) ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
@@ -1015,7 +1050,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // Other biomes: their own ground cover, thicker for heather and scrub,
       // sparse for the odd things (toadstools, sledges, hay bales).
       const bool ferns = B.cover.name == "junglefern";
-      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass";
+      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass" ||
+                    B.cover.name == "lupin";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
       if (r < want) {
