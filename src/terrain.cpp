@@ -11,6 +11,7 @@
 #include "biome.h"
 #include "noise.h"
 #include "raymath.h"
+#include "shapes.h"
 
 namespace {
 
@@ -237,6 +238,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       h += edge * edge * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
            form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
+      if (B.dunes) h += duneHeight(px, pz, seed) * smoothstep(halfW + 5, halfW + 48, d_[k]);
       // Some hollows sink below the water line and make lakes.
       float hollow = B.lakes <= 0 ? 0.0f
                                   : smoothstep(0.15f + 0.3f * (1 - B.lakes), 0.55f + 0.3f * (1 - B.lakes),
@@ -332,7 +334,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     Color col;
     float gully = coarse > 0 ? 0.0f : gullyAt(m.x, m.z);
     if (gully > 0.72f) {
-      col = mix(mix(sand, rockB, B.lakes > 0 ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
+      col = mix(mix(sand, rockB, B.lakes > 0 && !B.dunes ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
     } else if (gully > 0.08f && n.y < 0.9f) {
       col = mix(mix(rockA, rockB, fine), grassDark, B.terraces ? 0.0f : 0.35f * patch + 0.3f);  // its banks
     } else if (!trail && dist < halfW + 1.6f && n.y > 0.72f) {  // the verge (a cutting's face is rock)
@@ -372,6 +374,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f * (1 - coarse * 0.6f));
       }
       if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      // Sand: paler along the crests, deeper in colour down the slip faces.
+      if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
+      // An oasis: green round the water, in the sand.
+      if (B.oasis > 0) col = mix(col, hex(0x86a858), smoothstep(waterY + B.oasis * 0.8f, waterY + 1.2f, m.y) * (0.75f - 0.2f * fine));
       if (trail && dist < 60 && coarse <= 0 && !B.snowy) {
         // Singletrack in the woods: under the trees the ground is darker,
         // leaf litter and bare earth more than grass.
@@ -480,6 +486,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       h += nearM * (1 - smoothstep(250, 1400, d));
       float ranges = ridged(px * 0.0011f, pz * 0.0011f, seed + 53, 5);
       h += smoothstep(400, 2500, d) * B.mountains * (60 + 520 * ranges * ranges) * (0.12f + 0.88f * open);
+      if (B.dunes) h += duneHeight(px, pz, seed);
       if (B.sea) {
         // Open sea, with the odd island.
         float isle = smoothstep(0.62f, 0.85f, ridged(px * 0.0016f, pz * 0.0016f, seed + 55, 3));
@@ -517,7 +524,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         col = mix(col, f > 0 ? fieldCols[0] : fieldCols[2], std::fabs(f) * 0.6f);
       }
       // Woods: from afar the trees read as darker patches on the green.
-      if (B.forest > 0 && !B.snowy && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
+      if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
         col = mix(col, shade(grassDark, 0.7f), 0.6f);
       return shade(col, 0.95f + 0.1f * fine);
@@ -628,7 +635,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   }
   // The streams themselves: a ribbon of water down each gully's bed,
   // narrowing to nothing at its ends. (None in the desert: a dry wash.)
-  if (B.lakes > 0) {
+  if (B.lakes > 0 && !B.dunes) {
     for (const Bridge& b : form.bridges) {
       const Vector3 across{-b.dir.z, 0, b.dir.x};
       bool have = false;

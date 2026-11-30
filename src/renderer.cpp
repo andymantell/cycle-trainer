@@ -209,8 +209,9 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   set3(worldShader_, locSky_, light.skyColor);
   set3(worldShader_, locGround_, light.groundColor);
   set3(worldShader_, locFog_, rgb(light.skyHorizon));
-  set1(worldShader_, locFogStart_, depth.fogStart);
-  set1(worldShader_, locFogEnd_, depth.fogEnd);
+  const float haze = std::max(0.1f, light.haze);
+  set1(worldShader_, locFogStart_, depth.fogStart / haze);
+  set1(worldShader_, locFogEnd_, depth.fogEnd / haze);
   set3(worldShader_, locCam_, cam.position);
   set1(worldShader_, locShadowTexel_, 1.0f / float(shadowSize_));
   set1(worldShader_, locBias_, 1.0f / float(shadowFar));

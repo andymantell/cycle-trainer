@@ -1632,4 +1632,5 @@ def main():
         build()
 
 
-main()
+if __name__ == "__main__":  # (lands.py borrows this file's helpers without rebuilding its models)
+    main()

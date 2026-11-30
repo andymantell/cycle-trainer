@@ -26,7 +26,8 @@ static int failures = 0;
     if (!(c)) std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c), failures++; \
   } while (0)
 
-static const char* kBiomeNames[] = {"alpine", "autumn", "canyon", "winter", "coast", "tuscany", "moor"};
+static const char* kBiomeNames[] = {"alpine", "autumn", "canyon", "winter", "coast", "tuscany", "moor", "dunes"};
+static const int kBiomeNameCount = int(sizeof(kBiomeNames) / sizeof(kBiomeNames[0]));
 
 struct Stats {
   double rms = 0;
@@ -70,7 +71,7 @@ int main(int argc, char** argv) {
   if (!wavDir.empty()) std::filesystem::create_directories(wavDir);
 
   // Each biome on its own, from the menus (no bike): audible, never clipping.
-  for (int b = 0; b < 7; b++) {
+  for (int b = 0; b < kBiomeNameCount; b++) {
     Engine e(100 + b);
     Scene sc;
     sc.biome = b;

@@ -14,6 +14,7 @@ struct Light {
   Vector3 skyColor = {0.42f, 0.52f, 0.68f};
   Vector3 groundColor = {0.30f, 0.26f, 0.20f};
   Color skyTop = {118, 170, 222, 255}, skyHorizon = {226, 236, 238, 255};
+  float haze = 1;  // how thick the air is: 2 brings the distance haze in to half as far
 };
 
 struct Lens {
