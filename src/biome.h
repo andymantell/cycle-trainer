@@ -18,7 +18,7 @@
 #include "raylib.h"
 #include "renderer.h"
 
-constexpr int kBiomeCount = 10;  // BiomeId and Bike are in course.h
+constexpr int kBiomeCount = 11;  // BiomeId and Bike are in course.h
 
 // One kind of prop: `variants` models named name_0..name_{n-1}, or just
 // `name` when variants is 0.

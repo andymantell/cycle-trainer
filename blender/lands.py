@@ -671,6 +671,234 @@ def mist():
     save("mist")
 
 
+# ---------------------------------------------------------------- savanna
+
+ACACIA = [["#7d9440", "#8ea44a", "#6c8236"], ["#869a3e", "#98ac4c", "#748836"], ["#74903e", "#86a048", "#647e34"]]
+ACACIA_BARK = "#5e4c3a"
+
+
+def acacia(i, far=False):
+    """An umbrella thorn: a leaning trunk forking into boughs that hold up
+    a wide, flat crown."""
+    h = [5.2, 6.0, 4.4][i]
+    cols = ACACIA[i]
+    pads = [[(0.3, 0, h, 2.7, (1.35, 1.25, 0.2), 2), (2.6, 0.9, h - 0.25, 1.7, (1.3, 1.2, 0.2), 1),
+             (-2.3, -1.0, h - 0.35, 1.6, (1.25, 1.3, 0.2), 1), (-0.6, 2.4, h - 0.2, 1.5, (1.2, 1.2, 0.2), 1)],
+            [(-0.2, 0.2, h, 3.0, (1.4, 1.2, 0.19), 2), (2.9, -0.6, h - 0.3, 1.8, (1.3, 1.25, 0.2), 1),
+             (-2.8, 1.2, h - 0.4, 1.7, (1.3, 1.2, 0.2), 1)],
+            [(0, 0, h, 2.4, (1.3, 1.35, 0.22), 2), (2.2, 1.3, h - 0.3, 1.5, (1.25, 1.2, 0.2), 1),
+             (-1.9, -1.6, h - 0.2, 1.5, (1.3, 1.2, 0.2), 1), (1.0, -2.2, h - 0.4, 1.3, (1.2, 1.2, 0.2), 1)]][i]
+    if far:
+        K.tube(tone(ACACIA_BARK, 0.9), [(0, 0, 0), (0, 0, h - 0.4)], [0.2, 0.1], n=3, caps=(False, False))
+        K.blob(lit(cols[0], top=1.1, under=0.7), 3.4, (0, 0, h), subdiv=1, scale=(1.35, 1.3, 0.19), lumps=0.08, seed=9000 + i)
+        return save("acacia_%d_far" % i)
+    bark = lit(ACACIA_BARK, top=1.15, side=1.0, under=0.75)
+    lean = [0.5, -0.4, 0.3][i]
+    fork = (lean, 0.1, h * 0.45)
+    K.tube(bark, [(0, 0, 0), (lean * 0.6, 0.05, h * 0.25), fork], [0.26, 0.2, 0.17], n=6, caps=(False, False))
+    for k, (x, y, z, r, sc, d) in enumerate(pads):
+        K.tube(bark, [fork, ((fork[0] + x) * 0.5, (fork[1] + y) * 0.5, h * 0.72), (x * 0.85, y * 0.85, z - 0.2)],
+               [0.13, 0.09, 0.05], n=4, caps=(False, False))
+        K.blob(dappled(cols, 9010 + 10 * i + k, top=1.14, under=0.62), r, (x, y, z), subdiv=d, scale=sc, lumps=0.1,
+               seed=9020 + 10 * i + k)
+    save("acacia_%d" % i)
+
+
+def kopje(i, far=False):
+    """Granite boulders weathered round and heaped together."""
+    def paint(centre, normal):
+        c = ["#b39a7a", "#a38a6c", "#c0a888"][int(abs(centre.x * 3 + centre.y * 5 + centre.z * 7)) % 3]
+        return tone(c, 0.8 + 0.3 * max(normal.z, 0) + (0.08 if normal.x > 0.3 else 0))
+    sc = [(1.25, 1.0, 0.9), (1.0, 1.15, 1.15), (1.5, 1.1, 0.7)][i]
+    if far:
+        K.blob(paint, 1.0, (0, 0, 0.3), subdiv=1, scale=sc, lumps=0.05, seed=9100 + i, floor=0)
+        return save("kopje_%d_far" % i)
+    K.blob(paint, 1.0, (0, 0, 0.3), subdiv=2, scale=sc, lumps=0.04, seed=9100 + i, floor=0)
+    K.blob(paint, 0.55, (0.95 * sc[0], 0.4, 0.15), subdiv=1, scale=(1.1, 1.0, 0.9), lumps=0.06, seed=9110 + i, floor=0)
+    K.blob(paint, 0.4, (-0.7 * sc[0], -0.6, 0.1), subdiv=1, scale=(1, 1.1, 0.85), lumps=0.06, seed=9120 + i, floor=0)
+    save("kopje_%d" % i)
+
+
+def sav_grass(i, far=False):
+    """A stand of tall gold grass."""
+    cols = ["#d8c070", "#c9ae5c", "#e3cf88", "#b89c50"]
+    rng = random.Random(9200 + i)
+    if far:
+        for k in range(3):
+            a = k * 2.1 + i
+            blade(cols[k], (0.1 * math.cos(a), 0.1 * math.sin(a), 0), (0.55 * math.cos(a), 0.55 * math.sin(a), 1.0), 0.55)
+        return save("savgrass_%d_far" % i)
+    for cx, cy, n, r in ([(0, 0, 14, 0.6)] if i == 0 else [(-0.3, 0.1, 8, 0.45), (0.32, -0.15, 8, 0.4)]):
+        for k in range(n):
+            a = k * 6.283 / n + rng.uniform(-0.25, 0.25)
+            out = r * rng.uniform(0.4, 1.0)
+            blade(cols[k % 4], (cx + 0.05 * math.cos(a), cy + 0.05 * math.sin(a), 0),
+                  (cx + out * math.cos(a), cy + out * math.sin(a), rng.uniform(0.75, 1.1) * (1.4 - out)), 0.085,
+                  bend=(0.1 * math.cos(a), 0.1 * math.sin(a), 0.12))
+    save("savgrass_%d" % i)
+
+
+def rondavel():
+    """A round hut: mud walls painted in bands, a thatched cone of a roof,
+    a blue door, clay pots beside it."""
+    wall = banded(["#8a4a30", "#c9925c", "#c9925c", "#ead8ae", "#c9925c"], 0, 2.1)
+    K.lathe(wall, [(2.3, 0), (2.3, 0.42), (2.3, 1.26), (2.3, 1.68), (2.3, 2.1)], n=12, caps=(False, False), phase=math.pi / 12)
+    thatch = dappled(["#c9a85c", "#b8964e", "#d6b86c", "#a8864a"], 9300, top=1.12, under=0.6)
+    K.lathe(thatch, [(3.0, 1.85), (2.0, 2.9), (0.9, 3.9), (0.0, 4.6)], n=12, caps=(True, False), phase=math.pi / 12)
+    K.lathe(lit("#8a6a3a"), [(0.2, 4.3), (0.15, 4.7), (0.0, 4.95)], n=5, caps=(False, False))   # the topknot
+    door(0, -2.3 * math.cos(math.pi / 12) - 0.01, 0, 0.8, 1.75, "#2f6f9f", frame="#ead8ae")
+    clay = lit("#a8623a", top=1.15, side=1.0, under=0.75)
+    for x, sc in ((1.05, 1.0), (1.55, 0.7)):
+        K.lathe(clay, [(0.12, 0), (0.26, 0.2), (0.24, 0.42), (0.12, 0.56), (0.15, 0.62)], n=6, loc=(x, -2.6, 0), scale=(sc, sc, sc),
+                caps=(True, False))
+    # A bench of a split log by the door.
+    K.box(lit("#7a5a3a", top=1.15), (0.95, 0.3, 0.1), (-1.25, -2.55, 0.38))
+    for x in (-1.6, -0.9):
+        K.box(lit("#5e4c3a"), (0.1, 0.24, 0.36), (x, -2.55, 0.18))
+    save("rondavel")
+
+
+def termite():
+    """A termite mound: spires of red earth as tall as a rider."""
+    def earth(centre, normal):
+        c = ["#b0683c", "#a25c34", "#bd7646"][int(abs(centre.z * 4 + centre.x * 3)) % 3]
+        return tone(c, 0.85 + 0.25 * max(normal.z, 0) + (0.07 if normal.x > 0.2 else 0))
+    K.lathe(earth, [(0.75, 0), (0.6, 0.5), (0.42, 1.2), (0.3, 1.9), (0.14, 2.5), (0, 2.8)], n=6, caps=(False, False),
+            wobble=lambda k, i: 1 + 0.18 * math.sin(k * 2.3 + i * 1.7))
+    K.lathe(earth, [(0.45, 0), (0.3, 0.6), (0.15, 1.3), (0, 1.6)], n=5, loc=(0.6, 0.3, 0), caps=(False, False),
+            wobble=lambda k, i: 1 + 0.15 * math.sin(k * 1.7 + i))
+    K.lathe(earth, [(0.35, 0), (0.2, 0.5), (0, 1.0)], n=5, loc=(-0.5, -0.45, 0), caps=(False, False))
+    save("termite")
+
+
+def baobab():
+    """A baobab: a trunk as fat as a hut, a few stubby boughs out of the
+    top of it with a tuft of leaves on each."""
+    def bark(centre, normal):
+        c = ["#a0907e", "#948472", "#ab9b88"][int(abs(centre.z * 2 + centre.x * 3 + centre.y * 5)) % 3]
+        return tone(c, 0.82 + 0.25 * max(normal.z, 0) + (0.08 if normal.x > 0.2 else 0))
+    K.lathe(bark, [(2.0, -0.1), (1.6, 0.5), (1.7, 2.0), (1.75, 3.5), (1.5, 5.0), (1.1, 6.0)], n=8, caps=(False, True),
+            wobble=lambda k, i: 1 + 0.06 * math.sin(k * 1.9 + i))
+    rng = random.Random(9400)
+    leaf = ["#7d9440", "#8ea44a", "#6c8236"]
+    for k in range(6):
+        a = k * 6.283 / 6 + rng.uniform(-0.3, 0.3)
+        out, up = rng.uniform(2.6, 3.6), rng.uniform(7.2, 8.6)
+        c, s = math.cos(a), math.sin(a)
+        K.tube(bark, [(0.7 * c, 0.7 * s, 5.6), (1.6 * c, 1.6 * s, 6.6), (out * c, out * s, up)], [0.42, 0.26, 0.1], n=5,
+               caps=(False, False))
+        K.tube(bark, [(1.6 * c, 1.6 * s, 6.6), ((out - 0.3) * c - 0.9 * s, (out - 0.3) * s + 0.9 * c, up - 0.3)], [0.18, 0.06], n=3,
+               caps=(False, False))
+        K.blob(dappled(leaf, 9410 + k, top=1.12, under=0.65), 0.95, (out * c, out * s, up + 0.2), subdiv=1, scale=(1.3, 1.3, 0.5),
+               lumps=0.12, seed=9420 + k)
+    save("baobab")
+
+
+def zebra():
+    """A zebra standing, facing +X: stripes round the body, neck and legs."""
+    W = lit("#efeae0", top=1.06, side=1.0, under=0.85)
+    B = lit("#2b2726", top=1.45, side=1.1, under=0.9)
+
+    def alt(n, start=0):
+        return [W if (k + start) % 2 == 0 else B for k in range(n)]
+    xs = [-0.78, -0.66, -0.5, -0.34, -0.18, -0.02, 0.14, 0.3, 0.46, 0.6, 0.7]
+    rad = [(0.14, 0.12), (0.27, 0.22), (0.3, 0.25), (0.3, 0.26), (0.3, 0.27), (0.31, 0.27), (0.31, 0.27), (0.31, 0.26),
+           (0.3, 0.25), (0.25, 0.2), (0.16, 0.13)]
+    K.tube(alt(10), [(x, 0, 1.05 + 0.03 * abs(x)) for x in xs], rad, n=6, up=(0, 0, 1), phase=math.pi / 6)
+    K.tube(alt(4, 1), [(0.56, 0, 1.12), (0.72, 0, 1.3), (0.84, 0, 1.48), (0.94, 0, 1.64), (1.0, 0, 1.74)],
+           [(0.2, 0.13), (0.16, 0.11), (0.14, 0.1), (0.12, 0.095), (0.11, 0.09)], n=6, up=(0, 0, 1), caps=(False, False))
+    K.tube([W, B, B], [(0.94, 0, 1.76), (1.12, 0, 1.7), (1.3, 0, 1.57), (1.4, 0, 1.49)],
+           [(0.11, 0.1), (0.115, 0.1), (0.085, 0.08), (0.06, 0.065)], n=6, up=(0, 0, 1))
+    K.add(B, [(0.6, 0, 1.3), (0.98, 0, 1.82), (0.92, 0, 1.95), (0.55, 0, 1.46)], [[0, 1, 2, 3], [3, 2, 1, 0]])   # the mane
+    for s in (-1, 1):
+        K.box(BLACK, (0.03, 0.015, 0.03), (1.14, s * 0.1, 1.74))
+        K.add(W, [(0.98, s * 0.06, 1.84), (0.94, s * 0.14, 1.98), (1.03, s * 0.1, 1.83)], [[0, 1, 2], [2, 1, 0]])
+        for x, top in ((0.5, 0.11), (-0.6, 0.13)):
+            K.tube([W, B, W, B], [(x, s * 0.15, 1.0), (x, s * 0.15, 0.68), (x + 0.01, s * 0.15, 0.42), (x, s * 0.15, 0.12),
+                                  (x + 0.02, s * 0.15, 0.0)],
+                   [(top, 0.08), 0.06, 0.048, 0.04, 0.052], n=4, up=(1, 0, 0), caps=(False, True))
+    K.tube([W, B], [(-0.76, 0, 1.12), (-0.9, 0, 0.85), (-0.9, 0, 0.5)], [0.03, 0.025, 0.045], n=3)
+    save("zebra")
+
+
+def gazelle():
+    """A gazelle standing, facing +X: tan, white underneath, a black stripe
+    along its side, ringed horns swept back."""
+    def hide(centre, normal):
+        if normal.z < -0.7:
+            return tone("#f2ece0", 0.9)
+        if normal.z < -0.2:
+            return "#2e2a28"
+        return tone("#cf9450", 0.92 + 0.14 * max(normal.z, 0))
+    tan = lit("#cf9450", top=1.08, side=1.0, under=0.8)
+    K.tube(hide, [(-0.44, 0, 0.66), (-0.36, 0, 0.64), (-0.18, 0, 0.62), (0.02, 0, 0.62), (0.2, 0, 0.63), (0.34, 0, 0.66), (0.42, 0, 0.7)],
+           [(0.08, 0.07), (0.16, 0.12), (0.17, 0.13), (0.17, 0.13), (0.17, 0.13), (0.14, 0.1), (0.09, 0.07)], n=6, up=(0, 0, 1),
+           phase=math.pi / 6)
+    K.tube(tan, [(0.36, 0, 0.7), (0.48, 0, 0.86), (0.54, 0, 1.0)], [(0.1, 0.07), (0.07, 0.055), (0.06, 0.05)], n=6, up=(0, 0, 1),
+           caps=(False, False))
+    K.tube([tan, lit("#f2ece0")], [(0.5, 0, 1.02), (0.62, 0, 1.0), (0.74, 0, 0.94)], [(0.065, 0.06), (0.06, 0.055), (0.035, 0.035)], n=6,
+           up=(0, 0, 1))
+    K.add("#f2ece0", [(-0.46, 0.08, 0.74), (-0.46, -0.08, 0.74), (-0.47, 0, 0.5)], [[2, 1, 0]])                  # the white rump
+    for s in (-1, 1):
+        K.box(BLACK, (0.02, 0.012, 0.02), (0.6, s * 0.057, 1.03))
+        K.add(tan, [(0.5, s * 0.04, 1.06), (0.45, s * 0.12, 1.14), (0.54, s * 0.07, 1.05)], [[0, 1, 2], [2, 1, 0]])
+        K.tube(dark("#2e2a28"), [(0.53, s * 0.03, 1.07), (0.5, s * 0.05, 1.24), (0.42, s * 0.07, 1.36)], [0.016, 0.013, 0.0], n=3)
+        for x, top in ((0.3, 0.06), (-0.34, 0.075)):
+            K.tube([tan, tan, dark("#2e2a28")], [(x, s * 0.08, 0.6), (x + 0.01, s * 0.08, 0.34), (x, s * 0.08, 0.06), (x + 0.01, s * 0.08, 0.0)],
+                   [(top, 0.045), 0.026, 0.02, 0.026], n=4, up=(1, 0, 0), caps=(False, True))
+    K.tube(dark("#2e2a28"), [(-0.44, 0, 0.7), (-0.5, 0, 0.56)], [0.018, 0.012], n=3)
+    save("gazelle")
+
+
+def giraffe():
+    """A giraffe standing, facing +X: a patchwork coat, a long neck."""
+    coat = dappled(["#c8893a", "#b3742c", "#e6cf96", "#c8893a", "#a86a2a"], 9500, top=1.06, under=0.85)
+    cream = lit("#e6cf96", top=1.06, side=1.0, under=0.82)
+    brown = dark("#5e4024")
+    K.tube(coat, [(-0.95, 0, 1.98), (-0.8, 0, 1.98), (-0.45, 0, 2.02), (0, 0, 2.1), (0.45, 0, 2.2), (0.75, 0, 2.32), (0.9, 0, 2.42)],
+           [(0.16, 0.14), (0.4, 0.3), (0.44, 0.33), (0.46, 0.34), (0.48, 0.34), (0.38, 0.27), (0.22, 0.17)], n=8, up=(0, 0, 1),
+           phase=math.pi / 8)
+    K.tube(coat, [(0.72, 0, 2.36), (1.0, 0, 2.9), (1.22, 0, 3.5), (1.42, 0, 4.1), (1.54, 0, 4.5)],
+           [(0.3, 0.2), (0.21, 0.15), (0.16, 0.13), (0.13, 0.11), (0.11, 0.1)], n=6, up=(0, 0, 1), caps=(False, False))
+    K.tube([coat, cream, cream], [(1.46, 0, 4.52), (1.66, 0, 4.52), (1.88, 0, 4.42), (2.02, 0, 4.34)],
+           [(0.12, 0.11), (0.125, 0.11), (0.085, 0.08), (0.06, 0.065)], n=6, up=(0, 0, 1))
+    K.add(brown, [(0.8, 0, 2.62), (1.5, 0, 4.56), (1.42, 0, 4.62), (0.7, 0, 2.74)], [[0, 1, 2, 3], [3, 2, 1, 0]])   # the mane
+    for s in (-1, 1):
+        K.box(BLACK, (0.035, 0.015, 0.035), (1.7, s * 0.11, 4.56))
+        K.add(cream, [(1.52, s * 0.08, 4.6), (1.46, s * 0.24, 4.66), (1.58, s * 0.12, 4.58)], [[0, 1, 2], [2, 1, 0]])
+        K.tube([coat, brown], [(1.6, s * 0.05, 4.6), (1.58, s * 0.05, 4.78), (1.58, s * 0.05, 4.84)], [0.025, 0.022, 0.035], n=3)
+        for x, top, z in ((0.62, 0.15, 2.0), (-0.72, 0.17, 1.85)):
+            K.tube([coat, coat, cream, brown], [(x, s * 0.2, z), (x + 0.02, s * 0.2, 1.1), (x, s * 0.2, 1.0), (x + 0.01, s * 0.2, 0.1),
+                                                (x + 0.03, s * 0.2, 0.0)],
+                   [(top, 0.11), 0.075, 0.085, 0.055, 0.08], n=4, up=(1, 0, 0), caps=(False, True))
+    K.tube([coat, brown], [(-0.93, 0, 2.0), (-1.05, 0, 1.5), (-1.04, 0, 1.05)], [0.035, 0.025, 0.05], n=3)
+    save("giraffe")
+
+
+def elephant():
+    """An elephant standing, facing +X: big ears, a trunk hanging, tusks."""
+    grey = lit("#8f8c88", top=1.1, side=1.0, under=0.74)
+    pale = lit("#a09c96", top=1.08, side=1.0, under=0.78)
+    ivory = lit("#ece4cc", top=1.05, side=1.0, under=0.85)
+    K.tube(grey, [(-1.55, 0, 1.95), (-1.4, 0, 2.0), (-0.9, 0, 2.08), (-0.2, 0, 2.12), (0.5, 0, 2.1), (1.0, 0, 2.05), (1.3, 0, 2.05)],
+           [(0.4, 0.3), (0.85, 0.7), (1.0, 0.85), (1.02, 0.88), (1.0, 0.84), (0.85, 0.7), (0.5, 0.45)], n=8, up=(0, 0, 1),
+           phase=math.pi / 8)
+    K.blob(grey, 0.78, (1.6, 0, 2.5), subdiv=1, scale=(0.95, 0.85, 1.1), lumps=0.04, seed=9600)
+    K.tube([grey, grey, grey, pale], [(2.05, 0, 2.3), (2.4, 0, 1.75), (2.45, 0, 1.0), (2.4, 0, 0.45), (2.55, 0, 0.22)],
+           [(0.3, 0.27), (0.22, 0.2), (0.16, 0.15), (0.11, 0.11), (0.09, 0.09)], n=6, up=(1, 0, 0))
+    for s in (-1, 1):
+        K.box(BLACK, (0.04, 0.02, 0.04), (2.05, s * 0.5, 2.62))
+        K.add(lambda c, n, s=s: tone("#8f8c88", 1.02 if n.x > 0 else 0.84),
+              [(1.5, s * 0.6, 3.05), (0.95, s * 1.3, 3.15), (0.55, s * 1.45, 2.5), (0.85, s * 1.2, 1.65), (1.45, s * 0.62, 1.95)],
+              [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0]])                                                              # an ear
+        K.tube(ivory, [(1.95, s * 0.3, 1.95), (2.45, s * 0.36, 1.5), (2.85, s * 0.3, 1.62)], [0.075, 0.06, 0.0], n=4)
+        for x in (0.75, -0.95):
+            K.tube([grey, pale], [(x, s * 0.48, 1.6), (x, s * 0.48, 0.22), (x + 0.02, s * 0.48, 0.0)], [0.34, 0.27, 0.3], n=6,
+                   caps=(False, True))
+    K.tube([grey, dark("#3a3836")], [(-1.55, 0, 2.1), (-1.72, 0, 1.5), (-1.7, 0, 1.0)], [0.05, 0.035, 0.06], n=3)
+    save("elephant")
+
+
 def main():
     reset_scene()
     for i in range(3):
@@ -679,11 +907,11 @@ def main():
     for i in range(2):
         for far in (False, True):
             date_palm(i, far), dry_grass(i, far)
-            tree_fern(i, far), hibiscus(i, far), kapok(i, far), ground_fern(i, far)
+            tree_fern(i, far), hibiscus(i, far), kapok(i, far), ground_fern(i, far), sav_grass(i, far)
     for i in range(3):
         for far in (False, True):
-            lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far)
-    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist):
+            lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
+    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant):
         build()
 
 

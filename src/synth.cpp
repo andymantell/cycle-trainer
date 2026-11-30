@@ -237,12 +237,13 @@ const Bed kBeds[] = {
     {0.70f, 600, 0.85f, 0.18f, 820, 0, 0, 0, 0.12f, 0.22f, 0.08f},  // Dunes: a hot wind, sand hissing over the crests
     {0.40f, 520, 0.5f, 0.0f, 600, 0.14f, 0.75f, 0, 0, 0.2f, 0.1f},  // Volcanic island: surf, palms, steam hissing from the vents
     {0.22f, 480, 0.4f, 0.0f, 600, 0.5f, 0, 0.3f, 0.22f, 0.4f, 0.15f},  // Rainforest: falling water, dripping leaves, insects
+    {0.42f, 430, 0.5f, 0.0f, 600, 0, 0, 0.5f, 0.4f, 0.12f, 0},      // Savanna: warm wind in dry grass, insects
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
 enum class Call {
   Songbird, Robin, Skylark, Swallow, Crow, Raven, Woodpecker, Cowbells, Chough, Hawk, Gull, ChurchBell,
-  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey
+  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey, Dove, Lion
 };
 struct Caller {
   Call call;
@@ -260,6 +261,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Hawk, 34}, {Call::Raven, 48}},                                              // Dunes: next to nothing
     {{Call::Gull, 10}, {Call::Songbird, 9}, {Call::BoatHorn, 95}},                      // Volcanic island
     {{Call::Songbird, 5}, {Call::Parrot, 9}, {Call::Robin, 8}, {Call::Monkey, 26}, {Call::Woodpecker, 34}},  // Rainforest
+    {{Call::Dove, 7}, {Call::Songbird, 11}, {Call::Hawk, 32}, {Call::Lion, 70}},  // Savanna
 };
 
 }  // namespace
@@ -506,6 +508,46 @@ struct Engine::State {
           n.echo = true;
           add(far(n, d));
           t += n.hold + r.r(0.12f, 0.3f);
+        }
+        break;
+      }
+      case Call::Dove: {
+        // A dove in an acacia: a soft three-note coo, over and over.
+        float pan = r.r(-0.8f, 0.8f), d = r.r(0.1f, 0.5f), f = r.r(430, 520), t = 0;
+        for (int rep = r.ri(2, 4); rep > 0; rep--) {
+          const float len[3] = {0.16f, 0.34f, 0.2f}, pitch[3] = {1.0f, 1.12f, 0.94f};
+          for (int k = 0; k < 3; k++) {
+            Note n;
+            n.delay = t;
+            n.freq = f * pitch[k];
+            n.attack = 0.04f, n.hold = len[k], n.release = 0.08f;
+            n.vibHz = 22, n.vib = 0.012f;
+            n.tone = 1400;
+            n.gain = 0.05f, n.pan = pan;
+            add(far(n, d));
+            t += len[k] + 0.14f;
+          }
+          t += r.r(0.25f, 0.5f);
+        }
+        break;
+      }
+      case Call::Lion: {
+        // A lion, a very long way off: a few low grunts dying away.
+        float pan = r.r(-0.9f, 0.9f), t = 0, g = 0.06f;
+        for (int i = r.ri(3, 6); i > 0; i--) {
+          Note n;
+          n.shape = Shape::Saw;
+          n.delay = t;
+          n.freq = r.r(70, 86);
+          n.attack = 0.12f, n.hold = r.r(0.35f, 0.6f), n.release = 0.3f;
+          n.glide = -0.35f;
+          n.amHz = 24, n.am = 0.5f;
+          n.tone = 260;
+          n.gain = g, n.pan = pan;
+          n.echo = true;
+          add(far(n, 0.95f));
+          t += n.hold + r.r(0.5f, 0.9f);
+          g *= 0.8f;
         }
         break;
       }

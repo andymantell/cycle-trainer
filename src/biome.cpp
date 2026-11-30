@@ -214,8 +214,34 @@ Biome rainforest() {
   return b;
 }
 
+// Savanna: a wide plain of gold grass under a big sky, flat-topped
+// acacias dotted across it, granite kopjes, red earth, and herds grazing
+// a long way off.
+Biome savanna() {
+  Biome b = alpine();
+  b.id = BiomeId::Savanna, b.name = "Savanna", b.key = "savanna";
+  b.grassA = hex(0xcdb968), b.grassB = hex(0xbfa95a), b.grassDark = hex(0xa8934e), b.meadow = hex(0xd9c878);
+  b.turf = hex(0xb39a58), b.rockA = hex(0xa8947a), b.rockB = hex(0x8f7c66), b.sand = hex(0xc98a5a);
+  b.verge = hex(0xc0825a), b.snow = hex(0xe6dcc0);
+  b.strata[0] = hex(0xb09a7c), b.strata[1] = hex(0x9c866c), b.strata[2] = hex(0xbfa888), b.strata[3] = hex(0x8a7660);
+  b.waterTop = hex(0x6fa3a8);
+  b.relief = 0.3f, b.mountains = 0.22f, b.lakes = 0.6f;
+  b.snowLine = 3000, b.treeLine = 900;
+  b.trees = {"acacia", 3}, b.highTrees = {"acacia", 3}, b.forest = 0.13f;
+  b.rocks = {"kopje", 3}, b.cover = {"savgrass", 2}, b.house = {"rondavel", 0}, b.animal = {};
+  b.clouds = 9;
+  b.trailDirt = hex(0xb5683c), b.trailWorn = hex(0xcf8656);
+  b.light.sunDir = {-0.62f, 0.5f, -0.6f};
+  b.light.sunColor = {1.6f, 1.38f, 1.0f};
+  b.light.skyColor = {0.5f, 0.56f, 0.66f};
+  b.light.groundColor = {0.36f, 0.3f, 0.2f};
+  b.light.skyTop = {96, 150, 214, 255}, b.light.skyHorizon = {240, 226, 190, 255};
+  b.light.haze = 1.35f;
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna()};
   return t;
 }
 
@@ -281,6 +307,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Obsidian Ridge", "Ash Col"},
       {"Toucan Ridge", "Cloud Forest Road", "Jaguar Pass", "Mist Falls Climb", "Orchid Hill", "Howler Gap",
        "Canopy Col", "Liana Rise"},
+      {"Acacia Rise", "Kopje Road", "Baobab Hill", "Lion Rock", "Zebra Crossing Climb", "Red Earth Rise",
+       "Giraffe Gap", "Waterhole Hill"},
   };
   if (id == BiomeId::Alpine) return "";
   return kNames[int(id)][seed % 8];

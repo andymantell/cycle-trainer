@@ -29,6 +29,7 @@ struct Scenery {
     Vector3 top, foot;
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
+  std::vector<Vector3> herds;  // where each herd of animals grazes (savanna)
   std::map<std::string, int> placed;  // how many of each model stand on the stage (a "_far" twin counts as its own)
   // On a trail: the trees within a few metres of it (where each stands and
   // how far out it reaches below head height), and how many ferns, tufts,
