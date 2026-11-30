@@ -113,7 +113,7 @@ int budget(const std::string& n) {
   if (starts("fan_")) return 400;
   if (starts("barrier") || starts("bermboard") || starts("trailpost_") || starts("trail_warn")) return 130;
   if (starts("obst_")) return 700;  // a trail's obstacles: a dozen to a stage
-  if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern"})) return 260;
+  if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   return 2500;  // houses, the camper, the summit arch, bike and rider parts: a handful to a stage
 }

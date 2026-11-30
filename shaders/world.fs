@@ -22,6 +22,7 @@ uniform float time;
 uniform float ghost;  // > 0 while drawing the ghost rider: how solid it is
 uniform vec4 peek;    // xyz: the rider; w: metres (0: off). See below.
 uniform float smoothShade;  // 1 while drawing land that has a normal per vertex
+uniform float glow;         // night: how much of their own light the brightest colours give
 
 out vec4 finalColor;
 
@@ -111,6 +112,13 @@ void main() {
   // A soft rim on the side away from the sun, so silhouettes read.
   float rim = pow(1.0 - max(dot(n, normalize(toCam)), 0.0), 3.0);
   col += albedo * skyColor * rim * 0.35;
+
+  // At night the brightest colours are lights: neon, lit windows, lamps,
+  // the paint on the road in a headlamp. They shine whatever the moon does.
+  if (glow > 0.0) {
+    float bright = max(max(fragColor.r, fragColor.g), fragColor.b);
+    col += albedo * glow * 1.8 * smoothstep(0.86, 0.97, bright);
+  }
 
   // The ghost: pale and see-through, with a glow round its edges.
   float alpha = 1.0;

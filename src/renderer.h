@@ -15,6 +15,7 @@ struct Light {
   Vector3 groundColor = {0.30f, 0.26f, 0.20f};
   Color skyTop = {118, 170, 222, 255}, skyHorizon = {226, 236, 238, 255};
   float haze = 1;  // how thick the air is: 2 brings the distance haze in to half as far
+  float glow = 0;  // night: this much of their own light from the brightest colours (signs, windows, lamps, road paint)
 };
 
 struct Lens {
@@ -68,6 +69,6 @@ class Renderer {
   RenderTexture2D shadow_{}, scene_{}, halfA_{}, halfB_{};
   int shadowSize_ = 2048;
   int locLightVP_ = -1, locSunDir_, locSunColor_, locSky_, locGround_, locFog_, locFogStart_, locFogEnd_, locCam_,
-      locShadowTexel_, locBias_, locWater_, locSmooth_, locGhost_, locPeek_, locTime_, locDepthTime_, locHorizon_;
+      locShadowTexel_, locGlow_, locBias_, locWater_, locSmooth_, locGhost_, locPeek_, locTime_, locDepthTime_, locHorizon_;
   int locStep_, locTexel_, locFocus_, locBand_, locFade_, locBlurTex_;
 };

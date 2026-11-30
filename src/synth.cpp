@@ -241,12 +241,13 @@ const Bed kBeds[] = {
     {0.5f, 500, 0.5f, 0.05f, 650, 0.25f, 0.3f, 0, 0, 0.1f, 0.3f},  // Fjords: wind off the water, lapping waves, falls
     {0.24f, 520, 0.45f, 0.0f, 600, 0, 0, 0.7f, 0.12f, 0.06f, 0.08f},  // Provence: cicadas loud in the heat, a light mistral
     {0.32f, 480, 0.4f, 0.0f, 600, 0.4f, 0, 0, 0, 0.28f, 0.2f},  // Cherry blossom valley: a river, a breeze in the blossom
+    {0.36f, 210, 0.25f, 0.0f, 600, 0, 0, 0, 0.1f, 0, 0.3f},      // Neon city: the city's low hum, echoes off the buildings
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
 enum class Call {
   Songbird, Robin, Skylark, Swallow, Crow, Raven, Woodpecker, Cowbells, Chough, Hawk, Gull, ChurchBell,
-  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey, Dove, Lion, Warbler, TempleBell
+  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey, Dove, Lion, Warbler, TempleBell, CarHorn, Siren
 };
 struct Caller {
   Call call;
@@ -268,6 +269,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Gull, 9}, {Call::Raven, 22}, {Call::Songbird, 12}, {Call::Sheep, 18}, {Call::BoatHorn, 60}},  // Fjords
     {{Call::Swallow, 7}, {Call::Dove, 13}, {Call::Songbird, 14}, {Call::Sheep, 34}, {Call::ChurchBell, 50}},  // Provence
     {{Call::Warbler, 9}, {Call::Songbird, 8}, {Call::Crow, 30}, {Call::TempleBell, 48}},  // Cherry blossom valley
+    {{Call::CarHorn, 15}, {Call::Siren, 50}, {Call::BoatHorn, 110}},  // Neon city
 };
 
 }  // namespace
@@ -570,6 +572,40 @@ struct Engine::State {
         n.attack = 0.01f, n.hold = 9, n.release = 1.5f, n.decay = 3.2f;
         n.gain = 0.12f, n.pan = r.r(-0.5f, 0.5f), n.echo = true;
         add(far(n, 0.75f));
+        break;
+      }
+      case Call::CarHorn: {
+        // A car horn a few streets away: one or two short notes.
+        float pan = r.r(-0.9f, 0.9f), d = r.r(0.5f, 0.9f), f = r.r(380, 460), t = 0;
+        for (int i = r.ri(1, 2); i > 0; i--) {
+          for (float ratio : {1.0f, 1.26f}) {
+            Note n;
+            n.shape = Shape::Saw;
+            n.delay = t;
+            n.freq = f * ratio;
+            n.attack = 0.01f, n.hold = r.r(0.12f, 0.4f), n.release = 0.05f;
+            n.tone = 1800;
+            n.gain = 0.035f, n.pan = pan, n.echo = true;
+            add(far(n, d));
+          }
+          t += r.r(0.35f, 0.6f);
+        }
+        break;
+      }
+      case Call::Siren: {
+        // A siren crossing the city, far off: two notes turn about, fading.
+        float pan = r.r(-0.9f, 0.9f), t = 0, g = 0.04f;
+        float dp = pan > 0 ? -0.15f : 0.15f;
+        for (int i = r.ri(6, 10); i > 0; i--) {
+          Note n;
+          n.delay = t;
+          n.freq = i % 2 ? 660.0f : 880.0f;
+          n.attack = 0.03f, n.hold = 0.5f, n.release = 0.04f;
+          n.tone = 2400;
+          n.gain = g, n.pan = pan, n.echo = true;
+          add(far(n, 0.9f));
+          t += 0.56f, pan += dp, g *= 0.9f;
+        }
         break;
       }
       case Call::Lion: {
