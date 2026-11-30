@@ -31,6 +31,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Moor    */ {0, 2.0f, 1.5f, 2.0f, 0.5f, 1.0f},
       /* Dunes   */ {0, 1.5f, 0.8f, 3.0f, 0.0f, 1.2f},  // along the crests; a wadi now and then
       /* Volcano */ {0, 3.0f, 0.0f, 1.5f, 2.5f, 1.5f},  // corniches over black beaches, jungle
+      /* Rainfor.*/ {0, 2.5f, 2.5f, 0.6f, 3.0f, 1.0f},  // under the canopy; cliffs for the falls
   };
   return kW[std::clamp(int(biome), 0, kBiomeCount - 1)][std::clamp(int(s), 0, kSettings - 1)];
 }

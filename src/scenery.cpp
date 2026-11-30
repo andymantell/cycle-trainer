@@ -385,6 +385,18 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       }
       break;
     }
+    case BiomeId::Rainforest: {
+      // Macaws on their perches by the road.
+      for (float s = 90 + 200 * u(rng); s < c.length - 30; s += 260 + 420 * u(rng)) {
+        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+        Vector3 q = beside(s, side, hw + 2.5f + 3 * u(rng));
+        if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 2) || t.form.bridgeAt(s, 6)) continue;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < t.waterY + 0.6f) continue;
+        put("macaw", place({p.x, p.y - 0.1f, p.z}, faceYaw(Vector3Scale(road.at(s).right, -side)) + (u(rng) - 0.5f) * 1.2f, 1.0f + 0.3f * u(rng)), p);
+      }
+      break;
+    }
     case BiomeId::Dunes: {
       // Wells by the road, each with its grove of date palms and a tent or
       // two: the only shade there is.
@@ -433,6 +445,82 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
   }
+}
+
+// Waterfalls: wherever the ground by the road is steep and high enough,
+// water comes down it, white at its edges, into a pool with mist over it.
+// Each follows the slope from the top of the steep ground straight down.
+std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
+  std::mt19937 rng(seed + 631);
+  std::uniform_real_distribution<float> u(0, 1);
+  const float hw = road.width / 2;
+  const Color foam = hex(0xf2f7f6), fall = mix3(B.waterTop, hex(0xeaf6f6), 0.62f);
+  std::vector<Scenery::Fall> made;
+  for (float s = 60 + 80 * u(rng); s < c.length - 30; s += 22) {
+    RoadPoint rp = road.at(s);
+    if (t.form.bridgeAt(s, 25)) continue;
+    bool done = false;
+    for (float side : {-1.0f, 1.0f}) {
+      for (float off = hw + 9; off < hw + 75 && !done; off += 5) {
+        Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
+        if (!t.inside(q.x, q.z, 8) || t.normalAt(q.x, q.z).y > 0.74f || t.gullyAt(q.x, q.z) > 0.05f) continue;
+        // Up to the top of the steep ground, then down it.
+        Vector3 p{q.x, 0, q.z};
+        for (int k = 0; k < 24; k++) {
+          Vector3 n = t.normalAt(p.x, p.z);
+          float len = std::hypot(n.x, n.z);
+          if (n.y > 0.8f || len < 1e-4f || !t.inside(p.x - 1.5f * n.x / len, p.z - 1.5f * n.z / len, 6)) break;
+          p.x -= 1.5f * n.x / len, p.z -= 1.5f * n.z / len;
+        }
+        std::vector<Vector3> path;
+        Vector3 dir0{};
+        for (int k = 0; k < 70; k++) {
+          Vector3 n = t.normalAt(p.x, p.z);
+          float len = std::hypot(n.x, n.z);
+          p.y = t.heightAt(p.x, p.z);
+          path.push_back(p);
+          if (k == 2) dir0 = {n.x / std::max(len, 1e-4f), 0, n.z / std::max(len, 1e-4f)};
+          if ((k > 2 && n.y > 0.93f) || len < 1e-4f || p.y < t.waterY + 0.4f || t.roadDistAt(p.x, p.z) < hw + 3.2f) break;
+          p.x += 1.5f * n.x / len, p.z += 1.5f * n.z / len;
+          if (!t.inside(p.x, p.z, 4)) break;
+        }
+        if (path.size() < 6 || path.front().y - path.back().y < 9) continue;
+        // The ribbon: three strips across, lifted clear of the rock, widening as it falls.
+        const Vector3 across{-dir0.z, 0, dir0.x};
+        auto at = [&](size_t i, float o) {
+          float w = 1.0f + 0.9f * float(i) / float(path.size());
+          Vector3 v = Vector3Add(path[i], Vector3Scale(across, o * w));
+          float y = t.heightAt(v.x, v.z);
+          for (float d : {-1.3f, 1.3f}) y = std::max({y, t.heightAt(v.x + d, v.z), t.heightAt(v.x, v.z + d)});
+          v.y = std::max(y, path[i].y) + 0.45f;
+          return v;
+        };
+        for (size_t i = 0; i + 1 < path.size(); i++) {
+          Soup piece;
+          float var = (i % 2 ? 0.97f : 1.03f);
+          piece.quad(at(i, -1), at(i + 1, -1), at(i + 1, -0.4f), at(i, -0.4f), shade(foam, var));
+          piece.quad(at(i, -0.4f), at(i + 1, -0.4f), at(i + 1, 0.4f), at(i, 0.4f), shade(fall, var));
+          piece.quad(at(i, 0.4f), at(i + 1, 0.4f), at(i + 1, 1), at(i, 1), shade(foam, 2 - var));
+          putBoth(soup, path[i], piece);
+        }
+        // The pool it falls into, and the mist off it.
+        Vector3 foot = path.back();
+        foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
+        Soup pool;
+        for (int k = 0; k < 8; k++) {
+          float a0 = float(k) * 0.7854f, a1 = float(k + 1) * 0.7854f;
+          pool.tri(foot, {foot.x + 3.6f * std::cos(a1), foot.y, foot.z + 3.6f * std::sin(a1)},
+                   {foot.x + 3.6f * std::cos(a0), foot.y, foot.z + 3.6f * std::sin(a0)}, k % 2 ? foam : B.waterTop);
+        }
+        putBoth(soup, foot, pool);
+        putModel(soup, "mist", place(foot, u(rng) * 6.283f, 1.5f + 0.8f * u(rng)), foot, 1, true);
+        made.push_back({path.front(), foot}), done = true;
+      }
+      if (done) break;
+    }
+    if (done) s += 140 + 160 * u(rng);
+  }
+  return made;
 }
 
 // Trail-centre furniture: a trailhead board, waymarkers in the trail's
@@ -713,6 +801,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     std::string kind;
     if (B.id == BiomeId::Alpine)
       kind = lowland && r < 0.35f ? "tree_" + std::to_string(int(r * 10) % 3) : "pine_" + std::to_string(int(r * 97) % 3);
+    else if (B.id == BiomeId::Rainforest)  // a giant here and there, standing through the canopy
+      kind = r < 0.09f ? B.highTrees.pick(std::fmod(r * 13, 1.0f)) : B.trees.pick(std::fmod(r * 7, 1.0f));
     else if (B.id == BiomeId::Coast)
       kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     else
@@ -759,6 +849,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
+      // A closed canopy looks the same from far off with fewer, wider crowns: it keeps the jungle inside the budget.
+      if (B.id == BiomeId::Rainforest && t.roadDistAt(px, pz) >= hw + kFullDetail) {
+        if (hash01(ix, iz, seed + 41) > 0.55f) continue;
+        sc *= 1.3f;
+      }
       plant(p, r, sc, lod);
     }
 
@@ -866,8 +961,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
       // Other biomes: their own ground cover, thicker for heather and scrub,
       // sparse for the odd things (toadstools, sledges, hay bales).
-      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram";
-      float want = carpet ? 0.015f + 0.08f * verge + (B.heath ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
+      const bool ferns = B.cover.name == "junglefern";
+      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns;
+      float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
@@ -994,6 +1090,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   biomeExtras(c, road, t, B, soup, seed);
+  if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
 

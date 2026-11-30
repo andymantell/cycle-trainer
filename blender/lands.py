@@ -502,6 +502,175 @@ def outrigger():
     save("outrigger")
 
 
+# ---------------------------------------------------------------- rainforest
+
+JUNGLE = [["#2f7a3a", "#3c8c44", "#286a34"], ["#3f9048", "#4ea352", "#33803e"], ["#357f52", "#429260", "#2c6f46"]]
+JUNGLE_BARK = "#6a5a48"
+
+
+def jungle_tree(i, far=False):
+    """A forest tree grown up to the light: a tall bare trunk, its leaves in
+    flat layers at the top, lianas hanging from the boughs."""
+    h = [8.5, 10.0, 7.2][i]
+    cols = JUNGLE[i]
+    crowns = [[(0, 0, h, 2.5, (1.25, 1.15, 0.5), 2), (1.7, 0.6, h - 1.5, 1.6, (1.2, 1.0, 0.45), 1),
+               (-1.5, -0.9, h - 2.3, 1.5, (1.1, 1.2, 0.45), 1), (-0.4, 1.7, h - 1.0, 1.3, (1.1, 1.0, 0.5), 1)],
+              [(0.2, 0, h, 2.8, (1.2, 1.3, 0.45), 2), (-1.9, 0.5, h - 1.8, 1.7, (1.2, 1.0, 0.45), 1),
+               (1.6, -1.2, h - 2.6, 1.6, (1.0, 1.2, 0.5), 1)],
+              [(0, 0, h, 2.3, (1.3, 1.2, 0.55), 2), (1.5, 1.0, h - 1.4, 1.5, (1.1, 1.1, 0.5), 1),
+               (-1.6, 0.3, h - 2.0, 1.4, (1.2, 1.0, 0.45), 1), (0.3, -1.6, h - 2.8, 1.2, (1.0, 1.1, 0.5), 1)]][i]
+    if far:
+        K.tube(tone(JUNGLE_BARK, 0.9), [(0, 0, 0), (0, 0, h - 1.5)], [0.24, 0.14], n=3, caps=(False, False))
+        K.blob(lit(cols[0], top=1.1, under=0.72), 3.0, (0, 0, h - 0.6), subdiv=1, scale=(1.3, 1.25, 0.55), lumps=0.1, seed=8000 + i)
+        return save("jungle_%d_far" % i)
+    K.broadleaf(cols, JUNGLE_BARK, crowns, h - 1.6, seed=8010 + 10 * i, lean=0.25 if i != 1 else -0.2, lumps=0.14)
+    vine = lit("#4a7a3a", top=1.1, under=0.8)
+    for k, (x, y, z, r, sc, d) in enumerate(crowns[1:3]):   # lianas
+        K.tube(vine, [(x * 0.9, y * 0.9, z - r * 0.3), (x * 0.95, y * 0.9 + 0.15, z - 3.0), (x * 0.8, y * 0.85, max(0.5, z - 5.2 - k))],
+               [0.035, 0.03, 0.02], n=3, caps=(False, False))
+    save("jungle_%d" % i)
+
+
+def kapok(i, far=False):
+    """A forest giant standing through the canopy: plank buttresses at its
+    foot, a pale smooth trunk, a wide flat umbrella of a crown."""
+    h = 15.5 if i == 0 else 13.0
+    bark = "#a39a88"
+    leaf = ["#3a8a44", "#4a9c4e", "#2f7a3c"] if i == 0 else ["#4a9450", "#5aa65a", "#3c8446"]
+    if far:
+        K.tube(tone(bark, 0.92), [(0, 0, 0), (0, 0, h - 2)], [0.5, 0.26], n=3, caps=(False, False))
+        K.blob(lit(leaf[0], top=1.1, under=0.7), 4.6, (0, 0, h - 0.4), subdiv=1, scale=(1.25, 1.2, 0.36), lumps=0.1, seed=8100 + i)
+        return save("kapok_%d_far" % i)
+    trunk = lit(bark, top=1.1, side=1.0, under=0.75)
+    K.tube(trunk, [(0, 0, 0), (0.1, 0, h * 0.4), (0, 0.1, h * 0.75), (0, 0, h - 1.6)], [0.62, 0.46, 0.36, 0.26], n=6, caps=(False, False))
+    for k in range(5):  # buttresses
+        a = k * 2 * math.pi / 5 + 0.3 * i
+        c, s = math.cos(a), math.sin(a)
+        K.add(lit(tone(bark, 0.95 if k % 2 else 1.04), top=1.1, under=0.8),
+              [(0.5 * c, 0.5 * s, 0), (1.7 * c, 1.7 * s, -0.1), (0.42 * c, 0.42 * s, 2.6), (0.95 * c - 0.1 * s, 0.95 * s + 0.1 * c, 0.7)],
+              [[0, 1, 3], [3, 1, 2], [0, 3, 2]])
+    spread = [(3.4, 0.6), (-2.6, 2.4), (-1.2, -3.3)] if i == 0 else [(3.0, -0.6), (-3.0, 1.2), (0.2, 3.1)]
+    K.blob(dappled(leaf, 8110 + i, top=1.14, under=0.66), 3.3, (0, 0, h), subdiv=2, scale=(1.3, 1.25, 0.34), lumps=0.12, seed=8120 + i)
+    for k, (x, y) in enumerate(spread):
+        z = h - 0.9 - 0.4 * (k % 2)
+        K.tube(trunk, [(0, 0, h - 2.2), (x * 0.55, y * 0.55, z - 0.7), (x, y, z - 0.2)], [0.17, 0.11, 0.05], n=3, caps=(False, False))
+        K.blob(dappled(leaf, 8130 + 10 * i + k, top=1.14, under=0.66), 2.1, (x, y, z), subdiv=1, scale=(1.25, 1.2, 0.36), lumps=0.14,
+               seed=8140 + 10 * i + k)
+    save("kapok_%d" % i)
+
+
+def ground_fern(i, far=False):
+    """A fern of the forest floor, fronds arching out all round."""
+    cols = ["#3f9a48", "#52ad52", "#2f8440"] if i == 0 else ["#4aa052", "#62b65c", "#378a44"]
+    if far:
+        for k in range(3):
+            a = k * 2.1 + i
+            blade(cols[k], (0.05 * math.cos(a), 0.05 * math.sin(a), 0), (1.1 * math.cos(a), 1.1 * math.sin(a), 0.55), 0.6,
+                  bend=(0, 0, 0.3))
+        return save("junglefern_%d_far" % i)
+    rng = random.Random(8200 + i)
+    n = 7 if i == 0 else 6
+    for k in range(n):
+        a = k * 2 * math.pi / n + rng.uniform(-0.2, 0.2)
+        frond(cols[k % 3], (0, 0, 0.08), a, rng.uniform(1.1, 1.5), rng.uniform(1.1, 1.5), 0.04, 0.22)
+    if i == 1:  # a new frond uncurling
+        K.tube(lit("#8fbf5a", top=1.15), [(0, 0, 0), (0.03, 0, 0.5), (0.12, 0, 0.66), (0.18, 0, 0.56)], [0.03, 0.028, 0.025, 0.035], n=3)
+    save("junglefern_%d" % i)
+
+
+def moss_rock(i, far=False):
+    """A boulder of the wet forest: grey stone, green with moss wherever it
+    faces the sky."""
+    def paint(centre, normal):
+        if normal.z > 0.42:
+            return tone(["#5f9a48", "#6fa852", "#528a42"][int(abs(centre.x * 5 + centre.y * 7)) % 3], 1.0 + 0.12 * normal.z)
+        return tone(["#7a7e74", "#6c7068", "#868a7e"][int(abs(centre.x * 3 + centre.z * 11)) % 3], 0.98 + 0.25 * normal.z)
+    sc = [(1.3, 1.05, 0.8), (1.0, 1.2, 1.05), (1.55, 1.0, 0.6)][i]
+    if far:
+        K.blob(paint, 1.0, (0, 0, 0.22), subdiv=1, scale=sc, lumps=0.1, seed=8300 + i, floor=0, chops=5, chop_depth=(0.6, 0.9))
+        return save("mossrock_%d_far" % i)
+    K.blob(paint, 1.0, (0, 0, 0.22), subdiv=2, scale=sc, lumps=0.06, seed=8300 + i, floor=0, chops=5, chop_depth=(0.6, 0.9))
+    K.blob(paint, 0.45, (1.0 * sc[0], 0.35, 0.1), subdiv=1, scale=(1.1, 1.0, 0.8), lumps=0.1, seed=8310 + i, floor=0, chops=3)
+    for k in range(3):  # a fern growing out of a crack
+        a = 0.6 + 2.0 * k
+        frond("#52ad52", (-0.5 * sc[0], 0.3, 0.55 * sc[2]), a, 0.7, 0.4, 0.3, 0.14, segs=2)
+    save("mossrock_%d" % i)
+
+
+def longhouse():
+    """A longhouse on posts above the wet ground: plank walls, a steep
+    palm-leaf roof, a veranda along the front with a ladder up to it,
+    washing on a line, a dugout canoe underneath."""
+    plank = dappled(["#8a6238", "#7a5632", "#96703f"], 8400, top=1.1, under=0.72)
+    post = lit("#5a4028", top=1.15, side=1.0, under=0.75)
+    leafroof = dappled(["#7a8a4a", "#8c9a56", "#6a7a40", "#9a9a5c"], 8401, top=1.1, under=0.6)
+    lx, ly, floor = 9.0, 4.2, 1.5
+    for x in (-4.1, -2.05, 0, 2.05, 4.1):
+        for y in (-3.4, -1.9, 1.9):
+            K.tube(post, [(x, y, 0), (x, y, floor)], 0.1, n=5, caps=(False, False))
+    K.box(plank, (lx + 0.3, ly + 1.9, 0.16), (0, -0.85, floor))                    # the floor runs out under the veranda
+    ridge = K.gable_house(plank, leafroof, (lx, ly), 2.3, 42, eave=1.9, verge=0.7, roof_thick=0.22, base=floor + 0.08,
+                          under=tone("#5a4028", 0.9))
+    K.box(lit("#8c9a56", top=1.15, under=0.7), (lx + 1.5, 0.4, 0.22), (0, 0, ridge + 0.2))
+    for x in (-3.0, 0.2, 3.0):
+        door(x, -ly / 2 - 0.02, floor + 0.08, 0.85, 1.8, "#3f6f5a", frame="#5a4028")
+    for x in (-1.4, 1.6):
+        K.window(x, -ly / 2 - 0.02, floor + 1.25, w=0.8, h=0.75, frame="#c9b48a", shutters="#3f6f5a")
+    # The veranda's rail and its posts up to the eave.
+    for x in (-4.4, -2.2, 2.2, 4.4):
+        K.tube(post, [(x, -3.75, floor), (x, -3.75, floor + 2.2)], 0.07, n=4)
+    for a, b in ((-4.4, -0.9), (0.9, 4.4)):
+        K.tube(post, [(a, -3.75, floor + 0.85), (b, -3.75, floor + 0.85)], 0.045, n=4)
+    for s in (-1, 1):  # the ladder
+        K.tube(post, [(s * 0.55, -3.8, floor), (s * 0.55, -4.9, 0)], 0.05, n=4)
+    for k in range(5):
+        t = (k + 0.7) / 5.6
+        K.tube(post, [(-0.55, -3.8 - 1.1 * t, floor * (1 - t)), (0.55, -3.8 - 1.1 * t, floor * (1 - t))], 0.035, n=3)
+    # Washing between two of the veranda's posts.
+    K.tube("#d9c7a5", [(2.2, -3.75, floor + 1.9), (4.4, -3.75, floor + 1.9)], 0.012, n=3, caps=(False, False))
+    for k, (c, w, hgt) in enumerate([("#d8433b", 0.5, 0.7), ("#f2c230", 0.4, 0.5), ("#e8e2d0", 0.6, 0.8), ("#3f8fb0", 0.45, 0.6)]):
+        x = 2.55 + 0.5 * k
+        K.add(lit(c, top=1.0, under=0.85), [(x - w / 2, -3.76, floor + 1.9), (x + w / 2, -3.76, floor + 1.9),
+                                            (x + w / 2, -3.78, floor + 1.9 - hgt), (x - w / 2, -3.78, floor + 1.9 - hgt)],
+              [[0, 1, 2, 3], [3, 2, 1, 0]])
+    # The dugout under the floor.
+    hull = lit("#6b4a2b", top=1.15, side=1.0, under=0.7)
+    K.tube([hull] * 4, [(-3.6, 0.4, 0.5), (-2.9, 0.4, 0.3), (-1.0, 0.4, 0.24), (0.9, 0.4, 0.3), (1.6, 0.4, 0.5)],
+           [(0.0, 0.0), (0.2, 0.26), (0.25, 0.34), (0.2, 0.26), (0.0, 0.0)], n=6, up=(0, 0, 1), phase=math.pi / 6)
+    save("longhouse")
+
+
+def macaw():
+    """A scarlet macaw on a dead stump: red, with yellow and blue in its
+    wings and a long tail."""
+    stump = lit("#6a5a48", top=1.2, side=1.0, under=0.75)
+    K.tube(stump, [(0, 0, 0), (0.03, 0, 0.8), (0, 0.02, 1.45)], [0.17, 0.12, 0.09], n=5)
+    K.tube(stump, [(0, 0, 1.15), (0.3, 0.05, 1.5), (0.42, 0.05, 1.55)], [0.05, 0.035, 0.03], n=4)
+    red = lit("#d6322c", top=1.1, side=1.0, under=0.78)
+    with K.group(loc=(0.32, 0.05, 1.56)):
+        K.tube(red, [(0.02, 0, 0.04), (0.0, 0, 0.2), (0.03, 0, 0.36), (0.06, 0, 0.44)], [(0.05, 0.05), (0.085, 0.075), (0.07, 0.065), (0.055, 0.055)],
+               n=6, up=(1, 0, 0))                                                                            # body up to the head
+        K.blob(lit("#f4efe6"), 0.035, (0.09, 0, 0.44), subdiv=1, scale=(0.5, 1.25, 1.0))                     # the bare white face
+        K.tube(dark("#2c2a2c"), [(0.1, 0, 0.45), (0.16, 0, 0.42), (0.15, 0, 0.36)], [0.03, 0.022, 0.0], n=4)   # the hooked bill
+        for s in (-1, 1):
+            K.box(BLACK, (0.012, 0.012, 0.014), (0.095, s * 0.045, 0.455))
+            K.add("#d6322c", [(0.0, s * 0.075, 0.33), (-0.03, s * 0.09, 0.2), (0.03, s * 0.08, 0.24)], [[0, 1, 2]])
+            K.add("#f2c230", [(-0.03, s * 0.09, 0.2), (0.03, s * 0.08, 0.24), (-0.05, s * 0.085, 0.1), (0.0, s * 0.08, 0.14)],
+                  [[0, 1, 3, 2]])
+            K.add("#2f6fc4", [(-0.05, s * 0.085, 0.1), (0.0, s * 0.08, 0.14), (-0.1, s * 0.05, -0.08)], [[0, 1, 2]])
+        K.add(tone("#d6322c", 0.9), [(-0.03, 0.03, 0.08), (-0.03, -0.03, 0.08), (-0.2, 0, -0.5)], [[0, 1, 2], [2, 1, 0]])   # the tail
+        K.add("#2f6fc4", [(-0.05, 0.02, 0.0), (-0.05, -0.02, 0.0), (-0.24, 0, -0.62)], [[0, 1, 2], [2, 1, 0]])
+    save("macaw")
+
+
+def mist():
+    """The spray at the foot of a waterfall: low white billows. (It sways.)"""
+    cols = [lit(c, top=1.0, side=0.97, under=0.9) for c in ("#f6f8f6", "#eef3f2", "#fafafa")]
+    for k, (x, y, r) in enumerate([(0, 0, 0.95), (1.2, 0.5, 0.7), (-1.1, 0.8, 0.65), (0.3, -1.2, 0.6), (-0.6, -0.5, 0.8)]):
+        K.blob(cols[k % 3], r, (x, y, r * 0.3), subdiv=1, scale=(1.3, 1.25, 0.4), lumps=0.15, seed=8600 + k, floor=0)
+    save("mist")
+
+
 def main():
     reset_scene()
     for i in range(3):
@@ -510,11 +679,11 @@ def main():
     for i in range(2):
         for far in (False, True):
             date_palm(i, far), dry_grass(i, far)
-            tree_fern(i, far), hibiscus(i, far)
+            tree_fern(i, far), hibiscus(i, far), kapok(i, far), ground_fern(i, far)
     for i in range(3):
         for far in (False, True):
-            lava_rock(i, far)
-    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger):
+            lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far)
+    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist):
         build()
 
 

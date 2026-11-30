@@ -236,12 +236,13 @@ const Bed kBeds[] = {
     {0.80f, 520, 0.75f, 0.12f, 700, 0, 0, 0, 0, 0, 0},            // Moor: open wind
     {0.70f, 600, 0.85f, 0.18f, 820, 0, 0, 0, 0.12f, 0.22f, 0.08f},  // Dunes: a hot wind, sand hissing over the crests
     {0.40f, 520, 0.5f, 0.0f, 600, 0.14f, 0.75f, 0, 0, 0.2f, 0.1f},  // Volcanic island: surf, palms, steam hissing from the vents
+    {0.22f, 480, 0.4f, 0.0f, 600, 0.5f, 0, 0.3f, 0.22f, 0.4f, 0.15f},  // Rainforest: falling water, dripping leaves, insects
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
 enum class Call {
   Songbird, Robin, Skylark, Swallow, Crow, Raven, Woodpecker, Cowbells, Chough, Hawk, Gull, ChurchBell,
-  Curlew, Grouse, Sheep, BoatHorn
+  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey
 };
 struct Caller {
   Call call;
@@ -258,6 +259,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Skylark, 14}, {Call::Curlew, 20}, {Call::Grouse, 26}, {Call::Sheep, 13}},  // Moor
     {{Call::Hawk, 34}, {Call::Raven, 48}},                                              // Dunes: next to nothing
     {{Call::Gull, 10}, {Call::Songbird, 9}, {Call::BoatHorn, 95}},                      // Volcanic island
+    {{Call::Songbird, 5}, {Call::Parrot, 9}, {Call::Robin, 8}, {Call::Monkey, 26}, {Call::Woodpecker, 34}},  // Rainforest
 };
 
 }  // namespace
@@ -466,6 +468,44 @@ struct Engine::State {
           n.gain = 0.07f, n.pan = pan;
           add(far(n, d));
           t += n.hold + r.r(0.1f, 0.22f);
+        }
+        break;
+      }
+      case Call::Parrot: {
+        // A pair of macaws going over: harsh squawks, falling.
+        float pan = r.r(-0.9f, 0.9f), d = r.r(0.15f, 0.6f), t = 0;
+        for (int i = r.ri(2, 5); i > 0; i--) {
+          Note n;
+          n.shape = Shape::Saw;
+          n.delay = t;
+          n.freq = r.r(1500, 1900);
+          n.attack = 0.01f, n.hold = r.r(0.12f, 0.26f), n.release = 0.05f;
+          n.glide = 2.5f, n.glideFor = 0.03f, n.glide2 = -1.8f;
+          n.amHz = r.r(70, 95), n.am = 0.7f;
+          n.tone = 3400;
+          n.gain = 0.055f, n.pan = pan;
+          add(far(n, d));
+          t += n.hold + r.r(0.08f, 0.3f);
+          pan = std::clamp(pan + r.r(-0.15f, 0.15f), -1.0f, 1.0f);
+        }
+        break;
+      }
+      case Call::Monkey: {
+        // Howlers a long way off: low whoops rising, one answering another.
+        float pan = r.r(-0.8f, 0.8f), d = r.r(0.5f, 0.9f), t = 0;
+        for (int i = r.ri(3, 7); i > 0; i--) {
+          Note n;
+          n.shape = Shape::Tri;
+          n.delay = t;
+          n.freq = r.r(300, 380);
+          n.attack = 0.06f, n.hold = r.r(0.22f, 0.4f), n.release = 0.12f;
+          n.glide = 2.2f, n.glideFor = 0.14f, n.glide2 = -0.5f;
+          n.amHz = 28, n.am = 0.35f;
+          n.tone = 1100;
+          n.gain = 0.07f, n.pan = pan;
+          n.echo = true;
+          add(far(n, d));
+          t += n.hold + r.r(0.12f, 0.3f);
         }
         break;
       }

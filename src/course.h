@@ -7,7 +7,7 @@
 
 // Where a stage is (see biome.h) and what it's ridden on.
 // (New ones go on the end: a profile keeps its scenery choice as this number.)
-enum class BiomeId { Alpine, Autumn, Canyon, Winter, Coast, Tuscany, Moor, Dunes, Volcano };
+enum class BiomeId { Alpine, Autumn, Canyon, Winter, Coast, Tuscany, Moor, Dunes, Volcano, Rainforest };
 enum class Bike { Road, Mtb };
 // Rolling resistance, drag area and track width for each bike: a road bike
 // on tarmac; a mountain bike, upright, on knobbly tyres on singletrack, a
