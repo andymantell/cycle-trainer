@@ -68,7 +68,7 @@ the guided coast), including end to end against the stand-in Hub.
 
 ## Sound
 
-The biomes' ambience, the summit crowd, gulls, menu clicks and a few cues
+The biomes' ambience, gulls, menu clicks and a few cues
 are free recordings in `assets/sounds` (22 050 Hz Ogg Vorbis, about 4 MB).
 Each is CC0 or CC-BY 4.0, never non-commercial, no-derivatives or
 share-alike, so they can be bundled and shipped; `assets/sounds/CREDITS.md`
@@ -90,7 +90,7 @@ costs about 0.2% of one core here (the `sound` test measures it). Without
 a sound card, or with `--no-sound`, the game is simply silent;
 screenshots never open it.
 
-To hear it all without the game, `build/sound_test --wav DIR` writes a WAV of each biome, the bike, the crowd and every cue.
+To hear it all without the game, `build/sound_test --wav DIR` writes a WAV of each biome, the bike and every cue.
 
 ## Biomes and the GPU
 
@@ -116,7 +116,7 @@ laptop will say.
 | `src/shapes.h` | The shapes particular biomes add to the land (sand dunes, a volcano's cone, a fjord's far shore) |
 | `src/landform.*` | What the road passes through on a stage: stretches of balcony, gorge, ridge, woods and village, streams and their bridges, and which side of the stage is open; chosen from the seed and the biome's odds |
 | `src/terrain.*` | The land round the road: cut and fill (a trail leans with the hillside instead), hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
-| `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
+| `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
 | `src/ftms.*`, `src/ble*` | The real trainer: FTMS (or Wahoo's own protocol) over Bluetooth LE through BlueZ, and the `--ble-scan`/`--ble-test`/`--hr-test` checks |

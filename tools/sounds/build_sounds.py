@@ -16,7 +16,6 @@ What it makes, all at the engine's 22 050 Hz:
   bed_<biome>.ogg  a biome's ambience: one to three recordings layered, a
                    45 s stereo loop that crossfades its own end into its start,
                    every bed the same loudness (-24 LUFS)
-  crowd_*.ogg      the summit fans: a chatter loop, a cheering loop, a roar
   gull_*.ogg       gulls to call now and then on the coast
   ui_*, effort_*, stage_done, obstacle   one-shot game cues, peak -3 dBFS
 """
@@ -65,10 +64,6 @@ PACKS = {
     "traffic": dict(
         title="High traffic road sounds", author="IgnasD", licence="CC0",
         page="https://opengameart.org/content/high-traffic-road-sounds", file=OGA + "gatve%20Varniu_2.ogg"),
-    "crowd": dict(
-        title="Free Crowd Cheering Sounds", author="Gregor Quendel", licence="CC-BY 4.0",
-        page="https://opengameart.org/content/free-crowd-cheering-sounds",
-        file=OGA + "gregor_quendel_-_free_crowd_cheering_sounds_-_mp3.zip"),
     "gulls": dict(
         title="Solo Seagull Sound Effects", author="Rango Mango", licence="CC0",
         page="https://opengameart.org/content/solo-seagull-sound-effects", file=None),
@@ -100,10 +95,6 @@ def park(name):
 
 def gull(name):
     return ("gulls", OGA + urllib.parse.quote(name))
-
-
-def crowd(n):
-    return ("crowd", "Gregor Quendel - Free Crowd Cheering Sounds - MP3/Gregor Quendel - Crowd Cheering Sounds - " + n + ".mp3")
 
 
 # A layer: (source, start s, gain dB, high-pass Hz). Layers are each set to
@@ -153,13 +144,8 @@ BEDS = {
 }
 BED_SECS, FADE_SECS, BED_LUFS = 45.0, 3.0, -24.0
 
-# Loops for the crowd, and one-shots: (source, start, length, fade out, notes).
-LOOPS = {
-    "crowd_chatter": ((crowd("10 - Ambience"), 0, 30), "the crowd at the summit, talking"),
-    "crowd_cheer": ((crowd("07 - Soft cheering and chatter"), 0, 30), "the crowd cheering"),
-}
+# One-shots: (source, start, length, fade out, notes).
 SHOTS = {
-    "cheer": ((crowd("03 - Strong cheering - I"), 0.0, 9.0, 4.0), "a roar as the rider reaches the summit"),
     "gull_1": ((gull("Seagull Ambient 1.wav"), 0, 0, 0), "a gull"),
     "gull_2": ((gull("Seagull Ambient 3.wav"), 0, 0, 0), "a gull"),
     "gull_3": ((gull("Seagull Ambient 5.wav"), 0, 0, 0), "a gull"),
@@ -334,16 +320,6 @@ def main():
         bed = limit(gain_to(bed, BED_LUFS))
         write_ogg(name, bed, 2)
         made.append((name + ".ogg", what, used, "layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz"))
-
-    for name, ((s, start, secs), what) in LOOPS.items():
-        if not want(name):
-            continue
-        print(name)
-        x = src.load(s, start)
-        x = seamless(x, int(secs * RATE), 2.0)
-        x = limit(gain_to(x, BED_LUFS))
-        write_ogg(name, x, 2)
-        made.append((name + ".ogg", what, [s], "looped (2 s crossfade), -24 LUFS, 22.05 kHz"))
 
     for name, ((s, start, secs, fade), what) in SHOTS.items():
         if not want(name):

@@ -509,7 +509,7 @@ void Menu::soundScreen() {
   }
   const char* labels[] = {"Sound", "Volume", "Ambient", "Bike", "Game", ""};
   const char* about[] = {"", "", "wind, water, birds, animals", "tyres, chain, freewheel, gears",
-                         "menus, interval beeps, summit, crowds", ""};
+                         "menus, interval beeps, summit fanfare", ""};
   float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   Vector2 mouse = GetMousePosition();

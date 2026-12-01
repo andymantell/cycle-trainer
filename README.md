@@ -57,7 +57,7 @@ to license or download.
   waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
   rider, and first person.
-- **Sound.** Each biome's ambience and the summit crowd from free field
+- **Sound.** Each biome's ambience and the game's cues from free field
   recordings (CC0 and CC-BY, credited in `assets/sounds/CREDITS.md`); the
   bike (air, tyres, chain, freewheel, gear shifts), countdown beeps into
   efforts and the fanfare made in code.
@@ -216,7 +216,7 @@ road carries on as a free ride.
 
 | Ride | The road |
 |---|---|
-| Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% (by default) with a brief easing now and then, a summit with fans and an arch, a long descent |
+| Big climb | A valley approach, then one long climb (about 65% of the chosen length) in ramps of 5 to 10.5% (by default) with a brief easing now and then, a summit with an arch, a long descent |
 | Rolling hills | Up 2 to 6.5% (by default), over, down, along; repeated |
 | Intervals | A warm-up, then each effort as a ramp from 1% below the effort grade to 1.5% above it, sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
 | Random | Hilly stretches across a chosen range of grades, each about 4 minutes (by default), then a 2-minute easy stretch: intervals in all but name |
@@ -267,7 +267,7 @@ routes**: Tab, or a click on the chips above the cards, goes between
 them. A named route is always the same road. Each is two to four stages
 laid out by hand, with villages, bridges, woods, gorges and landmarks
 where the route says, place names that come up as you reach them, a start
-banner and a finish line with a crowd. Your best time to the finish is
+banner and a finish line. Your best time to the finish is
 kept and shown when you beat it, and your ghost from the last time rides
 with you. After the finish the road goes on as a free ride for as long as
 you like.
@@ -414,8 +414,7 @@ on the other.
 Every sound is made by the game as it plays: each biome's ambience (wind,
 streams, cowbells, birds, waves, cicadas, church bells...), the bike (air
 rush, tyre hiss or dirt crunch, chain, freewheel, gear shifts), and game
-cues (menu blips, countdowns, a summit fanfare, the roadside crowd on a
-climb's last 450 m). **S** on the profiles screen sets the volume and the
+cues (menu blips, countdowns, a summit fanfare). **S** on the profiles screen sets the volume and the
 ambient, bike and game levels; **M** mutes it mid-ride. Without a sound
 card, or with `--no-sound`, the game is silent.
 
@@ -451,7 +450,7 @@ little more memory (about 8 MB a stage) and build time. It changes from the
 next stage built; `--shading flat|smooth` overrides it for one run.
 
 **Benchmark** rides a tour of the heaviest places the game draws, about
-three minutes unattended, and times every frame: the summit crowd on an
+three minutes unattended, and times every frame: the last climb to an
 alpine col, the rainforest canopy, the neon city at night, a canyon gorge,
 a Provence hill village, mountain bike singletrack through the autumn woods
 with things to ride over, a timber trail bridge, a fjord corniche from the

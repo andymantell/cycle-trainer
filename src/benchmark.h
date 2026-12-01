@@ -1,7 +1,7 @@
 // The benchmark (Graphics screen, or --bench tour): an unattended tour of
 // the heaviest places the game draws, timing every frame. Each leg is a
 // stage of its own (a biome, a bike, a camera) with the rider put just
-// before what the leg is there to show: the summit crowd, a neon street,
+// before what the leg is there to show: the top of a col, a neon street,
 // singletrack through woods with things to ride over, a gorge, a bridge,
 // the whole block from above. The next leg's stage is built and sent to
 // the GPU while this one is ridden, as on a real ride.

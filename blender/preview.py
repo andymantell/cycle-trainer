@@ -21,7 +21,6 @@ ROWS = [
     [("pine_0", 1), ("pine_1", 1), ("pine_2", 1), ("tree_0", 1), ("tree_1", 1), ("tree_2", 1), ("chalet", 0.55)],
     [("rock_0", 1.2), ("rock_1", 1.2), ("rock_2", 1.2), ("bush_0", 2), ("flowers_0", 3), ("cow", 1.6), ("marmot", 6)],
     [("summit_arch", 0.45), ("barrier", 0.9), ("marker_3", 3), ("cloud_0", 0.35), ("camper", 0.7)],
-    [("fan_%d" % i, 2.4) for i in range(6)],
 ]
 BIKE = ["bike_frame", "rider_body", "bike_crank"]
 

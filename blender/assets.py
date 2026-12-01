@@ -464,90 +464,6 @@ def marmot():
     save("marmot")
 
 
-def _person(shirt, pants, skin, hair, arms, hat=None, sleeves=True, height=1.0):
-    """A fan standing at the origin facing +X. arms is a pair (right, left)
-    of poses: "up", "down", "out" (pointing at the road), "clap", "hip".
-    Returns where each hand ended up, for things to hold."""
-    cloth = lit(shirt, top=1.04, side=0.98, under=0.82)
-    legs = lit(pants, top=1.2, side=1.0, under=0.85)
-    flesh = lit(skin, top=1.04, side=1.0, under=0.86)
-    hands = []
-    with K.group(scale=(height, height, height)):
-        for s in (-1, 1):
-            K.tube(legs, [(0, s * 0.1, 0.9), (0.01, s * 0.105, 0.5), (0, s * 0.1, 0.1)], [0.1, 0.075, 0.06], n=5,
-                   caps=(False, False))
-            K.box(lit(P["black"], top=1.6, side=1.2, under=1.0), (0.27, 0.11, 0.1), (0.045, s * 0.1, 0.05), taper=(0.85, 0.8),
-                  skip="z")
-        K.tube([legs, cloth, cloth, cloth, cloth],
-               [(0, 0, 0.82), (0, 0, 0.98), (0.01, 0, 1.12), (0.02, 0, 1.32), (0.01, 0, 1.44), (0.01, 0, 1.49)],
-               [(0.105, 0.19), (0.11, 0.2), (0.1, 0.18), (0.125, 0.215), (0.1, 0.2), (0.05, 0.07)], n=6, up=(1, 0, 0),
-               phase=math.pi / 6)
-        K.tube(flesh, [(0.01, 0, 1.47), (0.015, 0, 1.56)], 0.05, n=5, caps=(False, False))
-        K.blob(flesh, 0.132, (0.025, 0, 1.655), subdiv=1, scale=(0.95, 0.9, 1.08))
-        if hat == "cap":
-            K.lathe(lit(shirt), [(0.128, 0.0), (0.11, 0.07), (0.0, 0.1)], n=6, loc=(0.02, 0, 1.69))
-            K.box(lit(shirt), (0.13, 0.17, 0.02), (0.17, 0, 1.7))
-        elif hat == "sun":
-            K.lathe(lit("#e8d9a8"), [(0.24, 0.0), (0.125, 0.02), (0.11, 0.09), (0.0, 0.11)], n=7, loc=(0.02, 0, 1.7))
-        else:  # hair: over the crown and down the back of the head
-            K.blob(lit(hair, top=1.25, side=1.0, under=0.85), 0.135, (-0.012, 0, 1.69), subdiv=1, scale=(1.0, 0.95, 0.95),
-                   rot=(0, 0.3, 0.4))
-        for s, pose in zip((-1, 1), arms):
-            sh = Vector((0.015, s * 0.215, 1.39))
-            el, ha = {
-                "up": (Vector((0.04, s * 0.33, 1.6)), Vector((0.08, s * 0.3, 1.9))),
-                "down": (Vector((0.0, s * 0.27, 1.1)), Vector((0.05, s * 0.26, 0.84))),
-                "out": (Vector((0.2, s * 0.26, 1.3)), Vector((0.46, s * 0.22, 1.36))),
-                "clap": (Vector((0.15, s * 0.25, 1.17)), Vector((0.33, s * 0.035, 1.3))),
-                "hip": (Vector((-0.03, s * 0.37, 1.15)), Vector((0.02, s * 0.2, 0.98))),
-            }[pose]
-            K.tube([cloth, cloth if sleeves else flesh, flesh, flesh],
-                   [sh, sh.lerp(el, 0.7), el, ha.lerp(el, 0.12), ha + (ha - el).normalized() * 0.07],
-                   [0.062, 0.05, 0.043, 0.036, 0.042], n=5, caps=(False, True))
-            hands.append(ha * height)
-    return hands
-
-
-def spectator(i):
-    """Fans by the road near the summit, each their own person."""
-    if i == 0:    # cheering, both arms up
-        _person("#d8433b", "#2c3e66", "#e6b48f", "#5a3b25", ("up", "up"))
-    elif i == 1:  # clapping, in a cap
-        _person("#f2c230", "#3a3a40", "#c98d63", "#2a2a2e", ("clap", "clap"), hat="cap", sleeves=False)
-    elif i == 2:  # ringing a cowbell
-        hands = _person("#2e9e5b", "#6b5440", "#8d5a3b", "#1f1b18", ("up", "hip"))
-        K.lathe(lit(P["yellow"]), [(0.075, -0.13), (0.06, -0.03), (0.02, 0.0)], n=6, loc=hands[0] + Vector((0.02, 0, 0.1)),
-                rot=(0.5, 0, 0))
-    elif i == 3:  # the polka-dot fan, holding a sign up
-        hands = _person("#f6f4ef", "#2c3e66", "#f0c6a0", "#b5762f", ("up", "up"), hat="cap")
-        for k in range(10):  # dots front and back
-            y, z = [(-0.1, 1.05), (0.08, 1.12), (-0.02, 1.25), (0.11, 1.33), (-0.12, 1.36)][k % 5]
-            x = 0.118 if k < 5 else -0.098
-            K.lathe(P["red"], [(0.04, 0.0), (0.0, 0.004)], n=6, loc=(x, y, z), rot=(0, math.pi / 2 if k < 5 else -math.pi / 2, 0),
-                    caps=(False, False))
-        K.box(lit(P["white"]), (0.03, 0.95, 0.5), (0.09, 0, 2.12))
-        K.text(P["red"], "ALLEZ", 0.2, (0.106, 0, 2.12), rot=(math.pi / 2, 0, math.pi / 2), depth=0.001)
-    elif i == 4:  # a child on tiptoe, waving a little flag
-        hands = _person("#1f6fd6", "#d9cfb8", "#b97a55", "#3a2a1c", ("up", "down"), sleeves=False, height=0.72)
-        h = hands[0]
-        K.tube(lit(P["grey"]), [h + Vector((0, 0, -0.08)), h + Vector((0.02, -0.05, 0.5))], 0.012, n=3)
-        K.add(P["red"], [h + Vector((0.02, -0.045, 0.48)), h + Vector((0.02, -0.03, 0.26)), h + Vector((0.03, -0.4, 0.37))],
-              [[0, 1, 2]])
-    else:         # sun hat, a big flag on a pole
-        hands = _person("#f08a32", "#3a3a40", "#e6b48f", "#7a5a3a", ("out", "down"), hat="sun")
-        h = hands[0]
-        K.tube(lit(P["grey"]), [h + Vector((-0.02, 0, -0.5)), h + Vector((0.06, 0, 1.25))], 0.018, n=4)
-        top = h + Vector((0.06, 0, 1.22))
-        pts = []
-        for k in range(5):  # a flag caught mid-ripple
-            y = k * 0.2
-            x = 0.07 * math.sin(k * 1.6)
-            pts += [top + Vector((x, y, 0)), top + Vector((x, y, -0.5))]
-        for k in range(4):
-            K.add([P["yellow"], tone(P["yellow"], 0.9)][k % 2], pts[2 * k:2 * k + 4], [[0, 1, 3, 2]])
-    save("fan_%d" % i)
-
-
 def gantry(name, colour, trim):
     """An inflatable arch over the road: red where an effort starts, blue
     where it ends. The road runs along X through it."""
@@ -909,8 +825,6 @@ def main():
         cloud(i)
     for n in range(1, 10):
         km_marker(n)
-    for i in range(6):
-        spectator(i)
     camper()
     gantry("gantry_red", P["red"], P["white"])
     gantry("gantry_blue", "#2f7fd0", P["white"])
