@@ -233,6 +233,37 @@ void testProvence() {
       CHECK(count(s, "farmhouse") + count(s, "cypress_") == 0, "nothing from Tuscany");
       houses += count(s, "mas_"), hives += count(s, "hives"), mills += count(s, "moulin"), huts += count(s, "borie");
     }
+  // A row of lavender lies on the slope it's planted on: laid level, its
+  // ends would hang in the air or go under the ground.
+  {
+    auto st = stageIn(BiomeId::Provence, Bike::Road, 5);
+    const Terrain& t = *st->terrain;
+    const Vector3 dir{0.8f, 0, 0.6f};
+    float laid = 0, level = 0, worst = 0;
+    int n = 0;
+    for (float x = t.minX + 40; x < t.maxX - 40; x += 23)
+      for (float z = t.minZ + 40; z < t.maxZ - 40; z += 23) {
+        float ny = t.normalAt(x, z).y;
+        if (ny < 0.9f || ny > 0.99f) continue;  // where rows go, and the land slopes
+        float y = t.heightAt(x, z);
+        Matrix m = layAlong(t, {x, y, z}, dir, 3.2f, 0.5f);
+        for (float end : {-3.2f, 3.2f}) {
+          Vector3 e = Vector3Transform({end, 0, 0}, m);
+          float gap = std::fabs(e.y - t.heightAt(e.x, e.z));
+          laid += gap, worst = std::max(worst, gap);
+          level += std::fabs(y - t.heightAt(x + dir.x * end, z + dir.z * end));
+          n++;
+        }
+        // Still a row: as long as it was, and upright.
+        Vector3 along = Vector3Subtract(Vector3Transform({1, 0, 0}, m), Vector3Transform({0, 0, 0}, m));
+        Vector3 up = Vector3Subtract(Vector3Transform({0, 1, 0}, m), Vector3Transform({0, 0, 0}, m));
+        CHECK(std::fabs(Vector3Length(along) - 1) < 1e-3f && std::fabs(Vector3Length(up) - 1) < 1e-3f && up.y > 0.75f,
+              "a row at %.0f, %.0f is stretched or tipped over", x, z);
+      }
+    CHECK(n > 100, "only %d row ends on sloping ground", n);
+    CHECK(laid / n < 0.12f && laid < level * 0.4f, "row ends %.2f m off the ground on average (%.2f m laid level)", laid / n, level / n);
+    CHECK(worst < 0.8f, "a row end %.2f m off the ground", worst);
+  }
   CHECK(houses >= 6, "%d farmhouses", houses);
   CHECK(hives >= 8 && huts >= 4 && mills >= 2, "%d rows of hives, %d stone huts, %d windmills", hives, huts, mills);
 }

@@ -1002,7 +1002,8 @@ def lupin(i, far=False):
 
 # ---------------------------------------------------------------- lavender and vineyards
 
-LAVENDER = ["#7d5fc0", "#8a6ccc", "#6f52b0", "#9478d4"]
+LAVENDER = ["#8e64b2", "#9a71be", "#8259a6", "#a47dc6"]   # a red-leaning violet: the sky's light blues it
+LAVENDER_LEAF = ["#93a878", "#88a074", "#9db182"]         # the grey-green of the plants under the flowers
 LIMESTONE = "#e8dcc0"
 ROMAN_TILE = "#cf7a4a"
 SHUTTER = "#7f93c8"       # the blue of Provence's shutters
@@ -1011,31 +1012,52 @@ STONE_PINE = [["#3f7a3c", "#4c8a44", "#356c36"], ["#47803a", "#558f44", "#3b7034
 
 
 def lavender(far=False):
-    """A 6.4 m row of lavender along X: one long rounded hummock, purple
-    over the top, ragged with flower spikes."""
+    """A 6.4 m row of lavender along X: six round bushes side by side,
+    each a dome of grey-green leaves with the flowers over its top and
+    flower spikes standing out all round it. Bare ground shows between
+    one row and the next, and under the bushes' sides."""
     rng = random.Random(10000)
     if far:
-        K.add(lambda c, n: tone(LAVENDER[0], 0.8 + 0.32 * max(n.z, 0)),
-              [(-3.2, -0.5, 0), (3.2, -0.5, 0), (3.2, 0.5, 0), (-3.2, 0.5, 0), (-3.2, -0.3, 0.9), (3.2, -0.3, 0.9), (3.2, 0.3, 0.9), (-3.2, 0.3, 0.9)],
-              [[0, 1, 5, 4], [2, 3, 7, 6], [4, 5, 6, 7], [1, 2, 6, 5], [3, 0, 4, 7]])
+        # From further off: the row as a scalloped ridge, a swell for every
+        # two bushes, pinched in between them.
+        def paint(centre, normal):
+            return tone(LAVENDER[3], 0.98 + 0.1 * max(normal.z, 0))
+        rings = []
+        for k in range(7):
+            x = -3.2 + 6.4 * k / 6
+            f = 1.0 if k % 2 else 0.74
+            rings.append([Vector((x, -0.52 * f, 0)), Vector((x, 0.52 * f, 0)), Vector((x, 0, 0.7 * f))])
+        for a, b in zip(rings, rings[1:]):
+            K.add(paint, a + b, [[1, 4, 5, 2], [0, 2, 5, 3]])
+        K.add(paint, rings[0] + rings[-1], [[0, 1, 2], [4, 3, 5]])
         return save("lavender_far")
 
-    def paint(centre, normal):
-        if normal.z < -0.1:
-            return tone("#7f9a78", 0.8)
-        c = LAVENDER[int(abs(centre.x * 2.3 + centre.y * 5 + centre.z * 9)) % 4]
-        return tone(c, 0.8 + 0.32 * max(normal.z, 0))
-    path, radii = [], []
-    for k in range(7):
-        x = -3.2 + 6.4 * k / 6
-        dip = 0.82 if k % 2 == 0 else 1.0     # the bushes, each a swell in the row
-        path.append((x, rng.uniform(-0.04, 0.04), 0.4))
-        radii.append((0.4 * dip + rng.uniform(-0.02, 0.0), 0.5 * dip))
-    K.tube(paint, path, radii, n=6, caps=(False, False), up=(0, 0, 1))
-    for k in range(8):
-        x = -2.9 + 0.83 * k + rng.uniform(-0.1, 0.1)
-        y = rng.uniform(-0.22, 0.22)
-        blade(LAVENDER[k % 4], (x, y, 0.6), (x + rng.uniform(-0.12, 0.12), y * 1.6, 0.94 + rng.uniform(0, 0.12)), 0.16)
+    for k in range(6):
+        x = -3.2 + 6.4 * (k + 0.5) / 6
+        y = rng.uniform(-0.05, 0.05)
+        size = rng.uniform(0.94, 1.08)
+        flower = LAVENDER[k % 4]
+        leaf = LAVENDER_LEAF[k % 3]
+
+        def paint(centre, normal, flower=flower, leaf=leaf, size=size):
+            if centre.z < 0.12 * size:
+                return tone(leaf, 0.96 + 0.06 * max(normal.z, 0))
+            # The flowers: a little lighter over the crown, where the spikes are thickest.
+            return tone(flower, 0.94 + 0.1 * max(normal.z, 0))
+        turn = rng.uniform(0, 1)
+        K.lathe(paint, [(0.47, -0.04), (0.54, 0.17), (0.38, 0.5), (0, 0.64)], n=6, loc=(x, y, 0), scale=size,
+                caps=(False, False), phase=turn)
+        # Flower spikes: thin slivers standing out of the dome, each along
+        # the dome's own slope there, so the bush is a soft burr and not a ball.
+        for j in range(6):
+            a = turn + (j + 0.5) * 2 * math.pi / 6 + rng.uniform(-0.25, 0.25)
+            up = rng.uniform(0.55, 1.25) if j else 1.45     # how far up the dome (radians from level); one at the crown
+            r, z = 0.5 * math.cos(up) * size, (0.2 + 0.4 * math.sin(up)) * size
+            foot = Vector((x + r * math.cos(a), y + r * math.sin(a), z - 0.03))
+            out = Vector((math.cos(up) * math.cos(a), math.cos(up) * math.sin(a), math.sin(up) + 0.6)).normalized()
+            tip = foot + out * (rng.uniform(0.24, 0.34) if j else 0.22) * size
+            side = Vector((-math.sin(a), math.cos(a), 0)) * 0.035
+            K.add(tone(LAVENDER[(k + j) % 4], 1.06), [foot - side, foot + side, tip], [[0, 1, 2]])
     save("lavender")
 
 
