@@ -17,6 +17,7 @@ struct HudGuide {
   bool young = false;   // under 14: plain words, fewer numbers
   StepInfo step;        // structured workouts: time left, what's next
   bool cadenceHint = false;
+  int hrZone = 0;       // heart rate zone (hr_zones.h); 0 none
 };
 
 class Hud {
@@ -30,6 +31,10 @@ class Hud {
   void toast(const std::string& title, const std::string& sub, float secs = 5);
   static Color gradeColour(float grade);
   static Color zoneColour(int zone);
+  static Color hrZoneColour(int zone);  // 1 grey, 2 blue, 3 green, 4 orange, 5 red
+  // Where the left column's heart rate panel ends (px), after draw; 0
+  // when none was drawn. The ghost chip goes under it.
+  float belowHeart() const { return belowHeart_; }
   bool toastShowing() const { return toastLeft_ > 0; }
 
   const Font& font() const { return font_; }
@@ -43,6 +48,7 @@ class Hud {
   Font font_{};
   std::string toastTitle_, toastSub_;
   float toastLeft_ = 0, toastTotal_ = 1;
+  float belowHeart_ = 0;
 };
 
 extern const Color kInk, kSoft, kAccent;

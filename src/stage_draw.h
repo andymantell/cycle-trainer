@@ -46,4 +46,5 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
 
 // How far ahead of the ghost (or behind), under the ride totals.
 // And where it is on the stage's profile along the bottom (laid out as Hud::draw lays it).
-void drawGhostChip(const Hud& hud, const GhostTrace& g, const Ride& ride, const Course& c, float stageStart);
+// `top`: where the chip goes, px; 0 for its usual place (under the ride totals).
+void drawGhostChip(const Hud& hud, const GhostTrace& g, const Ride& ride, const Course& c, float stageStart, float top = 0);

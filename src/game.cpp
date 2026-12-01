@@ -232,6 +232,7 @@ void Game::startRide(const MenuResult& m, bool buildFirst) {
   summitShown = false;
   power3s.reset();
   cadenceHint = CadenceHint{};
+  hrZones = HrZoneTracker{};
   drink = DrinkPrompt{};
   stepTimer = StepTimer{};
 }
@@ -290,6 +291,14 @@ void Game::endRide() {
     if (store) profiles.save();
   }
   results.ftp = keep ? ftpChange.line() : "";
+  // A heart rate held higher than the maximum the zones use raises it
+  // (unless the rider typed their own). A --shot's heart rate is made up.
+  int newMaxHr = 0;
+  if (keep && !shotMode) newMaxHr = maxHrAfterRide(p, heldPeakHr(log.samples()));
+  if (newMaxHr > 0) {
+    std::printf("max heart rate -> %d bpm\n", newMaxHr);
+    if (store) profiles.save();
+  }
   if (store && !saveRide(profiles.ridesDir(p), sum)) std::printf("couldn't save the ride to %s\n", profiles.ridesDir(p).c_str());
   if (store) {
     // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
@@ -323,6 +332,9 @@ void Game::endRide() {
     }
   }
   results.open(sum, log.samples(), p.name, feelAdjust(), feelNow(), keep);
+  results.maxHr = maxHrOf(p).bpm;
+  results.hrYoung = p.young();
+  if (newMaxHr > 0) results.hrNote = "New max heart rate " + std::to_string(newMaxHr) + ": zones updated";
   {
     // How the week's going, and (adults) what this ride added.
     auto all = loadRides(profiles.ridesDir(p));

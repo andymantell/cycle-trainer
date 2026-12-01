@@ -47,6 +47,7 @@ add_library(trainer_core STATIC
   src/renderer.cpp
   src/hud.cpp
   src/guidance.cpp
+  src/hr_zones.cpp
   src/frame_stats.cpp
   src/temps.cpp
   src/gpu_timer.cpp
@@ -131,6 +132,11 @@ add_executable(guidance_test test/guidance_test.cpp)
 target_include_directories(guidance_test PRIVATE src)
 target_link_libraries(guidance_test PRIVATE trainer_core)
 add_test(NAME guidance COMMAND guidance_test)
+
+add_executable(hr_zones_test test/hr_zones_test.cpp)
+target_include_directories(hr_zones_test PRIVATE src)
+target_link_libraries(hr_zones_test PRIVATE trainer_core)
+add_test(NAME hr_zones COMMAND hr_zones_test)
 
 # The ride behind the menus: random picks and the made-up rider (no window).
 add_executable(title_ride_test test/title_ride_test.cpp src/title_ride.cpp src/biome.cpp src/workout.cpp src/course.cpp src/ride.cpp)

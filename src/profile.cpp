@@ -90,6 +90,8 @@ bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last
       pr.bikeKg = p.value("bike_kg", pr.bikeKg);
       pr.ftp = p.value("ftp", pr.ftp);
       pr.age = p.value("age", 0);
+      pr.maxHr = std::clamp(p.value("max_hr", 0), 0, 240);
+      pr.seenMaxHr = std::clamp(p.value("seen_max_hr", 0), 0, 240);
       pr.jersey = p.value("jersey", 0) % kJerseyCount;
       pr.gears = p.value("gears", false);
       // Profiles saved before the chase camera became the default
@@ -182,6 +184,8 @@ bool Profiles::save() {
                              {"bike_kg", p.bikeKg},
                              {"ftp", p.ftp},
                              {"age", p.age},
+                             {"max_hr", p.maxHr},
+                             {"seen_max_hr", p.seenMaxHr},
                              {"jersey", p.jersey},
                              {"gears", p.gears},
                              {"camera", camKey(CamMode(std::clamp(p.camera, 0, kCamModes - 1)))},
