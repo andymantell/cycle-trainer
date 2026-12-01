@@ -45,7 +45,7 @@ add_library(trainer_core STATIC
   src/meshes.cpp
   src/rider.cpp
   src/renderer.cpp
-  src/hud.cpp
+  src/hud.cpp src/legible.cpp
   src/guidance.cpp
   src/hr_zones.cpp
   src/frame_stats.cpp
@@ -55,7 +55,6 @@ add_library(trainer_core STATIC
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
-  src/workout_file.cpp
   src/calibrate.cpp
   src/stage.cpp src/obstacle.cpp
   src/sheet.cpp
@@ -121,12 +120,6 @@ target_link_libraries(workout_test PRIVATE trainer_core)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
 
-add_executable(workout_file_test test/workout_file_test.cpp)
-target_include_directories(workout_file_test PRIVATE src)
-target_link_libraries(workout_file_test PRIVATE trainer_core)
-target_compile_definitions(workout_file_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME workout_file COMMAND workout_file_test)
-
 # The models in assets/models, read with raylib's copy of cgltf (no window).
 add_executable(guidance_test test/guidance_test.cpp)
 target_include_directories(guidance_test PRIVATE src)
@@ -149,6 +142,12 @@ add_executable(frame_stats_test test/frame_stats_test.cpp)
 target_link_libraries(frame_stats_test PRIVATE trainer_core)
 target_include_directories(frame_stats_test PRIVATE src)
 add_test(NAME frame_stats COMMAND frame_stats_test)
+
+# Menu words over the ride behind the menus: the title band's contrast.
+add_executable(legible_test test/legible_test.cpp)
+target_link_libraries(legible_test PRIVATE trainer_core)
+target_include_directories(legible_test PRIVATE src)
+add_test(NAME legible COMMAND legible_test)
 
 # The panel's temperatures, from a made-up hwmon tree.
 add_executable(temps_test test/temps_test.cpp)

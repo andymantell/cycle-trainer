@@ -33,8 +33,7 @@ json rideJson(const WorkoutSpec& w) {
           {"bike", w.bike},           {"scenery", w.scenery},
           {"control", w.control},     {"resistance", w.resistance},
           {"intensity", w.intensity}, {"obstacles", w.obstacles},
-          {"ramp_start", w.rampStart}, {"ramp_step", w.rampStep},
-          {"file", w.file}};
+          {"ramp_start", w.rampStart}, {"ramp_step", w.rampStep}};
 }
 void readRide(const json& j, WorkoutSpec& w) {
   w.minutes = j.value("minutes", w.minutes);
@@ -61,7 +60,6 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.intensity = std::clamp(j.value("intensity", w.intensity), kMinIntensity, kMaxIntensity);
   w.rampStart = std::clamp(j.value("ramp_start", w.rampStart), 50, 300);
   w.rampStep = std::clamp(j.value("ramp_step", w.rampStep), 5, 50);
-  w.file = j.value("file", w.file);
 }
 }  // namespace
 
@@ -102,7 +100,8 @@ bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last
       else if (p.value("camera", std::string()) != "diorama") camFromKey(p.value("camera", std::string()), &cm);
       pr.camera = int(cm);
       pr.weeklyGoal = std::clamp(p.value("weekly_goal", pr.weeklyGoal), 0, 14);
-      pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
+      pr.lastCard = p.value("last_card", 0);
+      if (pr.lastCard < 0 || pr.lastCard >= kRideCards) pr.lastCard = 0;  // a card since taken away
       auto rides = p.value("rides", json::array());
       for (size_t i = 0; i < rides.size() && i < size_t(kRideCards); i++) readRide(rides[i], pr.rides[i]);
       if (p.contains("strava")) {

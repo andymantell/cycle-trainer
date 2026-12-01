@@ -39,6 +39,15 @@ class Hud {
 
   const Font& font() const { return font_; }
   void text(const std::string& s, float x, float y, float size, Color col, int align = 0) const;  // -1 right, 0 left, 1 centre
+  // As text, with a soft dark halo so it reads on any scene (legible.h):
+  // for words drawn straight on the ride behind the menus, not on a panel.
+  void textOnScene(const std::string& s, float x, float y, float size, Color col, int align = 0) const;
+  // Centred words on a dark see-through pill: for words in the middle of
+  // the screen, below the title band, over the scene.
+  void textOnPill(const std::string& s, float x, float y, float size, Color col = WHITE) const;
+  // A soft dark band down from the top of the screen, under a menu's
+  // title and subtitle, so they read over snow or sand (legible.h).
+  void titleBand() const;
   // As text, shrunk (never grown) to fit `width`.
   void textFit(const std::string& s, float x, float y, float size, float width, Color col, int align = 0) const;
   float measure(const std::string& s, float size) const;
