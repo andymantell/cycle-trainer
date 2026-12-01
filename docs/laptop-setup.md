@@ -341,8 +341,14 @@ later step, not done yet.
   the automatic login and Xorg on the HD 4000 to the game full screen,
   in 12 seconds. Still to check: that Esc in the first second shows the
   menu, and where the time goes (`systemd-analyze`).
-- That the GT 640M is suspended (`runtime_status` above), and whether
-  `DRI_PRIME=1` is faster or slower than the HD 4000.
+- Done on 1 December 2026: `--bench 60` at 1920×1080 gave **38 fps on
+  the HD 4000** (26.2 ms a frame on average, worst 28.9 ms) and **23 fps
+  on the GT 640M through nouveau** with `DRI_PRIME=1` (42.6 ms, worst
+  87.3 ms), so the kiosk stays on Intel. The card's `runtime_active_time`
+  rose by about 70 seconds over that run, so it really drew it. Run
+  benchmarks from the rider's shell (quit the game, then `s`), for
+  example `startx ~/cycle-trainer/current/trainer --bench 60 -- :0
+  vt$XDG_VTNR -keeptty > ~/bench.txt 2>&1`.
 - That the screen doesn't blank or sleep during a long ride with no key
   pressed.
 - Sound through ALSA from the laptop's speakers or headphone socket.
