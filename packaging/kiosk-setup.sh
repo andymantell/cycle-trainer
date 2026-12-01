@@ -40,8 +40,9 @@ game="$(pick libcurl4) $(pick libglib2.0-0) $(pick libasound2) libgl1 libx11-6 l
 # A bare X server: Xorg's built-in modesetting driver and Mesa (crocus for
 # the HD 4000), the keyboard and touchpad through libinput, and xset.
 xorg="xserver-xorg-core xserver-xorg-input-libinput xinit xauth x11-xserver-utils libgl1-mesa-dri libglx-mesa0"
-# logind (so X runs without root), sound levels, downloads, updates, firewall.
-base="libpam-systemd dbus alsa-utils curl ca-certificates unattended-upgrades nftables"
+# logind (so X runs without root), sound levels and the volume keys,
+# downloads, updates, firewall.
+base="libpam-systemd dbus alsa-utils triggerhappy curl ca-certificates unattended-upgrades nftables"
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $game $xorg $base
 
@@ -193,8 +194,8 @@ if [ -n "$analog" ]; then
     cat > /etc/asound.conf <<EOF
 # Written by kiosk-setup.sh: sound goes to the $card card's speakers and
 # headphone socket, not to an HDMI-only card that may come first.
-defaults.pcm.card $card
-defaults.ctl.card $card
+defaults.pcm.!card $card
+defaults.ctl.!card $card
 EOF
     echo "Sound plays on card '$card'."
   else
@@ -202,6 +203,35 @@ EOF
   fi
 else
   echo "(no analog sound output found: ALSA's default left as it is)"
+fi
+
+say "Volume keys"
+# With no desktop nothing answers the laptop's volume keys, so
+# triggerhappy does: it reads the key presses and runs amixer, as a
+# system user that may use the sound card and nothing else.
+if [ -n "${card:-}" ]; then
+  if ! id cycle-trainer-keys >/dev/null 2>&1; then
+    useradd --system --no-create-home --shell /usr/sbin/nologin --groups audio cycle-trainer-keys
+  fi
+  mkdir -p /etc/triggerhappy/triggers.d /etc/systemd/system/triggerhappy.service.d
+  cat > /etc/triggerhappy/triggers.d/cycle-trainer.conf <<EOF
+# Written by kiosk-setup.sh: the volume keys (1 = press, 2 = held down).
+KEY_VOLUMEUP    1 /usr/bin/amixer -q -c $card sset Master 5%+ unmute
+KEY_VOLUMEUP    2 /usr/bin/amixer -q -c $card sset Master 5%+ unmute
+KEY_VOLUMEDOWN  1 /usr/bin/amixer -q -c $card sset Master 5%-
+KEY_VOLUMEDOWN  2 /usr/bin/amixer -q -c $card sset Master 5%-
+KEY_MUTE        1 /usr/bin/amixer -q -c $card sset Master toggle
+EOF
+  cat > /etc/systemd/system/triggerhappy.service.d/cycle-trainer.conf <<'EOF'
+# Written by kiosk-setup.sh: run the volume keys' commands as
+# cycle-trainer-keys (in the audio group), not nobody.
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/thd --triggers /etc/triggerhappy/triggers.d/ --socket /run/thd.socket --user cycle-trainer-keys --deviceglob /dev/input/event*
+EOF
+  echo "The volume keys change the $card card's Master level."
+else
+  echo "(no analog sound output found: volume keys left alone)"
 fi
 
 say "Graphics chip"
@@ -247,6 +277,7 @@ fi
 say "Services"
 if command -v systemctl >/dev/null; then
   systemctl enable nftables.service bluetooth.service
+  if [ -n "${card:-}" ]; then systemctl enable triggerhappy.service; fi
   # Nothing here needs the network before the game starts (it looks for
   # updates again ten minutes after a failed check), so boot doesn't wait.
   for unit in NetworkManager-wait-online.service ifupdown-wait-online.service systemd-networkd-wait-online.service; do
@@ -256,6 +287,7 @@ if command -v systemctl >/dev/null; then
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl restart nftables.service
+    if [ -n "${card:-}" ]; then systemctl restart triggerhappy.service; fi
     if [ "$gpu" = nvidia ]; then systemctl restart cycle-trainer-gpu-clock.service; fi
   fi
 fi

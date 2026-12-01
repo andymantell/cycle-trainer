@@ -234,7 +234,12 @@ ALSA's default card, and with the NVIDIA chip powered (`KIOSK_GPU=nvidia`)
 that chip's HDMI-only sound card can come first and take the default, so
 the speakers fall silent. The set-up therefore writes `/etc/asound.conf`
 pointing the default at the first card with an analog output, by name
-(`PCH` on the Dell; `cat /proc/asound/cards` lists them). If it is still
+(`PCH` on the Dell; `cat /proc/asound/cards` lists them). With no
+desktop, nothing would answer the laptop's volume keys, so the set-up
+also installs `triggerhappy`, which runs `amixer` on that card's Master
+level when they are pressed (`/etc/triggerhappy/triggers.d/cycle-trainer.conf`,
+run as a `cycle-trainer-keys` system user in the `audio` group). The
+level is saved at shutdown and restored at boot. If it is still
 silent, from a shell run `alsamixer`, unmute (M) and raise Master and
 Speaker, then save the levels with `sudo alsactl store`. `--no-sound`
 leaves the sound card alone.
