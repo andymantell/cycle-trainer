@@ -234,12 +234,20 @@ const Bed kBeds[] = {
     {0.45f, 550, 0.5f, 0.0f, 600, 0, 0.9f, 0, 0, 0, 0},           // Coast: waves
     {0.30f, 500, 0.4f, 0.0f, 600, 0, 0, 0.45f, 0, 0, 0.12f},      // Tuscany: cicadas
     {0.80f, 520, 0.75f, 0.12f, 700, 0, 0, 0, 0, 0, 0},            // Moor: open wind
+    {0.70f, 600, 0.85f, 0.18f, 820, 0, 0, 0, 0.12f, 0.22f, 0.08f},  // Dunes: a hot wind, sand hissing over the crests
+    {0.40f, 520, 0.5f, 0.0f, 600, 0.14f, 0.75f, 0, 0, 0.2f, 0.1f},  // Volcanic island: surf, palms, steam hissing from the vents
+    {0.22f, 480, 0.4f, 0.0f, 600, 0.5f, 0, 0.3f, 0.22f, 0.4f, 0.15f},  // Rainforest: falling water, dripping leaves, insects
+    {0.42f, 430, 0.5f, 0.0f, 600, 0, 0, 0.5f, 0.4f, 0.12f, 0},      // Savanna: warm wind in dry grass, insects
+    {0.5f, 500, 0.5f, 0.05f, 650, 0.25f, 0.3f, 0, 0, 0.1f, 0.3f},  // Fjords: wind off the water, lapping waves, falls
+    {0.24f, 520, 0.45f, 0.0f, 600, 0, 0, 0.7f, 0.12f, 0.06f, 0.08f},  // Provence: cicadas loud in the heat, a light mistral
+    {0.32f, 480, 0.4f, 0.0f, 600, 0.4f, 0, 0, 0, 0.28f, 0.2f},  // Cherry blossom valley: a river, a breeze in the blossom
+    {0.36f, 210, 0.25f, 0.0f, 600, 0, 0, 0, 0.1f, 0, 0.3f},      // Neon city: the city's low hum, echoes off the buildings
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
 
 enum class Call {
   Songbird, Robin, Skylark, Swallow, Crow, Raven, Woodpecker, Cowbells, Chough, Hawk, Gull, ChurchBell,
-  Curlew, Grouse, Sheep, BoatHorn
+  Curlew, Grouse, Sheep, BoatHorn, Parrot, Monkey, Dove, Lion, Warbler, TempleBell, CarHorn, Siren
 };
 struct Caller {
   Call call;
@@ -254,6 +262,14 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Gull, 6}, {Call::BoatHorn, 75}},                                            // Coast
     {{Call::Swallow, 6}, {Call::Songbird, 12}, {Call::ChurchBell, 55}},                 // Tuscany
     {{Call::Skylark, 14}, {Call::Curlew, 20}, {Call::Grouse, 26}, {Call::Sheep, 13}},  // Moor
+    {{Call::Hawk, 34}, {Call::Raven, 48}},                                              // Dunes: next to nothing
+    {{Call::Gull, 10}, {Call::Songbird, 9}, {Call::BoatHorn, 95}},                      // Volcanic island
+    {{Call::Songbird, 5}, {Call::Parrot, 9}, {Call::Robin, 8}, {Call::Monkey, 26}, {Call::Woodpecker, 34}},  // Rainforest
+    {{Call::Dove, 7}, {Call::Songbird, 11}, {Call::Hawk, 32}, {Call::Lion, 70}},  // Savanna
+    {{Call::Gull, 9}, {Call::Raven, 22}, {Call::Songbird, 12}, {Call::Sheep, 18}, {Call::BoatHorn, 60}},  // Fjords
+    {{Call::Swallow, 7}, {Call::Dove, 13}, {Call::Songbird, 14}, {Call::Sheep, 34}, {Call::ChurchBell, 50}},  // Provence
+    {{Call::Warbler, 9}, {Call::Songbird, 8}, {Call::Crow, 30}, {Call::TempleBell, 48}},  // Cherry blossom valley
+    {{Call::CarHorn, 15}, {Call::Siren, 50}, {Call::BoatHorn, 110}},  // Neon city
 };
 
 }  // namespace
@@ -465,6 +481,153 @@ struct Engine::State {
         }
         break;
       }
+      case Call::Parrot: {
+        // A pair of macaws going over: harsh squawks, falling.
+        float pan = r.r(-0.9f, 0.9f), d = r.r(0.15f, 0.6f), t = 0;
+        for (int i = r.ri(2, 5); i > 0; i--) {
+          Note n;
+          n.shape = Shape::Saw;
+          n.delay = t;
+          n.freq = r.r(1500, 1900);
+          n.attack = 0.01f, n.hold = r.r(0.12f, 0.26f), n.release = 0.05f;
+          n.glide = 2.5f, n.glideFor = 0.03f, n.glide2 = -1.8f;
+          n.amHz = r.r(70, 95), n.am = 0.7f;
+          n.tone = 3400;
+          n.gain = 0.055f, n.pan = pan;
+          add(far(n, d));
+          t += n.hold + r.r(0.08f, 0.3f);
+          pan = std::clamp(pan + r.r(-0.15f, 0.15f), -1.0f, 1.0f);
+        }
+        break;
+      }
+      case Call::Monkey: {
+        // Howlers a long way off: low whoops rising, one answering another.
+        float pan = r.r(-0.8f, 0.8f), d = r.r(0.5f, 0.9f), t = 0;
+        for (int i = r.ri(3, 7); i > 0; i--) {
+          Note n;
+          n.shape = Shape::Tri;
+          n.delay = t;
+          n.freq = r.r(300, 380);
+          n.attack = 0.06f, n.hold = r.r(0.22f, 0.4f), n.release = 0.12f;
+          n.glide = 2.2f, n.glideFor = 0.14f, n.glide2 = -0.5f;
+          n.amHz = 28, n.am = 0.35f;
+          n.tone = 1100;
+          n.gain = 0.07f, n.pan = pan;
+          n.echo = true;
+          add(far(n, d));
+          t += n.hold + r.r(0.12f, 0.3f);
+        }
+        break;
+      }
+      case Call::Dove: {
+        // A dove in an acacia: a soft three-note coo, over and over.
+        float pan = r.r(-0.8f, 0.8f), d = r.r(0.1f, 0.5f), f = r.r(430, 520), t = 0;
+        for (int rep = r.ri(2, 4); rep > 0; rep--) {
+          const float len[3] = {0.16f, 0.34f, 0.2f}, pitch[3] = {1.0f, 1.12f, 0.94f};
+          for (int k = 0; k < 3; k++) {
+            Note n;
+            n.delay = t;
+            n.freq = f * pitch[k];
+            n.attack = 0.04f, n.hold = len[k], n.release = 0.08f;
+            n.vibHz = 22, n.vib = 0.012f;
+            n.tone = 1400;
+            n.gain = 0.05f, n.pan = pan;
+            add(far(n, d));
+            t += len[k] + 0.14f;
+          }
+          t += r.r(0.25f, 0.5f);
+        }
+        break;
+      }
+      case Call::Warbler: {
+        // A bush warbler: one long whistle swelling, then three quick notes tumbling off the end.
+        float pan = r.r(-0.8f, 0.8f), d = r.r(0.15f, 0.55f), f = r.r(1700, 2100);
+        Note w;
+        w.freq = f;
+        w.attack = 0.5f, w.hold = r.r(0.35f, 0.6f), w.release = 0.03f;
+        w.tone = 5000;
+        w.gain = 0.05f, w.pan = pan;
+        add(far(w, d));
+        float t = w.attack + w.hold + 0.04f;
+        const float pitch[3] = {1.9f, 1.5f, 1.75f}, len[3] = {0.06f, 0.07f, 0.12f};
+        for (int k = 0; k < 3; k++) {
+          Note n;
+          n.delay = t;
+          n.freq = f * pitch[k];
+          n.attack = 0.01f, n.hold = len[k], n.release = 0.04f;
+          n.glide = k == 2 ? -0.25f : 0.2f, n.glideFor = len[k];
+          n.tone = 6000;
+          n.gain = 0.055f, n.pan = pan;
+          add(far(n, d));
+          t += len[k] + 0.035f;
+        }
+        break;
+      }
+      case Call::TempleBell: {
+        // The great bronze bell of a temple, struck once with a log: deep, and a long time dying.
+        Note n;
+        n.shape = Shape::Bell;
+        n.partials = kChurch, n.nPartials = 6;
+        n.freq = r.r(104, 124);
+        n.attack = 0.01f, n.hold = 9, n.release = 1.5f, n.decay = 3.2f;
+        n.gain = 0.12f, n.pan = r.r(-0.5f, 0.5f), n.echo = true;
+        add(far(n, 0.75f));
+        break;
+      }
+      case Call::CarHorn: {
+        // A car horn a few streets away: one or two short notes.
+        float pan = r.r(-0.9f, 0.9f), d = r.r(0.5f, 0.9f), f = r.r(380, 460), t = 0;
+        for (int i = r.ri(1, 2); i > 0; i--) {
+          for (float ratio : {1.0f, 1.26f}) {
+            Note n;
+            n.shape = Shape::Saw;
+            n.delay = t;
+            n.freq = f * ratio;
+            n.attack = 0.01f, n.hold = r.r(0.12f, 0.4f), n.release = 0.05f;
+            n.tone = 1800;
+            n.gain = 0.035f, n.pan = pan, n.echo = true;
+            add(far(n, d));
+          }
+          t += r.r(0.35f, 0.6f);
+        }
+        break;
+      }
+      case Call::Siren: {
+        // A siren crossing the city, far off: two notes turn about, fading.
+        float pan = r.r(-0.9f, 0.9f), t = 0, g = 0.04f;
+        float dp = pan > 0 ? -0.15f : 0.15f;
+        for (int i = r.ri(6, 10); i > 0; i--) {
+          Note n;
+          n.delay = t;
+          n.freq = i % 2 ? 660.0f : 880.0f;
+          n.attack = 0.03f, n.hold = 0.5f, n.release = 0.04f;
+          n.tone = 2400;
+          n.gain = g, n.pan = pan, n.echo = true;
+          add(far(n, 0.9f));
+          t += 0.56f, pan += dp, g *= 0.9f;
+        }
+        break;
+      }
+      case Call::Lion: {
+        // A lion, a very long way off: a few low grunts dying away.
+        float pan = r.r(-0.9f, 0.9f), t = 0, g = 0.06f;
+        for (int i = r.ri(3, 6); i > 0; i--) {
+          Note n;
+          n.shape = Shape::Saw;
+          n.delay = t;
+          n.freq = r.r(70, 86);
+          n.attack = 0.12f, n.hold = r.r(0.35f, 0.6f), n.release = 0.3f;
+          n.glide = -0.35f;
+          n.amHz = 24, n.am = 0.5f;
+          n.tone = 260;
+          n.gain = g, n.pan = pan;
+          n.echo = true;
+          add(far(n, 0.95f));
+          t += n.hold + r.r(0.5f, 0.9f);
+          g *= 0.8f;
+        }
+        break;
+      }
       case Call::ChurchBell: {
         float f = r.r(280, 360), t = 0;
         for (int i = r.ri(3, 6); i > 0; i--) {
@@ -609,6 +772,20 @@ struct Engine::State {
         Note n = blip(880, 0, 0.12f, 0.12f, Shape::Tri);
         n.glide = 4;
         add(n);
+        break;
+      }
+      case Cue::Obstacle: {
+        // Front wheel, then the back: two dull knocks and a rattle.
+        for (int i = 0; i < 2; i++) {
+          Note n = blip(i == 0 ? 105.0f : 88.0f, 0.16f * float(i), 0.03f, 0.3f, Shape::Sine);
+          n.bus = BikeBus;
+          n.glide = -7, n.release = 0.09f;
+          add(n);
+          Note r = blip(i == 0 ? 900.0f : 700.0f, 0.16f * float(i), 0.02f, 0.11f, Shape::Noise);
+          r.bus = BikeBus;
+          r.q = 1.2f, r.release = 0.07f;
+          add(r);
+        }
         break;
       }
       case Cue::Easier: {

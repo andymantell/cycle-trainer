@@ -2,6 +2,7 @@
 in vec3 fragWorld;
 in vec4 fragColor;
 in vec4 fragLight;
+in vec3 fragNormal;
 
 uniform vec4 colDiffuse;
 uniform sampler2D shadowMap;
@@ -19,6 +20,9 @@ uniform vec3 camPos;
 uniform float water;  // 1 while drawing the lakes
 uniform float time;
 uniform float ghost;  // > 0 while drawing the ghost rider: how solid it is
+uniform vec4 peek;    // xyz: the rider; w: metres (0: off). See below.
+uniform float smoothShade;  // 1 while drawing land that has a normal per vertex
+uniform float glow;         // night: how much of their own light the brightest colours give
 
 out vec4 finalColor;
 
@@ -43,7 +47,9 @@ float shadow(vec3 n) {
   vec3 p = fragLight.xyz / fragLight.w * 0.5 + 0.5;
   if (p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
   float slope = clamp(1.0 - dot(n, sunDir), 0.0, 1.0);
-  float bias = biasUnit * (0.08 + 0.5 * slope);
+  // Tuned at 2048 texels; a coarser map (Low quality) needs it as much
+  // bigger as its texels are, or the ground stripes with its own shadow.
+  float bias = biasUnit * (0.08 + 0.5 * slope) * max(shadowTexel * 2048.0, 1.0);
   float lit = 0.0;
   for (int x = -1; x <= 1; x++)
     for (int y = -1; y <= 1; y++) {
@@ -54,9 +60,31 @@ float shadow(vec3 n) {
 }
 
 void main() {
-  vec3 n = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
+  // Looking down on singletrack in the woods, the trees between the camera
+  // and the rider would hide them: so a tube of clear air is kept along
+  // that line of sight. Only the parts of plants that sway (alpha below 1:
+  // a tree from its trunk's first metre up) are cut, so the trunks' feet
+  // still stand where the trees are, and their shadows still fall.
+  if (peek.w > 0.0 && fragColor.a < 0.995) {
+    vec3 ray = peek.xyz - camPos;
+    float len = length(ray);
+    ray /= len;
+    float along = dot(fragWorld - camPos, ray);
+    if (along < len + 1.0) {
+      float off = length(fragWorld - camPos - ray * along);
+      // A ragged edge, two pixels coarse, rather than a hard circle.
+      float dither = mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 2.0);
+      if (off < peek.w * (0.8 + 0.2 * dither)) discard;
+    }
+  }
   vec3 toCam = camPos - fragWorld;
-  if (dot(n, toCam) < 0.0) n = -n;
+  vec3 n;
+  if (smoothShade > 0.5) {
+    n = normalize(fragNormal);
+  } else {
+    n = normalize(cross(dFdx(fragWorld), dFdy(fragWorld)));
+    if (dot(n, toCam) < 0.0) n = -n;
+  }
 
   vec3 albedo = toLinear(fragColor.rgb * colDiffuse.rgb);
   if (water > 0.5 && n.y > 0.9) {
@@ -84,6 +112,13 @@ void main() {
   // A soft rim on the side away from the sun, so silhouettes read.
   float rim = pow(1.0 - max(dot(n, normalize(toCam)), 0.0), 3.0);
   col += albedo * skyColor * rim * 0.35;
+
+  // At night the brightest colours are lights: neon, lit windows, lamps,
+  // the paint on the road in a headlamp. They shine whatever the moon does.
+  if (glow > 0.0) {
+    float bright = max(max(fragColor.r, fragColor.g), fragColor.b);
+    col += albedo * glow * 1.8 * smoothstep(0.86, 0.97, bright);
+  }
 
   // The ghost: pale and see-through, with a glow round its edges.
   float alpha = 1.0;

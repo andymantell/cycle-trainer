@@ -90,12 +90,16 @@ laptop will say.
 
 | File | What it does |
 |---|---|
+| `src/main.cpp`, `src/args.*` | Startup checks (`--version`, the Bluetooth tools), the command line, and the frame loop |
+| `src/game.h`, `src/game*.cpp` | The game itself: `game.cpp` starts up, starts and ends a ride, swaps stages and times climbs; `game_frame.cpp` runs a frame (trainer, riding keys, riding, sound, frame timing); `game_camera.cpp` places the camera and draws the world; `game_screens.cpp` draws the menus, loading, results and riding HUD over it |
+| `src/stage_draw.*` | Drawing a stage for one renderer pass (tiles at their level of detail, horizon, water, clouds, rider, ghost), and the ghost chip |
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
 | `src/workout_file.*`, `workouts/` | Workout files (.zwo, .erg, .mrc) for the My workouts card, and the ones that come with the game |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
+| `src/shapes.h` | The shapes particular biomes add to the land (sand dunes, a volcano's cone, a fjord's far shore) |
 | `src/landform.*` | What the road passes through on a stage: stretches of balcony, gorge, ridge, woods and village, streams and their bridges, and which side of the stage is open; chosen from the seed and the biome's odds |
 | `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
@@ -125,7 +129,7 @@ laptop will say.
 | `src/meshes.*`, `src/view.*` | Models as GPU meshes, scenery tiles, their far stand-ins and view culling |
 | `tools/stage_stats.cpp` | What each kind of stage puts on the GPU, before and after level of detail |
 | `src/sheet.*` | `--view models`: a sheet of any models, lit as in the game, for checking them |
-| `blender/assets.py`, `blender/biomes.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
+| `blender/assets.py`, `blender/biomes.py`, `blender/lands.py`, `blender/woods.py`, `blender/kit.py` | Build every model and export `assets/models/*.glb` |
 
 The look is a tilt-shift diorama: low-poly, flat-shaded, a long lens
 looking down at the mountain, with the blur band on the rider. Each stage
@@ -138,9 +142,11 @@ on to a hazy horizon, which you see in the overview and at the start.
 ![The biomes' models and both bikes](shots/models_biomes.png)
 
 Every model is made by `blender/assets.py` (the alpine set, the road bike
-and its rider) or `blender/biomes.py` (the other biomes, trail furniture,
-the mountain bike), so they can be changed and rebuilt rather than edited
-by hand. Both run in Blender, or in plain Python with the `bpy` wheel:
+and its rider), `blender/biomes.py` (the next six biomes, trail furniture,
+the mountain bike), `blender/lands.py` (the biomes since: desert dunes, volcanic island, rainforest, savanna, fjords, Provence, cherry blossom valley, neon city) or
+`blender/woods.py` (the ferns, grass and stumps along a trail), so they can
+be changed and rebuilt rather than edited by hand. They run in Blender, or
+in plain Python with the `bpy` wheel:
 
 ```bash
 blender -b --factory-startup -P blender/assets.py -- assets/models [names...]

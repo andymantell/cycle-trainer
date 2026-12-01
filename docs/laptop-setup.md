@@ -134,7 +134,7 @@ It is safe to run again; it rewrites its own files and nothing else. It:
 | Power button | `/etc/systemd/logind.conf.d/cycle-trainer.conf`: a short press shuts down cleanly (systemd's default, spelt out) |
 | Updates | `/etc/apt/apt.conf.d/20auto-upgrades`: turns on `unattended-upgrades` (the same file `dpkg-reconfigure unattended-upgrades` writes) |
 | Firewall | `/etc/nftables.conf`: drops everything coming in except replies to the laptop's own connections, ping and address set-up. The old file is kept as `/etc/nftables.conf.before-kiosk` |
-| Boot | `/etc/default/grub.d/cycle-trainer.cfg`: menu hidden, one second to press Esc, `quiet loglevel=3`; then `update-grub` |
+| Boot | `/etc/default/grub.d/cycle-trainer.cfg`: menu hidden, one second to press Esc, `quiet loglevel=3`, other systems such as Windows left out of the menu; then `update-grub` |
 | Services | Turns on `nftables` and `bluetooth`; turns off any "wait for the network" service, since nothing needs the network before the game starts |
 | The game | Runs [`packaging/install.sh`](../packaging/install.sh) as `rider`, into `/home/rider/cycle-trainer` |
 
@@ -219,6 +219,7 @@ which the installer adds when it sees one.
 | A shell as the rider | Quit the game (Esc on the profiles screen), then `s` and Enter. `exit` goes back to the game |
 | A shell as yourself (admin) | **Ctrl+Alt+F2** at any time, even mid-ride, and log in. **Ctrl+Alt+F1** goes back to the game |
 | The boot menu | Press **Esc** during the blank second before Linux starts |
+| Windows, or another system on a second disk | Tap **F12** at power on for the Dell's own boot menu and pick that disk. The set-up stops GRUB listing other systems (`GRUB_DISABLE_OS_PROBER=true`) so it never waits on a menu |
 | See why the game stopped | `~/.cache/cycle-trainer-session.log` (the rider's), and `~/.local/share/xorg/Xorg.0.log` for X |
 
 **Closing the lid** suspends the laptop (systemd's default). The trainer's
@@ -267,6 +268,9 @@ booting another system from a USB stick, if that matters at home.
 The script already does the main things: one hidden second in GRUB, a
 quiet kernel, no display manager, no desktop, nothing waiting for the
 network, and X starting straight from the console login.
+
+**On the Dell (1 December 2026):** 12 seconds from pressing the power
+button to the game on screen, with the set-up exactly as above.
 
 **Measure before changing anything else:**
 
@@ -336,14 +340,18 @@ later step, not done yet.
 
 ## Still to try on the laptop
 
-- The whole boot: hidden menu (and that Esc in that one second shows
-  it: this comes from GRUB's documented behaviour, not a test), automatic login on tty1, Xorg with the
-  modesetting driver on the HD 4000, the game full screen with no
-  pointer. And the time it takes: `systemd-analyze`.
-- That the automatic login works with the rider's locked password (it
-  should: the login skips the password entirely).
-- That the GT 640M is suspended (`runtime_status` above), and whether
-  `DRI_PRIME=1` is faster or slower than the HD 4000.
+- Done on 1 December 2026: the whole boot, from a hidden menu through
+  the automatic login and Xorg on the HD 4000 to the game full screen,
+  in 12 seconds. Still to check: that Esc in the first second shows the
+  menu, and where the time goes (`systemd-analyze`).
+- Done on 1 December 2026: `--bench 60` at 1920×1080 gave **38 fps on
+  the HD 4000** (26.2 ms a frame on average, worst 28.9 ms) and **23 fps
+  on the GT 640M through nouveau** with `DRI_PRIME=1` (42.6 ms, worst
+  87.3 ms), so the kiosk stays on Intel. The card's `runtime_active_time`
+  rose by about 70 seconds over that run, so it really drew it. Run
+  benchmarks from the rider's shell (quit the game, then `s`), for
+  example `startx ~/cycle-trainer/current/trainer --bench 60 -- :0
+  vt$XDG_VTNR -keeptty > ~/bench.txt 2>&1`.
 - That the screen doesn't blank or sleep during a long ride with no key
   pressed.
 - Sound through ALSA from the laptop's speakers or headphone socket.

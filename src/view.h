@@ -28,6 +28,7 @@ struct TileView {
   Vector3 eye{};         // the camera: level of detail is measured from it in both passes
   float lodDistance = kLodDistance;
   float sceneryReach = 1e9f;  // scenery further than this from the eye is skipped (the land never is)
+  float farShadow = kFarShadowDistance;  // far scenery past this casts no shadow (the render quality sets it)
   bool forceFar = false, forceNear = false;  // --lod far / near, to compare
 };
 

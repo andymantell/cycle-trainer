@@ -47,10 +47,13 @@ to license or download.
   grade, scaled by a difficulty from 0 to 150%), ERG (it holds the target
   power) or a fixed resistance, like a turbo's lever. Optional **virtual
   gears** on hills rides: twelve gears on Up and Down.
-- **Seven biomes and two bikes.** Alpine, autumn woods, red rock canyon,
-  winter, coast, Tuscan hills and highland moor, or Mixed for a new one
-  each stage. A mountain bike rides dirt singletrack with switchbacks,
-  berms, waymarkers and boardwalks.
+- **Fifteen biomes and two bikes.** Alpine, autumn woods, red rock canyon,
+  winter, coast, Tuscan hills, highland moor, desert dunes, a volcanic
+  island, rainforest, savanna, fjords, Provence in lavender, a cherry
+  blossom valley and a neon city at night, or Mixed for a new one each
+  stage. Every biome can be ridden on either bike. A mountain bike rides
+  narrow singletrack winding through the woods, with switchbacks, berms,
+  waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
   rider, and first person.
 - **Sound made in code.** Each biome's ambience, the bike (air, tyres,
@@ -168,13 +171,14 @@ wheel zooms the camera.
 
 | Screen | Keys |
 |---|---|
-| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, C calibrate the trainer, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
+| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, G graphics, C calibrate the trainer, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
 | Editing a profile | Up/Down (or Tab) field, Left/Right change a choice, Enter save, Esc cancel. On FTP, E uses the FTP your rides suggest. On Strava, Enter connects; once connected, Space turns uploads on or off and D disconnects |
 | Choosing a ride | Left/Right card (or setting), Up/Down settings, T today's ride, Enter start, Esc back |
 | Rides and history | Tab or Right next tab (Weeks, Rides, Bests, Stickers), Left previous, Up/Down scroll, Esc or R back |
 | Results | Left/Right choose how it felt, Enter answer, Esc skip |
 | Strava | Enter open the sign-in, P sign in with your phone instead, Esc back |
 | Sound | Up/Down choose, Left/Right change, Esc done |
+| Graphics | Up/Down row, Left/Right render quality or hills (flat / smooth), Esc done |
 
 ## Rides and workouts
 
@@ -225,6 +229,8 @@ power, warm-up and cool-down. Most cards also have:
   stay as they are.
 - **Trainer**: hills, ERG or fixed resistance (see below).
 - **Bike** (road or mountain bike) and **Scenery** (a biome, or Mixed).
+- **Obstacles** (mountain bike, rides without target powers): None,
+  Gentle or Full. See the mountain bike below.
 - **Route**: a new one, or the same as last time, to race your ghost.
 
 All of it is kept per profile, so each rider finds their rides as they
@@ -286,18 +292,55 @@ used, and it can be set on the profile's edit screen.
 | Coast | An island sloping to beaches and the sea | Palms, beach huts, parasols, sailing boats, a lighthouse, sheep |
 | Tuscan hills | Gentle hills, a patchwork of wheat, plough, sunflowers and lavender | Cypress avenues, olive groves, vineyards, hay bales, stone farmhouses |
 | Highland moor | Rough upland, heather, peat and tarns | Dry-stone walls, a stone circle, windswept hawthorns, crofts, sheep |
+| Desert dunes | A sea of sand in long crests, hot hazy air, green only round the water of an oasis | Date palms at the oases and round wells by the road, Bedouin tents, camel caravans, mud-brick kasbahs, wind-cut sandstone |
+| Volcanic island | An island under a volcano: bare black lava and glowing channels above, thick green below, black sand at the sea; another cone across the water | Palms and tree ferns, steam vents by the road and a plume over the crater, carved stone heads, thatched houses on posts, outrigger canoes, lava rock |
+| Rainforest | Thick wet forest under a closed canopy, hazy with mist; waterfalls come down the steep ground by the road into pools | Tall jungle trees hung with lianas, giant kapoks on buttress roots, ferns, mossy boulders, longhouses on posts, scarlet macaws; parrots and monkeys calling |
+| Savanna | A wide plain of gold grass and red earth under a big sky, low rises, waterholes | Flat-topped acacias, baobabs, termite mounds, granite kopjes, round thatched huts; herds of zebra and gazelle, giraffes and elephants grazing back from the road; doves, and a lion far off |
+| Fjords | Steep green land and dark rock round deep, dark water; across it the far shore stands straight up into snow-topped mountains; waterfalls by the road | Red, ochre and white wooden houses, turf-roofed boathouses at the water's edge, racks of drying fish, boats on the fjord, lupins along the verge, pines and sheep; gulls and a boat's horn |
+| Provence lavender | A patchwork of fields, half of them lavender in rows, the rest vines, wheat and sunflowers; pale limestone hills, ochre trails, a hard blue sky | Rows of lavender and vines by the road, umbrella pines and olives, poppies in the verge, stone farmhouses with blue shutters and a dovecote, beehives, shepherds' stone huts, a windmill on a rise; cicadas, doves and a church bell |
+| Cherry blossom valley | A green valley in spring, fallen blossom pink on the grass, wooded hills, snow still on the peaks | Cherry trees in flower along the road and through the valley, dark cedars above, bamboo groves, azaleas, stone lanterns, vermilion gates over the way (a run of them on a trail), farmhouses under thatch and tile, a temple and a five-storey pagoda, deer; a bush warbler, a river and a temple bell |
+| Neon city at night | A city after dark under a purple sky: level streets, a harbour's dark water, a park here and there. Signs, lit windows, lamps and the paint on the road shine by themselves | Street lamps all along the way, shops lit behind their glass under neon signs, blocks of flats and towers stepping up away from the road to a skyline (never tall enough to hide the rider), screens over the street, vending machines; the city's hum, car horns, a siren far off |
+
+![Desert dunes: the road, the trail, a kasbah village and the models](docs/shots/dunes.jpg)
+![Volcanic island: a climb under lava cliffs, the trail, the island from above and the models](docs/shots/volcano.jpg)
+![Rainforest: the road under the canopy, a waterfall by the trail, the forest from above and the models](docs/shots/rainforest.jpg)
+![Savanna: giraffes by the road, the trail through acacias, a village of round huts and the animals](docs/shots/savanna.jpg)
+![Fjords: a village of wooden houses, the trail under a waterfall, the fjord from above and the models](docs/shots/fjord.jpg)
+![Provence: lavender by the road, the trail through the rows, the patchwork from above and the models](docs/shots/provence.jpg)
+![Cherry blossom valley: an avenue of cherries, gates over the trail, a temple and the models](docs/shots/sakura.jpg)
+![Neon city at night: a street of shops, the trail through the city, the skyline from above and the models](docs/shots/neon.jpg)
 
 *Mixed* puts each stage somewhere new: every biome once before any comes
 round again. A climb outside the Alps gets a name to match (Lizard Butte,
 Passo del Grano, Black Fell...).
 
-The **mountain bike** rides a dirt singletrack instead of the road:
-twistier, with tight switchbacks and berms on the climbs, a trailhead
+The **mountain bike** rides singletrack instead of the road: a line of
+dirt worn a foot wide that weaves through the trees, with ferns, grass
+and stumps crowding its edges and the woods closing in around it,
+tight switchbacks and berms on the climbs, plank bridges, a trailhead
 board at each stage, waymarkers in trail-centre colours (green, blue, red,
 black by the steepest 50 m ahead) and boardwalk over wet ground. Climbs
-come in steeper and easier pitches with the same total climbing. Dirt
+come in short steeper and easier pitches with the same total climbing.
+From the diorama camera the trees between you and the rider are cut away,
+so the rider is never lost in the woods.
+
+![Singletrack through the woods: chase, first person and the diorama](docs/shots/singletrack.jpg) Dirt
 and an upright position cost more watts, so the same effort covers less
 ground, and timed efforts are sized for it.
+
+Every few hundred metres the trail has something to **ride up and over**:
+a web of roots, a pile of logs, a slab of rock, a timber ramp or a pair of
+dirt rollers, with a yellow warning post a few seconds before each. The
+trail rides 3 to 5.5% steeper for the few seconds it takes to get to it
+and across (so in hills mode the trainer pushes back, scaled by the
+difficulty like any hill), then a little easier as you roll off. Push
+through it or lose speed. They turn up only where the ride has no target
+power to hold (climbs, rolling hills, random rides), never in a session's
+efforts or recoveries. The ride screen's Obstacles row sets them to Full,
+Gentle (the same things, half the push) or None; riders under 14 get
+Gentle at most.
+
+![A log pile, a rock roll, a timber ramp, roots, rollers and a warning post](docs/shots/obstacles.png)
 
 ![The same climb in each biome, and a mountain bike trail](docs/shots/biomes.png)
 
@@ -341,6 +384,33 @@ cues (menu blips, countdowns, a summit fanfare, the roadside crowd on a
 climb's last 450 m). **S** on the profiles screen sets the volume and the
 ambient, bike and game levels; **M** mutes it mid-ride. Without a sound
 card, or with `--no-sound`, the game is silent.
+
+### Graphics
+
+**G** on the profiles screen sets the render quality for the computer
+(whoever rides), kept in `graphics.json`. Medium is how the game has always
+looked, tuned for an older laptop's Intel HD 4000; the picture behind the
+menu changes as you choose.
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Shadow map | 1024 | 2048 | 4096 |
+| 3D resolution | 75% of the screen, scaled up | full | full |
+| Full detail out to | 0.7 times as far | 800 m (less on the road cameras) | 1.4 times as far, kept loaded 1.4 times further round the rider |
+| Scenery from the road | 1.8 km, haze by 2.4 km | 2.5 km, haze by 3.2 km | to the haze at 3.2 km |
+| Scenery casts shadows to | 800 m | 1.6 km | 2.6 km |
+| Trees | 65%, and fewer flowers and bushes | all | 120% |
+
+The number of trees changes from the next stage built (the next ride).
+`--quality low|medium|high` overrides it for one run; `--low` is
+`--quality low`.
+
+**Hills** picks how the land is shaded: Flat (the default) keeps the
+low-poly facets; Smooth gives soft, rolling hills, with light and colour
+blending across the ground, while trees, houses and rocks stay low-poly.
+It is the same number of triangles, so it costs no frame rate, only a
+little more memory (about 8 MB a stage) and build time. It changes from the
+next stage built; `--shading flat|smooth` overrides it for one run.
 
 ## Training: FTP, load and suggestions
 
@@ -508,6 +578,7 @@ Everything the game saves is in `~/.config/cycle-trainer/` (or
 | `profiles.json` | Profiles, their ride settings and Strava connections, and the trainer ridden last (a `.bak` copy is kept, and a damaged file is set aside) |
 | `config.json` | Your Strava API app, and optionally `"browser"` |
 | `sound.json` | Volume and sound levels |
+| `graphics.json` | Render quality (Low, Medium or High) |
 | `workouts/` | Your own workout files |
 | `rides/<profile id>/` | `rides.json` (the ride list), a FIT file per ride, `bests.json`, `ghosts/`, and `pending/` for uploads still to go |
 | `ble-scan.txt`, `ble-test.txt`, `hr-test.txt`, `calibrate.txt` | What the Bluetooth checks and the last calibration printed |
@@ -539,7 +610,7 @@ without the game's window and saves what it prints in
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
 | The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
 | No heart rate | `--ble-test` prints any heart rate the Hub passes on and which way it came, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
-| Low frame rate | `--low` uses a smaller shadow map. `--bench 60` measures it; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
+| Low frame rate | **G** on the profiles screen and Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
 | Sound problems | `--no-sound` leaves the sound card alone |
 | No internet, or don't want updates | `--no-update` |
@@ -563,7 +634,8 @@ CMake downloads raylib and nlohmann/json itself. The game's options:
 ```
 --windowed        a window instead of full screen
 --fake            the fake trainer only; don't look for a real one
---low             a smaller shadow map, for a struggling GPU
+--quality Q       low, medium or high render quality for this run (--low is low); otherwise the Graphics screen's
+--shading S       flat or smooth hills for this run; otherwise the Graphics screen's
 --no-sound        leave the sound card alone
 --no-update       don't check GitHub for a new release
 --bench [SECS]    ride a climb unattended (30 s by default), print frame times and triangles drawn
@@ -591,8 +663,9 @@ xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode in
 #   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom
 #   --seed S   --secs N (ride that long first)   --size WxH   --zoom Z
 #   --at METRES (put the rider that far along the stage; TRAINER_LAND=1 prints what the stage's road passes through)
-#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor
-#   --view follow|overview|menu|results|models   --screen 0-6 (which menu; 4 ride history, 5 sound, 6 calibrate)
+#   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura|neon
+#   --view follow|overview|menu|results|models   --screen 0-7 (which menu; 4 ride history, 5 sound, 6 calibrate, 7 graphics)
+#   --quality low|medium|high (screenshots are Medium otherwise)
 #   --camera diorama|chase|cockpit   --difficulty PCT   --trainer-mode hills|erg|resistance   --ghost
 ```
 
@@ -642,7 +715,8 @@ Still to try on the real thing:
 - A real upload to Strava. The FIT files read cleanly with Garmin's FIT
   SDK.
 - Frame rates on the Dell's HD 4000, especially on the chase and first
-  person cameras: `--bench 60 --camera cockpit`.
+  person cameras: `--bench 60 --camera cockpit`, and how much Low and High
+  change them (`--quality low`, `--quality high`).
 
 ## Licence
 

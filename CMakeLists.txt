@@ -35,6 +35,9 @@ FetchContent_MakeAvailable(json)
 
 add_executable(trainer
   src/main.cpp
+  src/args.cpp
+  src/game.cpp src/game_frame.cpp src/game_camera.cpp src/game_screens.cpp
+  src/stage_draw.cpp
   src/course.cpp
   src/road.cpp
   src/terrain.cpp src/landform.cpp
@@ -51,7 +54,7 @@ add_executable(trainer
   src/workout.cpp
   src/workout_file.cpp
   src/calibrate.cpp
-  src/stage.cpp
+  src/stage.cpp src/obstacle.cpp
   src/sheet.cpp
   src/view.cpp
   src/camera.cpp
@@ -80,6 +83,7 @@ add_executable(trainer
   src/synth.cpp
   src/sound.cpp
   src/sound_settings.cpp
+  src/graphics.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(OpenSSL REQUIRED)
@@ -139,12 +143,27 @@ target_link_libraries(world_test PRIVATE raylib nlohmann_json::nlohmann_json Thr
 target_compile_definitions(world_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME world COMMAND world_test)
 
+# Smooth terrain shading: same triangles, a normal and colour per vertex.
+add_executable(shading_test test/shading_test.cpp src/biome.cpp src/workout.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(shading_test PRIVATE src)
+target_link_libraries(shading_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(shading_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME shading COMMAND shading_test)
+
 # What the road passes through: balconies, gorges, ridges, woods, villages, bridges.
 add_executable(landform_test test/landform_test.cpp src/landform.cpp src/biome.cpp src/course.cpp src/road.cpp src/terrain.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(landform_test PRIVATE src)
 target_link_libraries(landform_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(landform_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME landform COMMAND landform_test)
+
+# Things to ride over on a mountain bike trail: where they go, the effort, the models' shape.
+add_executable(obstacle_test test/obstacle_test.cpp src/obstacle.cpp src/landform.cpp src/biome.cpp src/workout.cpp src/workout_file.cpp src/control.cpp
+  src/ride.cpp src/course.cpp src/road.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(obstacle_test PRIVATE src)
+target_link_libraries(obstacle_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(obstacle_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME obstacle COMMAND obstacle_test)
 
 add_executable(upload_queue_test test/upload_queue_test.cpp)
 target_include_directories(upload_queue_test PRIVATE src)
@@ -247,23 +266,51 @@ target_link_libraries(sound_test PRIVATE nlohmann_json::nlohmann_json)
 target_compile_definitions(sound_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME sound COMMAND sound_test)
 
+# The render quality presets and graphics.json.
+add_executable(graphics_test test/graphics_test.cpp src/graphics.cpp)
+target_include_directories(graphics_test PRIVATE src)
+target_link_libraries(graphics_test PRIVATE nlohmann_json::nlohmann_json)
+target_compile_definitions(graphics_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME graphics COMMAND graphics_test)
+
+# The command line.
+add_executable(args_test test/args_test.cpp src/args.cpp)
+target_include_directories(args_test PRIVATE src)
+add_test(NAME args COMMAND args_test)
+
 # How many vertices each kind of stage makes (no window needed).
-add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+add_executable(stage_stats tools/stage_stats.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(stage_stats PRIVATE src)
 target_link_libraries(stage_stats PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(stage_stats PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Level of detail and the per-stage GPU budget, on real stages (no window).
-add_executable(lod_test test/lod_test.cpp src/stage.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+add_executable(lod_test test/lod_test.cpp src/graphics.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
                src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(lod_test PRIVATE src)
 target_link_libraries(lod_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(lod_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME lod COMMAND lod_test)
 
+# The later biomes: the land each makes and what stands on it (no window).
+add_executable(biomes_test test/biomes_test.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp src/landform.cpp
+               src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(biomes_test PRIVATE src)
+target_link_libraries(biomes_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(biomes_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME biomes COMMAND biomes_test)
+
+# A mountain bike's singletrack: narrow, winding, the woods right up to it (no window).
+add_executable(singletrack_test test/singletrack_test.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp
+               src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(singletrack_test PRIVATE src)
+target_link_libraries(singletrack_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(singletrack_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME singletrack COMMAND singletrack_test)
+
 # The chase and first-person cameras on a real road (no window).
-add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/view.cpp src/course.cpp src/road.cpp
+add_executable(camera_test test/camera_test.cpp src/camera.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/course.cpp src/road.cpp
                src/terrain.cpp src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(camera_test PRIVATE src)
 target_link_libraries(camera_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)

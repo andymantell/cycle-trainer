@@ -14,6 +14,7 @@
 #include "ride_log.h"
 #include "strava_login.h"
 #include "suggest.h"
+#include "graphics.h"
 #include "synth.h"
 #include "training.h"
 #include "workout.h"
@@ -34,14 +35,17 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 calibrate
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 calibrate, 7 graphics
   // The sound levels the sound screen changes, and where they're kept.
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
+  // The render quality the graphics screen changes (main applies it), and
+  // where it's kept.
+  void setGraphics(GraphicsSettings* g, std::string dir) { graphics_ = g, graphicsDir_ = std::move(dir); }
   // The real trainer, for calibrating it; null with --fake.
   void setTrainer(FtmsTrainer* t) { trainer_ = t; }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Calibrate } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Calibrate, Graphics } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -65,6 +69,9 @@ class Menu {
   void profilesScreen();
   void historyScreen();
   void soundScreen();
+  void graphicsScreen();
+  GraphicsSettings* graphics_ = nullptr;
+  std::string graphicsDir_;
   void calibrateScreen();
   void startCalibration();
   FtmsTrainer* trainer_ = nullptr;

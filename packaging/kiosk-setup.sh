@@ -156,7 +156,7 @@ table inet filter {
 }
 EOF
 
-say "Boot: hidden one-second menu, quiet"
+say "Boot: hidden one-second menu, quiet, Linux only"
 mkdir -p /etc/default/grub.d
 cat > /etc/default/grub.d/cycle-trainer.cfg <<'EOF'
 # Written by kiosk-setup.sh. The menu is hidden; press Esc during the one
@@ -165,6 +165,10 @@ cat > /etc/default/grub.d/cycle-trainer.cfg <<'EOF'
 GRUB_TIMEOUT=1
 GRUB_TIMEOUT_STYLE=hidden
 GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3"
+# Don't list other systems (such as Windows on another disk) in the menu:
+# the laptop boots Linux only. The computer's own boot menu still reaches
+# them (F12 at power on on a Dell).
+GRUB_DISABLE_OS_PROBER=true
 EOF
 if command -v update-grub >/dev/null; then update-grub; else echo "(no GRUB here: skipped)"; fi
 

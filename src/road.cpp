@@ -107,10 +107,14 @@ Road buildRoad(const Course& c, float lead, float tail) {
         // switchbacks so it doesn't swing back across the stack's legs.
         calm += 1;
         float settle = smoothstep(0.0f, 350.0f, calm);
-        float target = trail ? axis + settle * std::clamp(1.3f * noise2(s / 170.0f, 1.5f, ns + 1) +
-                                                              0.55f * noise2(s / 38.0f, 3.5f, ns + 2), -1.15f, 1.15f)
+        // Singletrack is never straight for long: on top of its wandering
+        // it weaves every twenty metres or so, as if round trees and rocks.
+        float target = trail ? axis + settle * (std::clamp(1.3f * noise2(s / 170.0f, 1.5f, ns + 1) +
+                                                               0.55f * noise2(s / 38.0f, 3.5f, ns + 2), -1.15f, 1.15f) +
+                                                    0.45f * noise2(s / 11.0f, 5.5f, ns + 3) +
+                                                    0.3f * std::sin(s / 3.6f + 4 * noise2(s / 70.0f, 7.5f, ns + 4)))
                              : axis + 1.2f * noise2(s / 380.0f, 1.5f, ns + 1) + 0.25f * noise2(s / 90.0f, 3.5f, ns + 2);
-        if (trail) turn = std::clamp(wrap(target - heading) * 0.15f, -1.0f / 9, 1.0f / 9);
+        if (trail) turn = std::clamp(wrap(target - heading) * 0.15f, -1.0f / 7, 1.0f / 7);
         else steer(target, 1.0f / 30.0f);
         if (lacets[size_t(i)]) {
           state = Leg;
