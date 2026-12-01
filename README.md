@@ -400,10 +400,14 @@ menu changes as you choose.
 | Scenery from the road | 1.8 km, haze by 2.4 km | 2.5 km, haze by 3.2 km | to the haze at 3.2 km |
 | Scenery casts shadows to | 800 m | 1.6 km | 2.6 km |
 | Trees | 65%, and fewer flowers and bushes | all | 120% |
+| Antialiasing | FXAA | 2x multisampling and FXAA | 4x multisampling and FXAA |
 
 The number of trees changes from the next stage built (the next ride).
 `--quality low|medium|high` overrides it for one run; `--low` is
-`--quality low`.
+`--quality low`. Multisampling steadies edges that shimmer as the camera
+moves; `--msaa 0|2|4|8` overrides the quality's for one run, to compare
+with `--bench`, which prints the samples the card actually gave (a card
+may round 2x up to 4x).
 
 **Hills** picks how the land is shaded: Flat (the default) keeps the
 low-poly facets; Smooth gives soft, rolling hills, with light and colour
@@ -636,6 +640,7 @@ CMake downloads raylib and nlohmann/json itself. The game's options:
 --fake            the fake trainer only; don't look for a real one
 --quality Q       low, medium or high render quality for this run (--low is low); otherwise the Graphics screen's
 --shading S       flat or smooth hills for this run; otherwise the Graphics screen's
+--msaa N          antialiasing samples for this run (0 off: FXAA only); otherwise the quality's
 --no-sound        leave the sound card alone
 --no-update       don't check GitHub for a new release
 --bench [SECS]    ride a climb unattended (30 s by default), print frame times and triangles drawn

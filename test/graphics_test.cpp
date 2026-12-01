@@ -35,6 +35,16 @@ void testOrder() {
   CHECK(l.roadSceneryReach / l.roadFogEnd <= m.roadSceneryReach / m.roadFogEnd + 0.01f, "Low's cut-off is as hidden as Medium's");
   CHECK(l.farShadowDistance < m.farShadowDistance && m.farShadowDistance < h.farShadowDistance, "far shadows go further");
   CHECK(l.treeDensity < 1 && m.treeDensity == 1 && h.treeDensity > 1, "tree density");
+  CHECK(l.msaa == 0, "Low leaves antialiasing to FXAA (%d)", l.msaa);
+  CHECK(m.msaa == 2, "Medium has light antialiasing, 2x (%d)", m.msaa);
+  CHECK(h.msaa > m.msaa && h.msaa <= 8, "High smooths more (%d)", h.msaa);
+}
+
+void testMsaaSamples() {
+  CHECK(msaaSamples(0, 8) == 0 && msaaSamples(1, 8) == 0, "0 or 1 sample is none");
+  CHECK(msaaSamples(2, 8) == 2 && msaaSamples(4, 8) == 4, "what's asked for when the card can");
+  CHECK(msaaSamples(8, 4) == 4, "no more than the card can do");
+  CHECK(msaaSamples(4, 0) == 0 && msaaSamples(4, 1) == 0, "a card that can't multisample: none");
 }
 
 void testNames() {
@@ -84,6 +94,7 @@ void testFile() {
 int main() {
   testOrder();
   testNames();
+  testMsaaSamples();
   testFile();
   if (failures) return std::printf("%d failure(s)\n", failures), 1;
   std::printf("graphics: all passed\n");

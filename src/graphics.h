@@ -19,9 +19,14 @@ struct GraphicsPreset {
   float roadFogEnd = 3200;        // and the haze has everything by here (roadDepth)
   float farShadowDistance = 1600;  // scenery further off casts no shadow (kFarShadowDistance)
   float treeDensity = 1;          // trees (and on Low, ground cover) of the usual; from the next stage built
+  int msaa = 0;                   // antialiasing samples for the 3D picture (0: none, FXAA only)
 };
 
 GraphicsPreset presetFor(Quality q);
+// The antialiasing samples to ask the card for: none below 2, and no more
+// than it can do. The driver may still round up.
+int msaaSamples(int wanted, int maxSamples);
+
 const char* qualityName(Quality q);  // "Low", "Medium", "High"
 // "low", "medium" or "high" (any case); false for anything else.
 bool parseQuality(const std::string& s, Quality& out);

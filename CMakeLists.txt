@@ -48,6 +48,7 @@ add_executable(trainer
   src/guidance.cpp
   src/frame_stats.cpp
   src/gpu_timer.cpp
+  src/msaa.cpp
   src/ride.cpp
   src/control.cpp
   src/workout.cpp

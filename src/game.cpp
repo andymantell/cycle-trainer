@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <string>
 
 #include "biome.h"
 #include "fit.h"
@@ -72,7 +73,8 @@ int Game::open(Clock::time_point t0) {
     std::fprintf(stderr, "trainer: --quality %s: not low, medium or high; using %s\n", args.quality.c_str(), qualityName(quality));
   appliedQuality = quality;
   gfx = presetFor(quality);
-  if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale))
+  if (args.msaa >= 0) gfx.msaa = args.msaa;
+  if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa))
     hud.toast("Graphics", "This graphics card couldn't make the larger shadow map", 8);
   // A ride the last run never ended (it crashed, the power went, or the
   // window was closed mid-ride): file it now, from its journal.
@@ -433,7 +435,8 @@ void Game::benchReport() const {
     float avg = 0;
     for (float x : v) avg += x;
     avg /= float(v.size());
-    std::printf("bench: %s quality\n", qualityName(quality));
+    std::printf("bench: %s quality, antialiasing %s\n", qualityName(quality),
+                renderer.msaaSamples() > 1 ? (std::to_string(renderer.msaaSamples()) + "x MSAA + FXAA").c_str() : "FXAA only");
     std::printf("bench: %.0fk triangles a frame in the shadow pass, %.0fk in the scene\n",
                 double(gDrawn[0]) / double(frameMs.size()) / 1000, double(gDrawn[1]) / double(frameMs.size()) / 1000);
     std::printf("bench: %zu frames at %dx%d, average %.1f ms (%.0f fps), median %.1f ms, 95th %.1f ms, worst %.1f ms\n",

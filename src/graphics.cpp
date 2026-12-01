@@ -10,6 +10,9 @@ using nlohmann::json;
 
 GraphicsPreset presetFor(Quality q) {
   GraphicsPreset p;  // Medium
+  // Light antialiasing: 2x multisampling smooths the edges that shimmer as
+  // the camera moves (FXAA alone smooths them in a still picture only).
+  p.msaa = 2;
   if (q == Quality::Low) {
     // Fewer pixels to fill (the HD 4000's weak point), a coarser shadow
     // map, full detail and shadows pulled in, a little more haze so the
@@ -21,6 +24,7 @@ GraphicsPreset presetFor(Quality q) {
     p.roadFogEnd = 2400;
     p.farShadowDistance = 800;
     p.treeDensity = 0.65f;
+    p.msaa = 0;  // FXAA only
   } else if (q == Quality::High) {
     // A sharper shadow map, full detail further out (and kept on the GPU
     // further round the rider to match), scenery and shadows to the haze,
@@ -31,8 +35,14 @@ GraphicsPreset presetFor(Quality q) {
     p.roadSceneryReach = 3200;
     p.farShadowDistance = 2600;
     p.treeDensity = 1.2f;
+    p.msaa = 4;
   }
   return p;
+}
+
+int msaaSamples(int wanted, int maxSamples) {
+  if (wanted < 2 || maxSamples < 2) return 0;
+  return std::min(wanted, maxSamples);
 }
 
 const char* qualityName(Quality q) {

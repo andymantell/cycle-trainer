@@ -6,6 +6,7 @@
 #include <string>
 
 #include "camera.h"
+#include "msaa.h"
 #include "raylib.h"
 
 struct Light {
@@ -33,17 +34,20 @@ enum class Pass { Shadow, Scene };
 class Renderer {
  public:
   // shadowMap: the shadow map's size; scale: the 3D picture's resolution,
-  // of the screen's (see GraphicsPreset). False if this graphics driver
+  // of the screen's; msaa: antialiasing samples, 0 for none (see
+  // GraphicsPreset; a card that can't multisample just goes without). False if this graphics driver
   // wouldn't take a shader or a render target: the game can't draw then,
   // and should say so and stop rather than run with a broken picture.
-  bool init(int width, int height, int shadowMap = 2048, float scale = 1);
+  bool init(int width, int height, int shadowMap = 2048, float scale = 1, int msaa = 0);
   // What init() couldn't set up, for the log.
   const std::string& problem() const { return problem_; }
   void unload();
   void resize(int width, int height);
-  // A new render quality's shadow map size and resolution; false (and the
-  // old ones kept) if the driver won't make the new shadow map.
-  bool setQuality(int shadowMap, float scale);
+  // A new render quality's shadow map size, resolution and antialiasing;
+  // false (and the old shadow map kept) if the driver won't make the new one.
+  bool setQuality(int shadowMap, float scale, int msaa);
+  // The antialiasing samples in use: 0 for none (FXAA only).
+  int msaaSamples() const { return msaa_.samples(); }
   // draw(material, pass) draws everything, once per pass.
   void frame(const Camera3D& cam, Vector3 shadowCentre, float shadowExtent, const Light& light, const Lens& lens,
              float time, const std::function<void(Material&, Pass)>& draw);
@@ -63,6 +67,8 @@ class Renderer {
   int w_ = 0, h_ = 0;            // the 3D picture's size
   int screenW_ = 0, screenH_ = 0;
   float scale_ = 1;
+  int msaaWanted_ = 0;
+  MsaaTarget msaa_;
   std::string problem_;
   Shader worldShader_{}, depthShader_{}, blur_{}, comp_{};
   Material depth_{};

@@ -540,8 +540,8 @@ void Menu::graphicsScreen() {
   int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
   if (cursor_ == Choice && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
   if (cursor_ == Shading && dir != 0) graphics_->smooth = dir > 0;
-  const char* about[] = {"For a computer that struggles: fewer pixels and trees", "As the game was made, for an older laptop",
-                         "For a faster computer: sharper shadows, more detail"};
+  const char* about[] = {"For a computer that struggles: fewer pixels and trees", "For an older laptop, with light antialiasing",
+                         "For a faster computer: sharper shadows, smoother edges, more detail"};
   float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 80 * k}, kCard);
   Vector2 mouse = GetMousePosition();

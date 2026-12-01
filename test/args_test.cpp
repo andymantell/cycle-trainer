@@ -57,6 +57,10 @@ void testSwitches() {
   CHECK(parse({"--low", "--quality", "high"}).quality == "high", "the last one given wins");
   CHECK(parse({}).shading.empty(), "shading comes from the machine");
   CHECK(parse({"--shading", "smooth"}).shading == "smooth", "--shading smooth");
+  CHECK(parse({}).msaa == -1, "antialiasing comes from the quality");
+  CHECK(parse({"--msaa", "0"}).msaa == 0, "--msaa 0 turns it off");
+  CHECK(parse({"--msaa", "4"}).msaa == 4, "--msaa 4");
+  CHECK(parse({"--msaa", "-3"}).msaa == 0, "below 0 is off");
 }
 
 void testBench() {
