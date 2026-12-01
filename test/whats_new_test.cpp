@@ -56,6 +56,26 @@ static void notes() {
   CHECK(parseNotes("\n\n<!-- nothing -->\n\n").empty());
 }
 
+// The real v0.1.0 and v0.2.0 releases, as GitHub generated their notes
+// ("What's Changed", "by @x in <link>", New Contributors, Full Changelog).
+static void githubNotes() {
+  auto log = loadChangelog(std::string(SOURCE_DIR) + "/test/data/github-releases.json", "v0.2.0");
+  CHECK(log.size() == 2);
+  if (log.size() != 2) return;
+  CHECK(log[0].tag == "v0.2.0" && log[0].date == "1 December 2026");
+  CHECK(log[0].lines.size() == 59);
+  CHECK(!log[0].lines.empty() && log[0].lines[0].text == "Seven biomes and a mountain bike on dirt trails");
+  CHECK(log[1].tag == "v0.1.0" && log[1].lines.size() == 3);
+  for (const Version& v : log)
+    for (const Line& l : v.lines) {
+      CHECK(l.kind == Line::Bullet);
+      CHECK(l.text.find('@') == std::string::npos);
+      CHECK(l.text.find("http") == std::string::npos);
+      CHECK(l.text.find("Changelog") == std::string::npos);
+      CHECK(l.text.find("first contribution") == std::string::npos);
+    }
+}
+
 static void dates() {
   CHECK(dateText("2026-12-01T18:04:52Z") == "1 December 2026");
   CHECK(dateText("2026-03-15") == "15 March 2026");
@@ -123,6 +143,7 @@ static void wrapping() {
 
 int main() {
   notes();
+  githubNotes();
   dates();
   changelog();
   seen();

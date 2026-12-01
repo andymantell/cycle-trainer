@@ -706,15 +706,10 @@ models, the sound, the trainer protocol, and a map of the source) is in
 
 ## Making a release
 
-On GitHub: **Releases**, open the draft at the top, **Edit**, and
-**Publish release**. The draft is kept by the Release notes workflow
-(`.github/workflows/notes-draft.yml`, `tools/draft_notes.py`): each pull
-request merged to `main` adds a line to it, from the words under its
-**What's new** heading (or its title if it has none; "None" leaves it
-out). Read the notes over before publishing, since they're what the
-game's What's new screen shows, and edit them freely: a line is only
-ever added once. The draft's tag is the next minor version (`v0.3.0`
-after `v0.2.0`); change it for a bug-fix release.
+On GitHub: **Releases › Draft a new release**, create a new tag such as
+`v1.2.0` on `main`, write the notes (or **Generate release notes**), and
+**Publish release**. The notes are what the game's What's new screen
+shows for that version.
 
 Publishing starts the Release workflow (`.github/workflows/release.yml`):
 it builds that tag, runs the tests, packs every release's notes with it
