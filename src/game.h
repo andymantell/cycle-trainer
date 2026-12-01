@@ -7,6 +7,7 @@
 //   game_frame.cpp    a frame: the trainer, the riding keys, riding, sound, frame timing
 //   game_camera.cpp   where the camera is, and drawing the world
 //   game_screens.cpp  what goes over the world: menus, loading, results, the riding HUD
+//   game_bench.cpp    the benchmark: riding its tour, timing it, the report
 // main.cpp starts it and runs the frames; stage_draw.* draws a stage.
 
 #include <chrono>
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include "args.h"
+#include "benchmark.h"
 #include "bests.h"
 #include "camera.h"
 #include "control.h"
@@ -117,7 +119,8 @@ class Game {
 
   // game.cpp
   void lookForUpdate();
-  void startRide(const MenuResult& m);
+  // buildFirst false: the caller builds the first stage (the benchmark).
+  void startRide(const MenuResult& m, bool buildFirst = true);
   void startFromArgs();
   Adjust feelAdjust() const;
   int feelNow() const;
@@ -147,6 +150,14 @@ class Game {
   void drawLoading();
   void drawResults();
   void drawRidingHud();
+  // game_bench.cpp
+  void startTour();
+  void tourSwap();
+  void tourLoading();
+  bool tourFrame();
+  void endLeg();
+  void endTour(bool finished);
+  void drawTourBanner();
 
   Args args;
   bool shotMode = false, bench = false;
@@ -269,4 +280,13 @@ class Game {
   Vector3 riderPos{};
   float blend = 0;  // 0 looking at the whole block, 1 at the rider
   int frames = 0, shotFrames = 0;
+
+  // The benchmark (benchmark.h), from the Graphics screen or --bench tour.
+  bool touring = false;
+  size_t tourLeg = 0;
+  float tourT = 0;  // seconds into this leg, by the frames' own times
+  Bike tourBike = Bike::Road;  // the rider's bike as loaded
+  bool tourShowFps = false;    // F1's panel as it was before
+  std::vector<float> tourMs, tourGpu, tourAllMs, tourAllGpu;
+  BenchReport tourReport;
 };
