@@ -187,7 +187,8 @@ say "Sound: the built-in speakers"
 # left alone.
 analog=$(grep -m1 -E '^[0-9]+-[0-9]+: .*Analog.*playback' /proc/asound/pcm 2>/dev/null | cut -d- -f1 || true)
 if [ -n "$analog" ]; then
-  card=$(cat "/proc/asound/card$((10#$analog))/id")
+  n=$(echo "$analog" | sed 's/^0*//')
+  card=$(cat "/proc/asound/card${n:-0}/id")
   if [ ! -f /etc/asound.conf ] || grep -q kiosk-setup /etc/asound.conf; then
     cat > /etc/asound.conf <<EOF
 # Written by kiosk-setup.sh: sound goes to the $card card's speakers and
