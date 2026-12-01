@@ -176,14 +176,12 @@ void testTrim() {
 
 // Real stages, one per biome on the big rolling stages (the largest),
 // against the GPU budget the stats tool reports.
-void testStages() {
-  long worstResident = 0, worstZoomed = 0, worstBefore = 0;
-  for (int b = 0; b < kBiomeCount; b++) {
-    WorkoutSpec spec = defaultSpec(Mode::Rolling);
-    spec.seed = 7;
-    spec.scenery = b + 1;
-    Journey j(spec, false);
-    auto st = buildStage(j.nextCourse(), 0);
+struct StageWorst {
+  long resident = 0, zoomed = 0, before = 0;
+};
+
+void checkStage(int b, const Stage* st, StageWorst& w) {
+  {
     std::vector<Tile> land = st->terrain->layout(), props = st->scenery.soup.layout();
     CHECK(st->scenery.nearReach >= kNearReachMin, "%s: full detail reaches %.0f m", biome(BiomeId(b)).key, st->scenery.nearReach);
     CHECK(st->scenery.soup.nearVertexCount() <= size_t(kNearBudget) || st->scenery.nearReach <= kNearReachMin + 64,
@@ -222,33 +220,26 @@ void testStages() {
     long before = 2 * (drawnVertices(land, v, false) + drawnVertices(props, v, false));
     std::printf("rolling %-8s on the GPU %.2fM (all of it uploaded: %zu), zoomed-out frame %.2fM (full detail: %.2fM)\n",
                 biome(BiomeId(b)).key, resident / 1e6, t.vertexCount() + st->scenery.soup.vertexCount(), zoomed / 1e6, before / 1e6);
-    worstResident = std::max(worstResident, resident);
-    worstZoomed = std::max(worstZoomed, zoomed);
-    worstBefore = std::max(worstBefore, before);
+    w.resident = std::max(w.resident, resident);
+    w.zoomed = std::max(w.zoomed, zoomed);
+    w.before = std::max(w.before, before);
   }
+}
+
+void checkStageBudget(const StageWorst& w) {
   // The budget: what tools/stage_stats.cpp shows, with some room for new models.
-  CHECK(worstResident < 6500000, "a stage holds %ld vertices on the GPU", worstResident);
-  CHECK(worstZoomed < 6500000, "the zoomed-out view draws %ld vertices", worstZoomed);
-  CHECK(worstZoomed < worstBefore / 2, "the zoomed-out view draws under half what full detail would (%ld of %ld)",
-        worstZoomed, worstBefore);
+  CHECK(w.resident < 6500000, "a stage holds %ld vertices on the GPU", w.resident);
+  CHECK(w.zoomed < 6500000, "the zoomed-out view draws %ld vertices", w.zoomed);
+  CHECK(w.zoomed < w.before / 2, "the zoomed-out view draws under half what full detail would (%ld of %ld)",
+        w.zoomed, w.before);
 }
 
 
 // What the riding cameras draw along real stages: the diorama's follow
 // view (as main.cpp places it) against chase and first person, which see
 // to the horizon through a wide lens. Scene and shadow passes, worst frame.
-void testRoadViews() {
-  long worst[kCamModes] = {0, 0, 0};
-  // On the road, and on a mountain bike's singletrack, which has trees and
-  // undergrowth crowding it that the road doesn't.
-  for (int bike = 0; bike < 2; bike++)
-  for (int b = 0; b < kBiomeCount; b++) {
-    WorkoutSpec spec = defaultSpec(Mode::Rolling);
-    spec.seed = 7;
-    spec.scenery = b + 1;
-    spec.bike = bike;
-    Journey j(spec, false);
-    auto st = buildStage(j.nextCourse(), 0);
+void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
+  {
     std::vector<Tile> land = st->terrain->layout(), props = st->scenery.soup.layout();
     const Terrain& t = *st->terrain;
     // The land beyond the block: only its triangles count, so lay it out too.
@@ -299,10 +290,35 @@ void testRoadViews() {
                 biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, biomeWorst[2] / 1e6);
     for (int m = 0; m < kCamModes; m++) worst[m] = std::max(worst[m], biomeWorst[m]);
   }
+}
+
+void checkRoadViewBudget(const long worst[kCamModes]) {
   // The budget: the zoomed-out view's (testStages), which the Dell has to
   // manage anyway in the fly-out between stages.
   for (int m = 1; m < kCamModes; m++)
     CHECK(worst[m] < 6500000, "%s draws %ld vertices at worst", camKey(CamMode(m)), worst[m]);
+}
+
+// The big rolling stages in every biome, on the road (the stage budget
+// and the riding views) and on a mountain bike's singletrack, which has
+// trees and undergrowth crowding it that the road doesn't (the riding
+// views). Each stage is built once and both checks look at it.
+void testStagesAndViews() {
+  StageWorst w;
+  long worst[kCamModes] = {0, 0, 0};
+  for (int bike = 0; bike < 2; bike++)
+    for (int b = 0; b < kBiomeCount; b++) {
+      WorkoutSpec spec = defaultSpec(Mode::Rolling);
+      spec.seed = 7;
+      spec.scenery = b + 1;
+      spec.bike = bike;
+      Journey j(spec, false);
+      auto st = buildStage(j.nextCourse(), 0);
+      if (bike == 0) checkStage(b, st.get(), w);
+      checkRoadViews(b, bike, st.get(), worst);
+    }
+  checkStageBudget(w);
+  checkRoadViewBudget(worst);
 }
 
 // The render quality presets (graphics.h) against what the game drew
@@ -365,8 +381,7 @@ int main() {
   testStandIns();
   testTiles();
   testTrim();
-  testStages();
-  testRoadViews();
+  testStagesAndViews();
   testQuality();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("lod: all passed\n");

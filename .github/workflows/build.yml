@@ -23,16 +23,33 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev dbus xvfb
+            libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev dbus xvfb ccache
+
+
+      # Compiled files from the last run (this branch's, else main's), so a
+      # change recompiles only what it touched.
+      - name: Restore the compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-release-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            ccache-release-${{ github.ref }}-
+            ccache-release-refs/heads/main-
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRAINER_VERSION=dev-${GITHUB_SHA::7}
+        run: |
+          ccache --max-size=500M --zero-stats
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRAINER_VERSION=dev-${GITHUB_SHA::7} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build build && ccache --show-stats
 
+      # Side by side, one test per core: the slow ones (whole stages in every
+      # biome) overlap rather than queue.
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j $(nproc)
 
       # The ride file as Garmin's own FIT SDK reads it, not just as our code does.
       - name: Read a ride file back with the FIT SDK
@@ -89,16 +106,30 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev dbus xvfb
+            libxcursor-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev libglib2.0-dev dbus xvfb ccache
+
+
+      # Compiled files from the last run (this branch's, else main's), so a
+      # change recompiles only what it touched.
+      - name: Restore the compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-sanitizers-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            ccache-sanitizers-${{ github.ref }}-
+            ccache-sanitizers-refs/heads/main-
 
       - name: Configure
         run: |
+          ccache --max-size=500M --zero-stats
           cmake -S . -B build-san -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
-            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build build-san
+        run: cmake --build build-san && ccache --show-stats
 
       - name: Test
-        run: ctest --test-dir build-san --output-on-failure
+        run: ctest --test-dir build-san --output-on-failure -j $(nproc)
