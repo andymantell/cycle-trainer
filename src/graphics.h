@@ -5,6 +5,7 @@
 // High for a faster machine.
 #pragma once
 #include <string>
+#include <vector>
 
 enum class Quality { Low, Medium, High };
 constexpr int kQualityCount = 3;
@@ -42,3 +43,11 @@ struct GraphicsSettings {
 // The defaults (Medium, flat) for anything missing or unreadable.
 GraphicsSettings loadGraphicsSettings(const std::string& dir);
 bool saveGraphicsSettings(const std::string& dir, const GraphicsSettings& g);
+
+// The Graphics screen's rows. From the menus (G on the profiles screen):
+// quality, hills, the benchmark, done. Over a ride (G while riding) the
+// same but the benchmark, which is a ride of its own.
+enum class GraphicsRow { Quality, Shading, Benchmark, Done };
+std::vector<GraphicsRow> graphicsRows(bool midRide);
+// The line under the rows: what changes now, and what later.
+const char* graphicsNote(bool midRide);

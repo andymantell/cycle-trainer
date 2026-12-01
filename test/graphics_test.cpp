@@ -1,9 +1,11 @@
 // The render quality presets (graphics.h): Low below Medium below High on
 // everything they change, the names, and graphics.json read back. No window.
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "graphics.h"
 
@@ -89,9 +91,28 @@ void testFile() {
   std::filesystem::remove_all(dir);
 }
 
+// The Graphics screen over a ride (G while riding) offers everything but
+// the benchmark, which would end the ride; from the menus, all of it.
+void testRows() {
+  std::vector<GraphicsRow> menu = graphicsRows(false), ride = graphicsRows(true);
+  auto has = [](const std::vector<GraphicsRow>& v, GraphicsRow r) { return std::find(v.begin(), v.end(), r) != v.end(); };
+  CHECK(has(menu, GraphicsRow::Benchmark), "the menus' Graphics screen runs the benchmark");
+  CHECK(!has(ride, GraphicsRow::Benchmark), "no benchmark mid-ride");
+  for (const auto* v : {&menu, &ride}) {
+    CHECK(!v->empty() && v->front() == GraphicsRow::Quality, "quality first");
+    CHECK(has(*v, GraphicsRow::Shading), "hills on both");
+    CHECK(!v->empty() && v->back() == GraphicsRow::Done, "done (back to the ride) last");
+  }
+  // The benchmark results screen's Esc lands on the Benchmark row by index.
+  CHECK(menu.size() > 2 && menu[2] == GraphicsRow::Benchmark, "Benchmark is the menus' third row");
+  CHECK(std::string(graphicsNote(true)).find("next ride") == std::string::npos, "mid-ride: not 'from the next ride'");
+  CHECK(std::string(graphicsNote(false)).find("next ride") != std::string::npos, "menus: from the next ride");
+}
+
 }  // namespace
 
 int main() {
+  testRows();
   testOrder();
   testNames();
   testMsaaSamples();

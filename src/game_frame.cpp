@@ -45,7 +45,8 @@ bool Game::frame() {
       (shotMode || bench || nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
     firstStageReady();
 
-  if (state == State::Riding && !touring) rideKeys();
+  // G's Graphics screen over the ride takes the keys while it's up (see drawScreens).
+  if (state == State::Riding && !touring && !menu.rideGraphicsOpen()) rideKeys();
   if (state == State::Riding) rideOn();
 
   placeCamera();
@@ -184,6 +185,13 @@ void Game::rideKeys() {
   }
   if (IsKeyPressed(KEY_SPACE)) paused = !paused, sound::cue(sfx::Cue::UiToggle);
   if (IsKeyPressed(KEY_F1)) showFps = !showFps;
+  // G: the Graphics screen over the ride. The ride carries on behind it and
+  // the trainer is asked just the same (ERG included); only the riding keys
+  // wait until it's closed. Not while asking whether to end.
+  if (IsKeyPressed(KEY_G) && !confirmEnd && !shotMode) {
+    menu.openRideGraphics();
+    sound::cue(sfx::Cue::UiSelect);
+  }
   if (IsKeyPressed(KEY_M)) {
     mix.muted = !mix.muted;
     saveSoundSettings(profiles.dir(), mix);
@@ -291,7 +299,8 @@ void Game::playSound(State frameState) {
   }
   sound::scene(sc);
   sound::mix(mix);
-  if (frameState == state && (state == State::Menu || state == State::Results)) {
+  bool overRide = state == State::Riding && menu.rideGraphicsOpen();
+  if (frameState == state && (state == State::Menu || state == State::Results || overRide)) {
     if (pressedAny({KEY_UP, KEY_DOWN, KEY_TAB})) sound::cue(sfx::Cue::UiMove);
     if (pressedAny({KEY_LEFT, KEY_RIGHT})) sound::cue(sfx::Cue::UiToggle);
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))

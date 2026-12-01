@@ -7,9 +7,11 @@
 #include "paths.h"
 
 void Game::drawScreens() {
+  if (state != State::Riding) menu.closeRideGraphics();  // only ever over a ride
   if (state == State::Menu) drawMenu();
   else if (state == State::Loading) drawLoading();
   else if (state == State::Results) drawResults();
+  else if (menu.rideGraphicsOpen()) menu.rideGraphicsFrame();  // G mid-ride: in place of the HUD
   else if (blend > 0.5f) drawRidingHud();
   if (touring) drawTourBanner();
 }
