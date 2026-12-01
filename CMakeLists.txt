@@ -136,9 +136,9 @@ target_link_libraries(hud_scale_test PRIVATE trainer_core)
 add_test(NAME hud_scale COMMAND hud_scale_test)
 
 # The ride behind the menus: random picks and the made-up rider (no window).
-add_executable(title_ride_test test/title_ride_test.cpp src/title_ride.cpp src/biome.cpp src/workout.cpp src/course.cpp src/ride.cpp)
+add_executable(title_ride_test test/title_ride_test.cpp)
 target_include_directories(title_ride_test PRIVATE src)
-target_link_libraries(title_ride_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_link_libraries(title_ride_test PRIVATE trainer_core)
 add_test(NAME title_ride COMMAND title_ride_test)
 
 # F1's frame-time panel: averages, headroom and its lines (no window).
