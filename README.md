@@ -37,11 +37,10 @@ to license or download.
 
 ## Features
 
-- **Workouts as road.** Fifteen kinds of ride: a big climb, rolling hills,
+- **Workouts as road.** Fourteen kinds of ride: a big climb, rolling hills,
   intervals, random hills, a hand-made course (the Col des Marmottes),
   sweet spot, pyramid, over-unders, 30/30s, tempo, sprints, endurance,
-  recovery, an FTP ramp test, and your own workout files (.zwo, .erg,
-  .mrc). The road goes on stage after stage for as long as you keep
+  recovery and an FTP ramp test. The road goes on stage after stage for as long as you keep
   pedalling.
 - **Three ways to use the trainer.** Hills (the trainer makes the road's
   grade, scaled by a difficulty from 0 to 150%), ERG (it holds the target
@@ -204,7 +203,6 @@ road carries on as a free ride.
 | Endurance | One steady ride (60 min) at 65% of FTP on gentle road, with a 5 min warm-up and cool-down |
 | Recovery | A short, very easy spin (30 min) at 50% of FTP on flat road |
 | FTP ramp test | A 5 min warm-up, then one-minute steps from 100 W, 20 W more each minute, until you can't hold it |
-| My workouts | A workout file of your own (see below) |
 
 The sessions from Sweet spot to the ramp test are for adults (see
 [Young riders](#young-riders)). They follow the usual coaching recipes:
@@ -356,24 +354,6 @@ valley, others have mountains on one side and open country to the horizon
 on the other.
 
 ![A bridge over a stream, a canyon gorge, a balcony road, a Tuscan village, a trail bridge in the woods, a winter hillside](docs/shots/terrain.png)
-
-### Your own workouts
-
-The **My workouts** card rides workout files. Put them in
-`~/.config/cycle-trainer/workouts/` and they appear the next time you open
-the ride screen. Three examples come with the game (in `workouts/`).
-
-- **.zwo**, Zwift's format (from whatsonzwift.com or ZWOFactory): warm-up,
-  cool-down, ramp, steady, repeated intervals, free ride and max effort
-  parts, powers as shares of FTP. Text messages and cadence targets are
-  ignored.
-- **.mrc**: minutes against % of FTP.
-- **.erg**: minutes against watts, ridden as written whatever the rider's
-  FTP. TrainerRoad, Golden Cheetah and intervals.icu export these.
-
-Each part rides on a grade that matches its effort, so hills mode feels
-like the session; ERG holds the targets exactly. A file that won't read is
-left out of the list.
 
 ### Sound
 
@@ -598,7 +578,6 @@ Everything the game saves is in `~/.config/cycle-trainer/` (or
 | `config.json` | Your Strava API app, and optionally `"browser"` |
 | `sound.json` | Volume and sound levels |
 | `graphics.json` | Render quality (Low, Medium or High) |
-| `workouts/` | Your own workout files |
 | `rides/<profile id>/` | `rides.json` (the ride list), a FIT file per ride, `bests.json`, `ghosts/`, and `pending/` for uploads still to go |
 | `ble-scan.txt`, `ble-test.txt`, `hr-test.txt`, `calibrate.txt` | What the Bluetooth checks and the last calibration printed |
 

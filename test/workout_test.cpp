@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -382,6 +383,26 @@ int main() {
     CHECK(back.list[0].rides[11].workMin == 90 && back.list[0].rides[11].mode == Mode::Endurance);
     CHECK(back.list[0].rides[12].effortPct == 45);
     CHECK(back.list[0].rides[1].hillGrade == defaultSpec(Mode::Rolling).hillGrade);
+    std::filesystem::remove_all(dir);
+  }
+
+  // A profiles.json from when there was a fifteenth card (My workouts, since
+  // taken away): the extra card's settings are dropped and a rider who
+  // last picked it starts on the first card.
+  {
+    std::string dir = std::string(TEST_TMP) + "/workout_test_oldcards";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir + "/cycle-trainer");
+    setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+    std::string rides;
+    for (int i = 0; i < 15; i++) rides += std::string(i ? "," : "") + "{\"minutes\": " + std::to_string(20 + i) + "}";
+    std::ofstream(dir + "/cycle-trainer/profiles.json")
+        << "{\"last\": 0, \"profiles\": [{\"name\": \"Old\", \"last_card\": 14, \"rides\": [" << rides << "]}]}\n";
+    Profiles ps;
+    ps.load();
+    CHECK(ps.list.size() == 1 && ps.list[0].name == "Old");
+    CHECK(ps.list[0].lastCard == 0);
+    CHECK(ps.list[0].rides[13].minutes == 33 && ps.list[0].rides[13].mode == Mode::RampTest);
     std::filesystem::remove_all(dir);
   }
 

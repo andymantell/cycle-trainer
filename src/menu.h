@@ -19,7 +19,6 @@
 #include "synth.h"
 #include "training.h"
 #include "workout.h"
-#include "workout_file.h"
 
 struct MenuResult {
   bool start = false;
@@ -60,8 +59,6 @@ class Menu {
   int estimate_ = 0;        // its FTP from recent rides, W (ftp.h); 0 if none
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
-  WorkoutList workouts_;          // the "My workouts" card's files, read on coming to the ride screen
-  bool workoutsRead_ = false;
   std::string code_, stravaMsg_;
   std::future<bool> exchange_;
   StravaLink pending_;

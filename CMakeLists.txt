@@ -54,7 +54,6 @@ add_library(trainer_core STATIC
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
-  src/workout_file.cpp
   src/calibrate.cpp
   src/stage.cpp src/obstacle.cpp
   src/sheet.cpp
@@ -119,12 +118,6 @@ target_include_directories(workout_test PRIVATE src)
 target_link_libraries(workout_test PRIVATE trainer_core)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
-
-add_executable(workout_file_test test/workout_file_test.cpp)
-target_include_directories(workout_file_test PRIVATE src)
-target_link_libraries(workout_file_test PRIVATE trainer_core)
-target_compile_definitions(workout_file_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME workout_file COMMAND workout_file_test)
 
 # The models in assets/models, read with raylib's copy of cgltf (no window).
 add_executable(guidance_test test/guidance_test.cpp)
