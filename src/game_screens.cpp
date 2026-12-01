@@ -7,9 +7,11 @@
 #include "paths.h"
 
 void Game::drawScreens() {
+  if (state != State::Riding) menu.closeRideGraphics();  // only ever over a ride
   if (state == State::Menu) drawMenu();
   else if (state == State::Loading) drawLoading();
   else if (state == State::Results) drawResults();
+  else if (menu.rideGraphicsOpen()) menu.rideGraphicsFrame();  // G mid-ride: in place of the HUD
   else if (blend > 0.5f) drawRidingHud();
   if (touring) drawTourBanner();
 }
@@ -108,7 +110,7 @@ void Game::drawRidingHud() {
   }
   if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
   if (confirmEnd) {
-    float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
+    float k = hudK(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
     hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});
     hud.text(rampTest ? "End the test?" : "End the ride?", W / 2, H / 2 - 70 * k, 56 * k, kInk, 1);
     hud.text(rampTest ? "Enter: end and see your FTP     Esc: keep going" : "Enter: end and see how it went     Esc: keep riding",

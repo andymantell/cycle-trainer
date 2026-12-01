@@ -160,6 +160,34 @@ void testSceneryModels() {
   }
 }
 
+// Lavender is a row of round bushes: grey-green leaves under violet
+// flowers. The violet leans red: the sky's light blues it in the game,
+// and on the laptop's screen a bluer one came out as plain blue.
+void testLavender() {
+  for (const char* name : {"lavender", "lavender_far"}) {
+    ModelInfo m = readModel(name);
+    CHECK(m.ok, "%s is missing", name);
+    if (!m.ok) continue;
+    bool far = std::string(name) != "lavender";
+    int leaf = 0, flower = 0;
+    for (Color c : m.colours) {
+      if (c.g > c.r && c.g > c.b) {
+        leaf++;
+        continue;
+      }
+      flower++;
+      CHECK(c.b > c.r && c.r > c.g + 20, "%s: a flower colour %d, %d, %d is not violet", name, c.r, c.g, c.b);
+      CHECK(c.r * 100 >= c.b * 72, "%s: a flower colour %d, %d, %d is too blue", name, c.r, c.g, c.b);
+    }
+    CHECK((leaf > 0 || far) && flower > 0, "%s has %d leaf and %d flower colours", name, leaf, flower);
+    // 6.4 m of row, bushes about a metre across and knee to waist high,
+    // so the ground shows between rows 2.5 m apart.
+    CHECK(m.hi.x - m.lo.x > 6.2f && m.hi.x - m.lo.x < 6.8f, "%s is %.2f m long", name, m.hi.x - m.lo.x);
+    CHECK(m.hi.z - m.lo.z > 0.8f && m.hi.z - m.lo.z < 1.5f, "%s is %.2f m across", name, m.hi.z - m.lo.z);
+    CHECK(m.hi.y > 0.5f && m.hi.y < 1.0f, "%s is %.2f m tall", name, m.hi.y);
+  }
+}
+
 // The numbers src/rider.cpp builds a rider from (game axes: X forward, Y up).
 struct BikeSpec {
   const char* frame, *wheel, *pedal, *body, *thigh, *shin, *foot;
@@ -230,6 +258,7 @@ void testBoxInView() {
 
 int main() {
   testSceneryModels();
+  testLavender();
   testRiderParts({"bike_frame", "bike_wheel", "bike_pedal", "rider_body", "rider_thigh", "rider_shin", "rider_foot", 0.34f, -0.5f,
                   0.5f, 0.0125f, 0.62f, 1.8f});
   testRiderParts({"mtb_frame", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_foot", 0.36f, -0.54f, 0.56f,

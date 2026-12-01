@@ -96,3 +96,15 @@ bool saveGraphicsSettings(const std::string& dir, const GraphicsSettings& g) {
   std::filesystem::rename(tmp, path, ec);
   return !ec;
 }
+
+std::vector<GraphicsRow> graphicsRows(bool midRide) {
+  if (midRide) return {GraphicsRow::Quality, GraphicsRow::Shading, GraphicsRow::Done};
+  return {GraphicsRow::Quality, GraphicsRow::Shading, GraphicsRow::Benchmark, GraphicsRow::Done};
+}
+
+const char* graphicsNote(bool midRide) {
+  // Mid-ride the next stage is already built (or building), so the trees
+  // and the land's shading change from the one after it.
+  return midRide ? "The picture changes as you choose; the trees and the hills from the stage after next"
+                 : "The picture behind changes as you choose; the trees and the hills from the next ride";
+}

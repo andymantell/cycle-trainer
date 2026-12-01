@@ -9,6 +9,19 @@
 #include "raylib.h"
 #include "ride.h"
 
+// How big the riding HUD is: 1 draws it as first laid out (in 1080p
+// pixels), less shrinks every panel, number and gap with it. One place to
+// change, so new HUD parts follow it: lay them out in 1080p pixels times
+// hudK().
+constexpr float kHudScale = 0.66f;
+// Screen pixels per HUD layout pixel at this window's height.
+float hudK();
+float hudK(float screenHeight);
+
+// Where the stage profile sits along the bottom (the ghost's dot is drawn
+// on it too).
+Rectangle hudProfileRect(float screenW, float screenH);
+
 // The mid-workout guidance the HUD shows (see guidance.h), worked out in
 // main each frame.
 struct HudGuide {
@@ -34,13 +47,26 @@ class Hud {
 
   const Font& font() const { return font_; }
   void text(const std::string& s, float x, float y, float size, Color col, int align = 0) const;  // -1 right, 0 left, 1 centre
+  // As text, with a soft dark halo so it reads on any scene (legible.h):
+  // for words drawn straight on the ride behind the menus, not on a panel.
+  void textOnScene(const std::string& s, float x, float y, float size, Color col, int align = 0) const;
+  // Centred words on a dark see-through pill: for words in the middle of
+  // the screen, below the title band, over the scene.
+  void textOnPill(const std::string& s, float x, float y, float size, Color col = WHITE) const;
+  // A soft dark band down from the top of the screen, under a menu's
+  // title and subtitle, so they read over snow or sand (legible.h).
+  void titleBand() const;
   // As text, shrunk (never grown) to fit `width`.
   void textFit(const std::string& s, float x, float y, float size, float width, Color col, int align = 0) const;
   float measure(const std::string& s, float size) const;
   void panel(Rectangle r, Color fill = {255, 252, 245, 225}) const;
 
  private:
-  Font font_{};
+  // Which atlas draws text this big: small text from a small one, so it
+  // isn't squeezed fivefold from the big one and loses its thin strokes.
+  const Font& fontFor(float size) const { return size < kSmallFontBelow && fontSmall_.texture.id ? fontSmall_ : font_; }
+  static constexpr float kSmallFontBelow = 30;
+  Font font_{}, fontSmall_{};
   std::string toastTitle_, toastSub_;
   float toastLeft_ = 0, toastTotal_ = 1;
 };

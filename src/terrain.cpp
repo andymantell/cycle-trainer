@@ -465,6 +465,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   const bool gentle = B.mountains < 0.7f && !B.snowy;
   // Tuscan fields, heather and leaf litter.
   const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
+  const Color lavenderEarth = hex(0xcdb991);  // pale and stony, under the rows of lavender
   const Color heather = hex(0x7e5f78), peat = hex(0x7a6248), leaves = hex(0xc0703a);
   // A triangle's colour from its centre, its (upward) normal and how far
   // it is from the road; `fine` and `patch` are its small and large noise.
@@ -502,7 +503,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         // A patchwork of fields on a grid turned to the land.
         float edge;
         int f = fieldAt(m.x, m.z, seed, B.lavender, &edge);
-        if (f >= 0 && edge < 0.46f) col = mix(fieldCols[f], col, 0.15f * fine);
+        if (f >= 0 && edge < 0.46f) {
+          Color crop = fieldCols[f];
+          // Where the lavender stands in rows by the road (see the rows in
+          // scenery.cpp) the ground is the bare stony earth between them;
+          // further off, where there are no rows, the land's colour is the crop.
+          if (f == 4 && B.lavender) crop = mix(lavenderEarth, crop, smoothstep(50, 66, dist));
+          col = mix(crop, col, 0.15f * fine);
+        }
       }
       if (B.heath) {
         float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);

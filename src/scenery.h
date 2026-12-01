@@ -14,6 +14,11 @@
 #include "road.h"
 #include "terrain.h"
 
+// A long low model (a row of a crop, +X along it) laid on sloping ground:
+// turned along dir (level, unit length) and tipped to the land's fall
+// along its length (`half` metres each way) and across its width.
+Matrix layAlong(const Terrain& t, Vector3 p, Vector3 dir, float half, float halfWidth);
+
 struct Scenery {
   struct Cloud {
     int kind;

@@ -45,7 +45,7 @@ add_library(trainer_core STATIC
   src/meshes.cpp
   src/rider.cpp
   src/renderer.cpp
-  src/hud.cpp
+  src/hud.cpp src/legible.cpp
   src/guidance.cpp
   src/frame_stats.cpp
   src/temps.cpp
@@ -54,7 +54,6 @@ add_library(trainer_core STATIC
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
-  src/workout_file.cpp
   src/calibrate.cpp
   src/stage.cpp src/obstacle.cpp
   src/sheet.cpp
@@ -64,7 +63,7 @@ add_library(trainer_core STATIC
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
-  src/menu.cpp
+  src/menu.cpp src/menu_news.cpp src/whats_new.cpp src/power.cpp
   src/ride_log.cpp
   src/ride_keep.cpp
   src/suggest.cpp
@@ -120,22 +119,26 @@ target_link_libraries(workout_test PRIVATE trainer_core)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
 
-add_executable(workout_file_test test/workout_file_test.cpp)
-target_include_directories(workout_file_test PRIVATE src)
-target_link_libraries(workout_file_test PRIVATE trainer_core)
-target_compile_definitions(workout_file_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME workout_file COMMAND workout_file_test)
-
 # The models in assets/models, read with raylib's copy of cgltf (no window).
+add_executable(power_test test/power_test.cpp)
+target_include_directories(power_test PRIVATE src)
+target_link_libraries(power_test PRIVATE trainer_core)
+add_test(NAME power COMMAND power_test)
+
 add_executable(guidance_test test/guidance_test.cpp)
 target_include_directories(guidance_test PRIVATE src)
 target_link_libraries(guidance_test PRIVATE trainer_core)
 add_test(NAME guidance COMMAND guidance_test)
 
+add_executable(hud_scale_test test/hud_scale_test.cpp)
+target_include_directories(hud_scale_test PRIVATE src)
+target_link_libraries(hud_scale_test PRIVATE trainer_core)
+add_test(NAME hud_scale COMMAND hud_scale_test)
+
 # The ride behind the menus: random picks and the made-up rider (no window).
-add_executable(title_ride_test test/title_ride_test.cpp src/title_ride.cpp src/biome.cpp src/workout.cpp src/course.cpp src/ride.cpp)
+add_executable(title_ride_test test/title_ride_test.cpp)
 target_include_directories(title_ride_test PRIVATE src)
-target_link_libraries(title_ride_test PRIVATE raylib nlohmann_json::nlohmann_json)
+target_link_libraries(title_ride_test PRIVATE trainer_core)
 add_test(NAME title_ride COMMAND title_ride_test)
 
 # F1's frame-time panel: averages, headroom and its lines (no window).
@@ -143,6 +146,12 @@ add_executable(frame_stats_test test/frame_stats_test.cpp)
 target_link_libraries(frame_stats_test PRIVATE trainer_core)
 target_include_directories(frame_stats_test PRIVATE src)
 add_test(NAME frame_stats COMMAND frame_stats_test)
+
+# Menu words over the ride behind the menus: the title band's contrast.
+add_executable(legible_test test/legible_test.cpp)
+target_link_libraries(legible_test PRIVATE trainer_core)
+target_include_directories(legible_test PRIVATE src)
+add_test(NAME legible COMMAND legible_test)
 
 # The panel's temperatures, from a made-up hwmon tree.
 add_executable(temps_test test/temps_test.cpp)
@@ -349,3 +358,9 @@ add_executable(rider_lean_test test/rider_lean_test.cpp)
 target_include_directories(rider_lean_test PRIVATE src)
 target_link_libraries(rider_lean_test PRIVATE trainer_core)
 add_test(NAME rider_lean COMMAND rider_lean_test)
+
+add_executable(whats_new_test test/whats_new_test.cpp)
+target_include_directories(whats_new_test PRIVATE src)
+target_link_libraries(whats_new_test PRIVATE trainer_core)
+target_compile_definitions(whats_new_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME whats_new COMMAND whats_new_test)

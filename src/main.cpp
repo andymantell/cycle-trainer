@@ -43,6 +43,7 @@
 #include "ble_tool.h"
 #include "game.h"
 #include "paths.h"
+#include "power.h"
 
 int main(int argc, char** argv) {
   auto t0 = Clock::now();
@@ -61,5 +62,13 @@ int main(int argc, char** argv) {
   while (game.running())
     if (!game.frame()) break;
   game.benchReport();
-  return game.close();
+  int code = game.close();
+  // Shut down or Restart from the menus: everything is saved and the
+  // window is closed, so it's only logind's turn now.
+  if (PowerAction a = game.power(); a != PowerAction::None) {
+    std::string why;
+    if (!powerNow(a, &why)) std::fprintf(stderr, "cycle-trainer: couldn't %s: %s\n",
+                                         a == PowerAction::ShutDown ? "shut down" : "restart", why.c_str());
+  }
+  return code;
 }

@@ -20,7 +20,6 @@
 #include "sound_settings.h"
 #include "training.h"
 #include "rewards.h"
-#include "workout_file.h"
 
 Game::Game(const Args& a) : args(a) {
   shotMode = !args.shot.empty(), bench = args.bench > 0;
@@ -113,7 +112,18 @@ int Game::open(Clock::time_point t0) {
   menu.setSound(&mix, profiles.dir());
   menu.setGraphics(&graphics, profiles.dir());
   menu.setTrainer(hub.get());
+  menu.setPower(!shotMode && !bench ? powerOffered() : std::getenv("TRAINER_POWER") != nullptr);
   menu.show(args.screen);
+  // Every release's notes, carried with the build (whats_new.h). The first
+  // time a new version starts, its notes open by themselves.
+  std::vector<news::Version> notes = news::loadChangelog(dataRoot() + "/changelog.json", trainerVersion());
+  bool fresh = !shotMode && !bench && args.screen == 0 &&
+               news::showAtStart(trainerVersion(), news::loadSeen(profiles.dir()), notes);
+  menu.setNews(std::move(notes));
+  if (fresh) {
+    menu.show(9);
+    news::saveSeen(profiles.dir(), trainerVersion());
+  }
   if (!bench && (!shotMode || args.view == "menu" || args.view == "results")) {
     // The ride behind the menus: a random biome and bike (for a --shot,
     // --biome and --bike say which).
@@ -181,7 +191,7 @@ void Game::startRide(const MenuResult& asked, bool buildFirst) {
   if (m.classic) rideSpec.mode = Mode::Rolling;
   ftpChange = {};
   confirmEnd = false;
-  log.start(long(std::time(nullptr)), named ? named->name : rideName(m.spec), p.ftp);
+  log.start(long(std::time(nullptr)), named ? named->name : modeName(m.spec.mode), p.ftp);
   // Written to disk as it's ridden, in case the game never gets to end it
   // (see recoverRides).
   if (!shotMode && !bench && !touring) {
@@ -244,13 +254,9 @@ void Game::startRide(const MenuResult& asked, bool buildFirst) {
 void Game::startFromArgs() {
   MenuResult m;
   m.start = true;
-  const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery", "ramp", "custom"};
+  const char* modes[] = {"climb", "rolling", "intervals", "random", "classic", "sweetspot", "pyramid", "overunders", "3030", "tempo", "sprints", "endurance", "recovery", "ramp"};
   for (int i = 0; i < kRideCards; i++)
     if (args.mode == modes[i]) m.spec = defaultSpec(cardMode(i)), m.card = i;
-  if (m.card == kCustomCard) {  // the first workout file there is
-    WorkoutList wl = findWorkouts({userWorkoutsDir(), dataRoot() + "/workouts"});
-    if (!wl.files.empty()) m.spec.title = wl.files[0].name, m.spec.steps = wl.files[0].steps;
-  }
   m.classic = args.mode == "classic";
   m.spec.route = args.route;
   m.spec.seed = args.seed ? args.seed : 7;

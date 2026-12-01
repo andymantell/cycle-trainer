@@ -109,7 +109,6 @@ laptop will say.
 | `src/stage_draw.*` | Drawing a stage for one renderer pass (tiles at their level of detail, horizon, water, clouds, rider, ghost), and the ghost chip |
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
-| `src/workout_file.*`, `workouts/` | Workout files (.zwo, .erg, .mrc) for the My workouts card, and the ones that come with the game |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |

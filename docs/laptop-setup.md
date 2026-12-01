@@ -43,9 +43,10 @@ none of it has run on the Dell itself. The list of things to check there is at t
    blanks.
 4. The game updates itself from GitHub releases as it already does
    (`~/cycle-trainer/run.sh`, see the README).
-5. Quit the game (Esc on the profiles screen) and a text screen offers:
-   Enter to start it again, `s` for a shell, or the power button to switch
-   off. Left alone, the game starts again after 30 seconds.
+5. Esc on the profiles screen asks what to do: Shut down, Restart, or
+   Close the game. Closing it leaves a text screen that offers Enter to
+   start it again, `s` for a shell, or the power button to switch off.
+   Left alone, the game starts again after 30 seconds.
 6. A short press of the power button shuts down cleanly at any time.
 
 ## Why this set-up
@@ -127,9 +128,9 @@ It is safe to run again; it rewrites its own files and nothing else. It:
 
 | Step | What it does |
 |---|---|
-| Packages | The game's libraries (the README's list, under Debian 13's new names such as `libcurl4t64`), Xorg's core server with its built-in modesetting driver, Mesa, libinput for the keyboard and touchpad, `xinit`, `xset`, BlueZ, ALSA's tools, `unattended-upgrades` and `nftables`. All with `--no-install-recommends`, so nothing else comes along |
+| Packages | The game's libraries (the README's list, under Debian 13's new names such as `libcurl4t64`), Xorg's core server with its built-in modesetting driver, Mesa, libinput for the keyboard and touchpad, `xinit`, `xset`, BlueZ, polkit (`polkitd`, so the game's Shut down and Restart work for the rider; not `pkexec`), ALSA's tools, `unattended-upgrades` and `nftables`. All with `--no-install-recommends`, so nothing else comes along |
 | The rider | A `rider` account with a locked password and no `sudo` |
-| The session | `/usr/local/bin/cycle-trainer-kiosk` (starts X, then the menu when the game closes), `/usr/local/share/cycle-trainer/xinitrc` (the whole X session: `xset`, then `~/cycle-trainer/run.sh`), and a marked block at the end of the rider's `~/.profile` that runs the kiosk on the first console only |
+| The session | `/usr/local/bin/cycle-trainer-kiosk` (starts X, then the menu when the game closes), `/usr/local/share/cycle-trainer/xinitrc` (the whole X session: `xset`, `CYCLE_TRAINER_KIOSK=1` so the game offers Shut down and Restart, then `~/cycle-trainer/run.sh`), and a marked block at the end of the rider's `~/.profile` that runs the kiosk on the first console only |
 | Automatic login | `/etc/systemd/system/getty@tty1.service.d/autologin.conf`: the first console logs `rider` in by itself |
 | Power button | `/etc/systemd/logind.conf.d/cycle-trainer.conf`: a short press shuts down cleanly (systemd's default, spelt out) |
 | Updates | `/etc/apt/apt.conf.d/20auto-upgrades`: turns on `unattended-upgrades` (the same file `dpkg-reconfigure unattended-upgrades` writes) |
@@ -255,8 +256,8 @@ which the installer adds when it sees one.
 
 | To | Do |
 |---|---|
-| Switch off | A short press of the power button, at any time. The ride being ridden is already on disk, so a ride cut short this way is filed at the next start |
-| A shell as the rider | Quit the game (Esc on the profiles screen), then `s` and Enter. `exit` goes back to the game |
+| Switch off | Esc on the profiles screen, then Shut down (or Restart). Or a short press of the power button, at any time: the ride being ridden is already on disk, so a ride cut short this way is filed at the next start |
+| A shell as the rider | Esc on the profiles screen, then Close the game, then `s` and Enter. `exit` goes back to the game |
 | A shell as yourself (admin) | **Ctrl+Alt+F2** at any time, even mid-ride, and log in. **Ctrl+Alt+F1** goes back to the game |
 | The boot menu | Press **Esc** during the blank second before Linux starts |
 | Windows, or another system on a second disk | Tap **F12** at power on for the Dell's own boot menu and pick that disk. The set-up stops GRUB listing other systems (`GRUB_DISABLE_OS_PROBER=true`) so it never waits on a menu |
@@ -411,6 +412,7 @@ Read for this page (29 November 2026):
 - State of the 470 packages in Debian: [tracker.debian.org](https://tracker.debian.org/pkg/xserver-xorg-video-nvidia-tesla-470)
 - Firmware in the installer: [Debian 13 installation guide, 2.2](https://www.debian.org/releases/trixie/amd64/ch02s02.en.html)
 - nouveau's `runpm` and reclocking options: [nouveau kernel module parameters](https://nouveau.freedesktop.org/KernelModuleParameters.html)
+- Who may shut down without a password (`allow_active` for `org.freedesktop.login1.power-off` and `reboot`), and that with no polkit only root may: systemd v257's [org.freedesktop.login1.policy](https://github.com/systemd/systemd/blob/v257/src/login/org.freedesktop.login1.policy) and [bus-polkit.c](https://github.com/systemd/systemd/blob/v257/src/shared/bus-polkit.c) ("Treat no PK available as access denied")
 - Power button default: [logind.conf(5)](https://www.freedesktop.org/software/systemd/man/logind.conf.html)
 - BlueZ's D-Bus policy for ordinary users: [bluetooth.conf](https://kernel.googlesource.com/pub/scm/bluetooth/bluez/+/master/src/bluetooth.conf)
 - GLFW turning the X screensaver off for full-screen windows: [GLFW 3.4 `src/x11_window.c`](https://github.com/glfw/glfw/blob/3.4/src/x11_window.c) (`acquireMonitor`)
