@@ -105,6 +105,22 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     binOf(road.pts[i].pos.x, road.pts[i].pos.z, ix, iz);
     bins[size_t(iz * bx + ix)].push_back(int(i));
   }
+  // How many rings out from each bin the nearest bin with road in it is
+  // (a chessboard distance transform, two passes): the search below starts
+  // there, as every ring inside it is empty.
+  std::vector<int> firstRing(size_t(bx * bz), 0);
+  for (size_t i = 0; i < bins.size(); i++) firstRing[i] = bins[i].empty() ? bx + bz : 0;
+  auto relax = [&](int ix, int iz, int jx, int jz) {
+    if (jx < 0 || jz < 0 || jx >= bx || jz >= bz) return;
+    int& r = firstRing[size_t(iz * bx + ix)];
+    r = std::min(r, firstRing[size_t(jz * bx + jx)] + 1);
+  };
+  for (int iz = 0; iz < bz; iz++)
+    for (int ix = 0; ix < bx; ix++)
+      relax(ix, iz, ix - 1, iz), relax(ix, iz, ix - 1, iz - 1), relax(ix, iz, ix, iz - 1), relax(ix, iz, ix + 1, iz - 1);
+  for (int iz = bz - 1; iz >= 0; iz--)
+    for (int ix = bx - 1; ix >= 0; ix--)
+      relax(ix, iz, ix + 1, iz), relax(ix, iz, ix + 1, iz + 1), relax(ix, iz, ix, iz + 1), relax(ix, iz, ix - 1, iz + 1);
   const size_t N = size_t(nx_) * size_t(nz_);
   std::vector<float> yr(N), lat(N);
   d_.assign(N, 0);
@@ -116,10 +132,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       binOf(px, pz, cx, cz);
       float best = FLT_MAX;
       int bi = 0;
-      for (int ring = 0; ring < 60; ring++) {
+      for (int ring = firstRing[size_t(cz * bx + cx)]; ring < 60; ring++) {
+        // Only the ring's own bins (its edge), in the same order as a scan
+        // of the whole square: the top and bottom rows in full, the two
+        // ends of every row between.
         for (int dz = -ring; dz <= ring; dz++)
-          for (int dx = -ring; dx <= ring; dx++) {
-            if (std::max(std::abs(dx), std::abs(dz)) != ring) continue;
+          for (int dx = -ring; dx <= ring; dx += (dz == -ring || dz == ring || ring == 0) ? 1 : 2 * ring) {
             int ix = cx + dx, iz = cz + dz;
             if (ix < 0 || iz < 0 || ix >= bx || iz >= bz) continue;
             for (int i : bins[size_t(iz * bx + ix)]) {
