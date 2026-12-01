@@ -35,7 +35,7 @@ FetchContent_MakeAvailable(json)
 add_executable(trainer
   src/main.cpp
   src/args.cpp
-  src/game.cpp src/game_frame.cpp src/game_camera.cpp src/game_screens.cpp
+  src/game.cpp src/game_frame.cpp src/game_camera.cpp src/game_screens.cpp src/game_title.cpp src/title_ride.cpp
   src/stage_draw.cpp
   src/course.cpp
   src/road.cpp
@@ -125,6 +125,12 @@ add_executable(guidance_test test/guidance_test.cpp src/guidance.cpp src/workout
 target_include_directories(guidance_test PRIVATE src)
 target_link_libraries(guidance_test PRIVATE raylib nlohmann_json::nlohmann_json)
 add_test(NAME guidance COMMAND guidance_test)
+
+# The ride behind the menus: random picks and the made-up rider (no window).
+add_executable(title_ride_test test/title_ride_test.cpp src/title_ride.cpp src/biome.cpp src/workout.cpp src/course.cpp src/ride.cpp)
+target_include_directories(title_ride_test PRIVATE src)
+target_link_libraries(title_ride_test PRIVATE raylib nlohmann_json::nlohmann_json)
+add_test(NAME title_ride COMMAND title_ride_test)
 
 # F1's frame-time panel: averages, headroom and its lines (no window).
 add_executable(frame_stats_test test/frame_stats_test.cpp src/frame_stats.cpp)

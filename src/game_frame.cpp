@@ -37,12 +37,7 @@ bool Game::frame() {
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa))
       hud.toast("Graphics", "This graphics card couldn't make the larger shadow map", 8);
   }
-  if (backdropF.valid() &&
-      (shotMode || backdropF.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
-    backdrop = backdropF.get();
-    if (shotMode) backdrop->upload();
-  }
-  if (backdrop) backdrop->uploadSome(kUploadBudget);
+  titleRide();
 
   if (state == State::Loading && nextF.valid() &&
       (shotMode || bench || nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
