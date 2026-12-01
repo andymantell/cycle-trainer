@@ -33,7 +33,8 @@ bool Game::frame() {
     // menu; the tree density with the next stage built.
     appliedQuality = quality;
     gfx = presetFor(quality);
-    if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale))
+    if (args.msaa >= 0) gfx.msaa = args.msaa;
+    if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa))
       hud.toast("Graphics", "This graphics card couldn't make the larger shadow map", 8);
   }
   if (backdropF.valid() &&

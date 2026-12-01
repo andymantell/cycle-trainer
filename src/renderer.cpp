@@ -44,10 +44,11 @@ void setMatrixLocs(Shader& s) {
 }
 }  // namespace
 
-bool Renderer::init(int width, int height, int shadowMap, float scale) {
+bool Renderer::init(int width, int height, int shadowMap, float scale, int msaa) {
   problem_.clear();
   shadowSize_ = shadowMap;
   scale_ = scale;
+  msaaWanted_ = msaa;
   worldShader_ = LoadShader(shaderPath("world.vs").c_str(), shaderPath("world.fs").c_str());
   depthShader_ = LoadShader(shaderPath("depth.vs").c_str(), shaderPath("depth.fs").c_str());
   blur_ = LoadShader(nullptr, shaderPath("blur.fs").c_str());
@@ -110,6 +111,8 @@ void Renderer::resize(int width, int height) {
   screenW_ = width;
   screenH_ = height;
   if (w == w_ && h == h_) return;
+  // A card that can't multisample (or not this big) goes without: FXAA alone.
+  if (msaaWanted_ > 1) msaa_.load(w, h, msaaWanted_);
   if (w_ > 0) {
     UnloadRenderTexture(scene_);
     UnloadRenderTexture(halfA_);
@@ -126,8 +129,13 @@ void Renderer::resize(int width, int height) {
   }
 }
 
-bool Renderer::setQuality(int shadowMap, float scale) {
+bool Renderer::setQuality(int shadowMap, float scale, int msaa) {
   bool ok = true;
+  if (msaa != msaaWanted_) {
+    msaaWanted_ = msaa;
+    if (msaa > 1 && w_ > 0) msaa_.load(w_, h_, msaa);
+    else msaa_.unload();
+  }
   if (shadowMap != shadowSize_) {
     RenderTexture2D t = loadShadowTarget(shadowMap);
     rlEnableFramebuffer(t.id);
@@ -153,6 +161,7 @@ bool Renderer::setQuality(int shadowMap, float scale) {
 }
 
 void Renderer::unload() {
+  msaa_.unload();
   UnloadRenderTexture(scene_);
   UnloadRenderTexture(halfA_);
   UnloadRenderTexture(halfB_);
@@ -221,7 +230,9 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   setSmooth(false);
   setGhost(0);
 
-  BeginTextureMode(scene_);
+  // Into the multisampled target when antialiasing, resolved into scene_
+  // after; straight into scene_ otherwise.
+  BeginTextureMode(msaa_.on() ? msaa_.target() : scene_);
   // The sky: deepest overhead, pale at the true horizon (where the haze
   // has the land), and the haze's colour below it.
   ClearBackground(light.skyTop);
@@ -243,6 +254,7 @@ void Renderer::frame(const Camera3D& cam, Vector3 centre, float extent, const Li
   rlActiveTextureSlot(0);
   EndMode3D();
   EndTextureMode();
+  msaa_.resolve(scene_);
 
   // 3. Blur at half resolution: across into halfA_, down into halfB_.
   // Not with the lens off (the cameras on the road): the composite then

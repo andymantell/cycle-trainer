@@ -12,6 +12,7 @@ struct Args {
   unsigned seed = 0;
   int w = 0, h = 0;
   std::string quality;  // --quality: the saved one if not given (Medium for --shot)
+  int msaa = -1;        // --msaa N: antialiasing samples over the quality's (0 off); -1 the quality's
   bool windowed = false, noUpdate = false, fps = false, fake = false, noSound = false, ghost = false;
   int screen = 0;  // which menu screen a --view menu shot shows
   std::string model;   // --view models: which models (all of them if empty)
