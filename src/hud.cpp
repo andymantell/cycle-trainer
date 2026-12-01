@@ -20,9 +20,23 @@ void Hud::load() {
   cps[n++] = 0xB0;
   font_ = LoadFontEx(path.c_str(), 72, cps, n);
   SetTextureFilter(font_.texture, TEXTURE_FILTER_BILINEAR);
+  fontSmall_ = LoadFontEx(path.c_str(), 32, cps, n);
+  SetTextureFilter(fontSmall_.texture, TEXTURE_FILTER_BILINEAR);
 }
 
-void Hud::unload() { UnloadFont(font_); }
+void Hud::unload() {
+  UnloadFont(font_);
+  UnloadFont(fontSmall_);
+}
+
+float hudK(float screenHeight) { return screenHeight / 1080.0f * kHudScale; }
+float hudK() { return hudK(float(GetScreenHeight())); }
+
+Rectangle hudProfileRect(float W, float H) {
+  // As wide as before times the scale, kept in the middle.
+  const float k = hudK(H), w = W * 0.64f * kHudScale;
+  return {(W - w) / 2, H - 150 * k, w, 118 * k};
+}
 
 Color Hud::gradeColour(float g) {
   if (g < -1) return {90, 160, 210, 255};  // downhill: blue
@@ -46,12 +60,12 @@ Color Hud::zoneColour(int z) {
   }
 }
 
-float Hud::measure(const std::string& s, float size) const { return MeasureTextEx(font_, s.c_str(), size, 0).x; }
+float Hud::measure(const std::string& s, float size) const { return MeasureTextEx(fontFor(size), s.c_str(), size, 0).x; }
 
 void Hud::text(const std::string& s, float x, float y, float size, Color col, int align) const {
   float w = measure(s, size);
   float px = align < 0 ? x - w : (align > 0 ? x - w / 2 : x);
-  DrawTextEx(font_, s.c_str(), {px, y}, size, 0, col);
+  DrawTextEx(fontFor(size), s.c_str(), {px, y}, size, 0, col);
 }
 
 void Hud::textOnScene(const std::string& s, float x, float y, float size, Color col, int align) const {
@@ -66,10 +80,10 @@ void Hud::textOnScene(const std::string& s, float x, float y, float size, Color 
   soft.a = (unsigned char)(h.a / 2);
   for (int i = 0; i < 8; i++) {
     float a = float(i) * PI / 4;
-    DrawTextEx(font_, s.c_str(), {px + std::cos(a) * r, y + std::sin(a) * r}, size, 0, soft);
+    DrawTextEx(fontFor(size), s.c_str(), {px + std::cos(a) * r, y + std::sin(a) * r}, size, 0, soft);
   }
-  DrawTextEx(font_, s.c_str(), {px, y + size * 0.05f}, size, 0, h);
-  DrawTextEx(font_, s.c_str(), {px, y}, size, 0, col);
+  DrawTextEx(fontFor(size), s.c_str(), {px, y + size * 0.05f}, size, 0, h);
+  DrawTextEx(fontFor(size), s.c_str(), {px, y}, size, 0, col);
 }
 
 void Hud::textOnPill(const std::string& s, float x, float y, float size, Color col) const {
@@ -110,7 +124,7 @@ void Hud::toast(const std::string& title, const std::string& sub, float secs) {
 
 void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, float ftp,
                const std::string& trainerNote, const HudGuide* guide) {
-  const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
+  const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = hudK(H);
   char buf[96];
   const bool young = guide && guide->young;
   const float power = guide && guide->power >= 0 ? guide->power : r.power;
@@ -269,7 +283,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
 
   // The stage's profile along the bottom, coloured by grade, efforts
   // marked with a bar above, the rider's place on it.
-  Rectangle pr{W * 0.18f, H - 150 * k, W * 0.64f, 118 * k};
+  Rectangle pr = hudProfileRect(W, H);
   panel({pr.x - 20 * k, pr.y - 14 * k, pr.width + 40 * k, pr.height + 28 * k});
   float lo = *std::min_element(c.height.begin(), c.height.end()), hi = std::max(lo + 30, c.top());
   const int cols = 160;
@@ -314,7 +328,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
 
 void Hud::framePanel(const std::vector<std::string>& lines) const {
   if (lines.empty()) return;
-  float k = GetScreenHeight() / 1080.0f, size = 22 * k, gap = 28 * k, w = 0;
+  float k = hudK(), size = 22 * k, gap = 28 * k, w = 0;
   for (const std::string& l : lines) w = std::max(w, measure(l, size));
   w += 28 * k;
   // Bottom right, clear of the stage profile along the bottom.
