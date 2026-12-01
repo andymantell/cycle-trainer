@@ -14,6 +14,7 @@
 #include "raymath.h"
 #include "scenery.h"
 #include "stage.h"
+#include "terrain.h"
 #include "workout.h"
 
 static int failures = 0;
@@ -78,21 +79,30 @@ int main() {
     CHECK(st->scenery.undergrowth > st->course.length * 0.4f, "%s: %d plants along %.0f m", key, st->scenery.undergrowth,
           st->course.length);
 
-    // The land never laps over the worn line, and lies level across it:
-    // no bank within a stride of the trail to bury its edge.
+    // The land never laps over the worn line, and meets the trail's edges
+    // a few centimetres down: the trail lies in the ground, not on a bank.
+    // Across it the ground leans with the hillside (Terrain::crossFall), and
+    // the trail with it.
     int buried = 0, banked = 0, n = 0;
+    float maxFall = 0;
     for (float s = 5; s < st->course.length - 5; s += 2.5f) {
       if (t.form.bridgeAt(s, 3)) continue;
       RoadPoint rp = road.at(s);
-      for (float off : {-0.5f, -0.15f, 0.0f, 0.15f, 0.5f}) {
-        float h = t.heightAt(rp.pos.x + rp.right.x * off, rp.pos.z + rp.right.z * off) - rp.pos.y;
-        buried += h > 0.03f;
-        banked += std::fabs(h + 0.12f) > 0.25f;
+      // (Obstacles lift the trail over the land: ramps, rock rolls.)
+      if (std::fabs(rp.pos.y - road.at(s - 1).pos.y) > 0.06f || std::fabs(road.at(s + 1).pos.y - rp.pos.y) > 0.06f) continue;
+      float fall = t.crossFall(s);
+      maxFall = std::max(maxFall, std::fabs(fall));
+      for (float off : {-1.5f, -0.5f, -0.15f, 0.0f, 0.15f, 0.5f, 1.5f}) {
+        float h = t.heightAt(rp.pos.x + rp.right.x * off, rp.pos.z + rp.right.z * off) - rp.pos.y - fall * off;
+        if (std::fabs(off) < 0.2f) buried += h > 0.005f;
+        banked += std::fabs(h + kTrailSink) > 0.06f;
         n++;
       }
     }
     CHECK(buried == 0, "%s: the land is over the trail at %d of %d points", key, buried, n);
-    CHECK(banked < n / 50, "%s: the land isn't level across the trail at %d of %d points", key, banked, n);
+    CHECK(banked < n / 50, "%s: the land doesn't meet the trail at %d of %d points", key, banked, n);
+    CHECK(maxFall <= kTrailMaxFall + 1e-4f, "%s: the trail leans %.3f", key, maxFall);
+    CHECK(maxFall > 0.03f, "%s: the trail never leans with the land (%.3f at most)", key, maxFall);
 
     // In the woods the trees close in: a wall of trunks within a few
     // metres on both sides, several times what open trail has.
@@ -126,11 +136,25 @@ int main() {
   }
   CHECK(woodsStages >= 3, "%d of the biomes' stages had woods to ride through", woodsStages);
 
-  // A road keeps its verge: no trees or undergrowth planted this way.
+  // A road keeps its verge: no trees or undergrowth planted this way, and
+  // its level shelf: the land 12 cm under the tarmac's edge, no lean.
   {
     auto st = stageFor(int(BiomeId::Autumn), 0, 7);
     CHECK(st->scenery.trees.empty() && st->scenery.undergrowth == 0, "a road has %zu trailside trees, %d plants",
           st->scenery.trees.size(), st->scenery.undergrowth);
+    const Terrain& t = *st->terrain;
+    int off = 0, n = 0;
+    for (float s = 5; s < st->course.length - 5; s += 5) {
+      CHECK(t.crossFall(s) == 0, "a road leans %.3f at %.0f m", t.crossFall(s), s);
+      if (t.form.bridgeAt(s, 3)) continue;
+      RoadPoint rp = st->road.at(s);
+      for (float o : {-2.5f, 2.5f}) {
+        float h = t.heightAt(rp.pos.x + rp.right.x * o, rp.pos.z + rp.right.z * o) - rp.pos.y;
+        off += std::fabs(h + 0.12f) > 0.1f;
+        n++;
+      }
+    }
+    CHECK(off < n / 50, "the road's verge is off level at %d of %d points", off, n);
   }
 
   // Winding: the trail is never straight for long. Away from switchbacks,

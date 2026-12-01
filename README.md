@@ -273,8 +273,8 @@ whether you're on it, and:
 
 ### Cameras
 
-**C** goes round three cameras: the tilt-shift diorama (the default),
-chase (a few bike lengths behind the rider; the mouse wheel moves it
+**C** goes round three cameras: the tilt-shift diorama, chase (the
+default: a few bike lengths behind the rider; the mouse wheel moves it
 nearer or further) and first person. Each profile keeps the camera it last
 used, and it can be set on the profile's edit screen.
 
@@ -630,7 +630,7 @@ without the game's window and saves what it prints in
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
 | The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
 | No heart rate | `--ble-test` prints any heart rate the Hub passes on and which way it came, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
-| Low frame rate | **G** on the profiles screen, run the Benchmark to see which places are slow, and try Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
+| Low frame rate | **G** on the profiles screen, run the Benchmark to see which places are slow, and try Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera diorama` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
 | Sound problems | `--no-sound` leaves the sound card alone |
 | No internet, or don't want updates | `--no-update` |

@@ -16,6 +16,12 @@
 #include "road.h"
 #include "shapes.h"
 
+// Singletrack lies on the land: the ground by it is level with the trail's
+// edges, this far below its centre line (the rider's height), and leans with
+// the hillside across it by up to kTrailMaxFall (rise per metre).
+constexpr float kTrailSink = 0.045f;
+constexpr float kTrailMaxFall = 0.14f;
+
 class Terrain {
  public:
   // smooth: soft rolling land instead of flat facets. The same triangles,
@@ -38,6 +44,9 @@ class Terrain {
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
+  // A trail's cross-fall at course distance s: how much the ground (and the
+  // trail with it) rises per metre to the rider's right. 0 on a road.
+  float crossFall(float s) const;
   Vector3 normalAt(float x, float z) const;
   bool inside(float x, float z, float margin = 0) const;
   float cell() const { return cell_; }  // the grid's spacing
@@ -61,6 +70,8 @@ class Terrain {
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_;
+  std::vector<float> fall_;  // a trail's cross-fall, a value per metre of road (crossFall)
+  float lead_ = 0;
   TiledSoup soup_{64};
   TiledSoup skirt_{1024};
   Soup waterSoup_;

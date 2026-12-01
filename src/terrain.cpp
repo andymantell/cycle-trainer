@@ -105,6 +105,22 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     binOf(road.pts[i].pos.x, road.pts[i].pos.z, ix, iz);
     bins[size_t(iz * bx + ix)].push_back(int(i));
   }
+  // How many rings out from each bin the nearest bin with road in it is
+  // (a chessboard distance transform, two passes): the search below starts
+  // there, as every ring inside it is empty.
+  std::vector<int> firstRing(size_t(bx * bz), 0);
+  for (size_t i = 0; i < bins.size(); i++) firstRing[i] = bins[i].empty() ? bx + bz : 0;
+  auto relax = [&](int ix, int iz, int jx, int jz) {
+    if (jx < 0 || jz < 0 || jx >= bx || jz >= bz) return;
+    int& r = firstRing[size_t(iz * bx + ix)];
+    r = std::min(r, firstRing[size_t(jz * bx + jx)] + 1);
+  };
+  for (int iz = 0; iz < bz; iz++)
+    for (int ix = 0; ix < bx; ix++)
+      relax(ix, iz, ix - 1, iz), relax(ix, iz, ix - 1, iz - 1), relax(ix, iz, ix, iz - 1), relax(ix, iz, ix + 1, iz - 1);
+  for (int iz = bz - 1; iz >= 0; iz--)
+    for (int ix = bx - 1; ix >= 0; ix--)
+      relax(ix, iz, ix + 1, iz), relax(ix, iz, ix + 1, iz + 1), relax(ix, iz, ix, iz + 1), relax(ix, iz, ix - 1, iz + 1);
   const size_t N = size_t(nx_) * size_t(nz_);
   std::vector<float> yr(N), lat(N);
   d_.assign(N, 0);
@@ -116,10 +132,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       binOf(px, pz, cx, cz);
       float best = FLT_MAX;
       int bi = 0;
-      for (int ring = 0; ring < 60; ring++) {
+      for (int ring = firstRing[size_t(cz * bx + cx)]; ring < 60; ring++) {
+        // Only the ring's own bins (its edge), in the same order as a scan
+        // of the whole square: the top and bottom rows in full, the two
+        // ends of every row between.
         for (int dz = -ring; dz <= ring; dz++)
-          for (int dx = -ring; dx <= ring; dx++) {
-            if (std::max(std::abs(dx), std::abs(dz)) != ring) continue;
+          for (int dx = -ring; dx <= ring; dx += (dz == -ring || dz == ring || ring == 0) ? 1 : 2 * ring) {
             int ix = cx + dx, iz = cz + dz;
             if (ix < 0 || iz < 0 || ix >= bx || iz >= bz) continue;
             for (int i : bins[size_t(iz * bx + ix)]) {
@@ -134,6 +152,19 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       d_[k] = std::sqrt(best);
       const RoadPoint& rp = road.pts[size_t(bi)];
       yr[k] = rp.pos.y;
+      if (trail) {
+        // Singletrack lies on the land with only centimetres to spare, so
+        // its height here is read off the nearest metre of it exactly (the
+        // bins only hold every other point).
+        float near = FLT_MAX;
+        for (int j = std::max(0, bi - 2); j < std::min(int(road.pts.size()) - 1, bi + 2); j++) {
+          Vector3 a = road.pts[size_t(j)].pos, b = road.pts[size_t(j) + 1].pos;
+          float abx = b.x - a.x, abz = b.z - a.z;
+          float f = std::clamp(((px - a.x) * abx + (pz - a.z) * abz) / std::max(1e-6f, abx * abx + abz * abz), 0.0f, 1.0f);
+          float dd = std::hypot(px - a.x - abx * f, pz - a.z - abz * f);
+          if (dd < near) near = dd, yr[k] = a.y + (b.y - a.y) * f;
+        }
+      }
       s_[k] = float(bi) - road.lead;
       lat[k] = (px - rp.pos.x) * rp.right.x + (pz - rp.pos.z) * rp.right.z;  // + to the road's right
     }
@@ -238,6 +269,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   }
   const float shelf = halfW + std::max(0.6f, 1.45f * cell_);
   h_.resize(N);
+  // The land as it would lie without the road's shelf: kept for a trail,
+  // whose shelf follows the hillside across (see crossFall).
+  std::vector<float> natural(trail ? N : 0);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
       size_t k = size_t(z) * size_t(nx_) + size_t(x);
@@ -299,8 +333,56 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
       float flat = yr[k] - 0.12f;
       h_[k] = flat + (h - flat) * t;
+      if (trail) natural[k] = h;
     }
   });
+  if (trail) {
+    // Singletrack isn't a road on a built-up bench: across a hillside the
+    // ground keeps some of its fall right through the trail, and the trail
+    // (scenery.cpp trailSurface) leans with it. The fall at each metre of
+    // trail is the land's, measured a stride beyond the shelf either side,
+    // up to kTrailMaxFall; level by bridges and round switchbacks (their
+    // berms), and smoothed along the way.
+    auto sampleNatural = [&](float x, float z) {
+      float fx = std::clamp((x - minX) / cell_, 0.0f, float(nx_ - 1) - 0.001f);
+      float fz = std::clamp((z - minZ) / cell_, 0.0f, float(nz_ - 1) - 0.001f);
+      int ix = int(fx), iz = int(fz);
+      float tx = fx - ix, tz = fz - iz;
+      auto at = [&](int a, int b) { return natural[size_t(b) * size_t(nx_) + size_t(a)]; };
+      float a = at(ix, iz) + (at(ix + 1, iz) - at(ix, iz)) * tx;
+      float b = at(ix, iz + 1) + (at(ix + 1, iz + 1) - at(ix, iz + 1)) * tx;
+      return a + (b - a) * tz;
+    };
+    const float reach = shelf + 6;
+    std::vector<float> fall(road.pts.size(), 0);
+    for (size_t i = 0; i < road.pts.size(); i++) {
+      const RoadPoint& rp = road.pts[i];
+      Vector3 l = Vector3Subtract(rp.pos, Vector3Scale(rp.right, reach)), r = Vector3Add(rp.pos, Vector3Scale(rp.right, reach));
+      if (!inside(l.x, l.z, cell_) || !inside(r.x, r.z, cell_)) continue;
+      float g = (sampleNatural(r.x, r.z) - sampleNatural(l.x, l.z)) / (2 * reach);
+      float s = float(i) - road.lead;
+      if (form.bridgeAt(s, 12)) g = 0;
+      fall[i] = std::clamp(g, -kTrailMaxFall, kTrailMaxFall) * (1 - std::min(1.0f, rp.hairpin * 2));
+    }
+    fall_.assign(fall.size(), 0);
+    const int span = 8;
+    for (size_t i = 0; i < fall.size(); i++) {
+      float sum = 0;
+      int n = 0;
+      for (int j = std::max(0, int(i) - span); j <= std::min(int(fall.size()) - 1, int(i) + span); j++) sum += fall[size_t(j)], n++;
+      fall_[i] = sum / float(n);
+    }
+    lead_ = road.lead;
+    parallelRows(nz_, [&](int z) {
+      for (int x = 0; x < nx_; x++) {
+        size_t k = size_t(z) * size_t(nx_) + size_t(x);
+        float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
+        // (Just under the trail's edges, which sit on it: see trailSurface.)
+        float flat = yr[k] - kTrailSink + crossFall(s_[k]) * lat[k];
+        h_[k] = flat + (natural[k] - flat) * t;
+      }
+    });
+  }
   // Streams: each cuts its gully down through the land, and through the
   // road's own bed, which is where the bridge goes.
   g_.assign(N, 0);
@@ -717,6 +799,12 @@ float Terrain::sample(const std::vector<float>& v, float x, float z) const {
 }
 
 float Terrain::heightAt(float x, float z) const { return sample(h_, x, z); }
+float Terrain::crossFall(float s) const {
+  if (fall_.empty()) return 0;
+  float f = std::clamp(s + lead_, 0.0f, float(fall_.size() - 1));
+  size_t i = std::min(size_t(f), fall_.size() - 2);
+  return fall_[i] + (fall_[i + 1] - fall_[i]) * (f - float(i));
+}
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
 float Terrain::roadSAt(float x, float z) const {

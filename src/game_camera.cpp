@@ -5,13 +5,30 @@
 
 #include "biome.h"
 
-// Camera: a slow turn round the backdrop in the menus; the rider when riding.
+// Camera: behind the title rider in the menus; the rider when riding.
 void Game::placeCamera() {
   view = state == State::Riding ? stage.get() : (backdrop && backdrop->uploaded ? backdrop.get() : nullptr);
   bike = MatrixIdentity();
   riderPos = {};
   blend = 0;
-  if (view) {
+  if (view && titleShowing()) {
+    // The ride behind the menus, from the chase camera (see game_title.cpp).
+    bike = titleModel.pose(view->road, view->course, titleRider.ride);
+    riderPos = {bike.m12, bike.m13, bike.m14};
+    titleRig.follow(roadShot(CamMode::Chase, view->road, titleRider.ride.s, riderPos, 1,
+                             [&](float x, float z) { return view->terrain->heightAt(x, z); }),
+                    CamMode::Chase, shotMode ? 10.0f : dt);
+    cam.position = titleRig.shot.eye;
+    cam.target = titleRig.shot.target;
+    cam.fovy = titleRig.shot.fovy;
+    lens.depth = roadDepth(CamMode::Chase);
+    lens.depth.fogEnd = gfx.roadFogEnd;
+    lens.focusY = 0.6f;
+    lens.bandHalf = 1.2f;  // no tilt-shift from the road
+    lens.radius = 0;
+    lens.fade = titleFade >= 0 ? smoothstep(0.0f, 1.0f, 1 - std::fabs(titleFade * 2 - 1)) : 0.0f;
+    blend = 1;
+  } else if (view) {
     BlockView bv = blockOf(*view);
     Vector3 target = bv.centre;
     float far = bv.size * 2.5f;
@@ -85,11 +102,12 @@ void Game::drawWorld() {
     float viewRadius = Vector3Distance(cam.position, cam.target) * 0.55f + 120;
     float shadowExtent = Lerp(blockOf(*view).size * 1.4f, 180.0f * zoom, blend);
     Vector3 shadowCentre = cam.target;
+    bool title = titleShowing();
     bool withRider = state == State::Riding;
     ViewTuning tune;
     tune.lodDistance = kLodDistance * gfx.lodScale;
     tune.farShadow = gfx.farShadowDistance;
-    if (withRider && onTheRoad(camMode)) {
+    if (title || (withRider && onTheRoad(camMode))) {
       // From the road the camera sees to the horizon: the land all the
       // way (no view radius), the scenery to where the haze has it, full
       // detail only as far as a wide lens needs it, and shadows round
@@ -97,7 +115,7 @@ void Game::drawWorld() {
       viewRadius = 1e9f;
       tune.lodDistance = lodDistanceFor(cam.fovy) * gfx.lodScale;
       tune.sceneryReach = Lerp(1e9f, gfx.roadSceneryReach, blend);
-      tune.drawRider = !(camMode == CamMode::Cockpit && blend > 0.9f);
+      tune.drawRider = title || !(camMode == CamMode::Cockpit && blend > 0.9f);
       Vector3 fwd = Vector3Subtract(cam.target, cam.position);
       fwd.y = 0;
       Vector3 ahead = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), 70));
@@ -110,9 +128,10 @@ void Game::drawWorld() {
     bool peek = withRider && !onTheRoad(camMode) && view->course.bike == Bike::Mtb;
     renderer.setPeek(Vector3Add(riderPos, {0, 0.9f, 0}), peek ? kPeekRadius * smoothstep(0.6f, 1.0f, blend) : 0.0f);
     renderer.frame(cam, shadowCentre, shadowExtent, light, lens, clock, [&](Material& m, Pass pass) {
-      drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock,
-                withRider ? &rider : nullptr, withRider ? &ride : nullptr, bike, args.lod, tune,
-                withRider ? ghostDraw : GhostDraw{});
+      const Rider* who = withRider ? &rider : title ? &titleModel : nullptr;
+      const Ride* how = withRider ? &ride : title ? &titleRider.ride : nullptr;
+      drawStage(*view, renderer, m, pass, cam, blend > 0.98f ? viewRadius : 1e9f, clock, who, how, bike, args.lod,
+                tune, withRider ? ghostDraw : GhostDraw{});
     });
   } else {
     DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), light.skyTop, light.skyHorizon);

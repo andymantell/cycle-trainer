@@ -178,6 +178,32 @@ GRUB_DISABLE_OS_PROBER=true
 EOF
 if command -v update-grub >/dev/null; then update-grub; else echo "(no GRUB here: skipped)"; fi
 
+say "Sound: the built-in speakers"
+# The game plays to ALSA's default, which is sound card 0. On an Optimus
+# laptop with the NVIDIA chip powered (KIOSK_GPU=nvidia), its HDMI-only
+# sound card can come up as card 0 and the speakers fall silent. Point the
+# default at the first card with an analog output, by name, so the order
+# the cards appear in doesn't matter. An asound.conf of someone else's is
+# left alone.
+analog=$(grep -m1 -E '^[0-9]+-[0-9]+: .*Analog.*playback' /proc/asound/pcm 2>/dev/null | cut -d- -f1 || true)
+if [ -n "$analog" ]; then
+  n=$(echo "$analog" | sed 's/^0*//')
+  card=$(cat "/proc/asound/card${n:-0}/id")
+  if [ ! -f /etc/asound.conf ] || grep -q kiosk-setup /etc/asound.conf; then
+    cat > /etc/asound.conf <<EOF
+# Written by kiosk-setup.sh: sound goes to the $card card's speakers and
+# headphone socket, not to an HDMI-only card that may come first.
+defaults.pcm.card $card
+defaults.ctl.card $card
+EOF
+    echo "Sound plays on card '$card'."
+  else
+    echo "(/etc/asound.conf isn't kiosk-setup's: left as it is)"
+  fi
+else
+  echo "(no analog sound output found: ALSA's default left as it is)"
+fi
+
 say "Graphics chip"
 mkdir -p /etc/cycle-trainer
 gpu=${KIOSK_GPU:-$(cat /etc/cycle-trainer/gpu 2>/dev/null || echo intel)}
