@@ -45,7 +45,7 @@ add_library(trainer_core STATIC
   src/meshes.cpp
   src/rider.cpp
   src/renderer.cpp
-  src/hud.cpp
+  src/hud.cpp src/legible.cpp
   src/guidance.cpp
   src/frame_stats.cpp
   src/temps.cpp
@@ -54,7 +54,6 @@ add_library(trainer_core STATIC
   src/ride.cpp
   src/control.cpp
   src/workout.cpp
-  src/workout_file.cpp
   src/calibrate.cpp
   src/stage.cpp src/obstacle.cpp
   src/sheet.cpp
@@ -64,7 +63,7 @@ add_library(trainer_core STATIC
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
-  src/menu.cpp
+  src/menu.cpp src/menu_news.cpp src/whats_new.cpp
   src/ride_log.cpp
   src/ride_keep.cpp
   src/suggest.cpp
@@ -86,6 +85,7 @@ add_library(trainer_core STATIC
   src/sound.cpp
   src/sound_settings.cpp
   src/graphics.cpp
+  src/benchmark.cpp src/game_bench.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 add_executable(trainer src/main.cpp)
 find_package(CURL REQUIRED)
@@ -119,12 +119,6 @@ target_link_libraries(workout_test PRIVATE trainer_core)
 target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME workout COMMAND workout_test)
 
-add_executable(workout_file_test test/workout_file_test.cpp)
-target_include_directories(workout_file_test PRIVATE src)
-target_link_libraries(workout_file_test PRIVATE trainer_core)
-target_compile_definitions(workout_file_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-add_test(NAME workout_file COMMAND workout_file_test)
-
 # The models in assets/models, read with raylib's copy of cgltf (no window).
 add_executable(guidance_test test/guidance_test.cpp)
 target_include_directories(guidance_test PRIVATE src)
@@ -142,6 +136,12 @@ add_executable(frame_stats_test test/frame_stats_test.cpp)
 target_link_libraries(frame_stats_test PRIVATE trainer_core)
 target_include_directories(frame_stats_test PRIVATE src)
 add_test(NAME frame_stats COMMAND frame_stats_test)
+
+# Menu words over the ride behind the menus: the title band's contrast.
+add_executable(legible_test test/legible_test.cpp)
+target_link_libraries(legible_test PRIVATE trainer_core)
+target_include_directories(legible_test PRIVATE src)
+add_test(NAME legible COMMAND legible_test)
 
 # The panel's temperatures, from a made-up hwmon tree.
 add_executable(temps_test test/temps_test.cpp)
@@ -315,6 +315,13 @@ target_link_libraries(biomes_test PRIVATE trainer_core)
 target_compile_definitions(biomes_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME biomes COMMAND biomes_test)
 
+# The benchmark tour: its sums, and that each leg's stage has what it's there to show (no window).
+add_executable(benchmark_test test/benchmark_test.cpp)
+target_include_directories(benchmark_test PRIVATE src)
+target_link_libraries(benchmark_test PRIVATE trainer_core)
+target_compile_definitions(benchmark_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME benchmark COMMAND benchmark_test)
+
 # A mountain bike's singletrack: narrow, winding, the woods right up to it (no window).
 add_executable(singletrack_test test/singletrack_test.cpp)
 target_include_directories(singletrack_test PRIVATE src)
@@ -328,3 +335,21 @@ target_include_directories(camera_test PRIVATE src)
 target_link_libraries(camera_test PRIVATE trainer_core)
 target_compile_definitions(camera_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME camera COMMAND camera_test)
+
+# The rider leans into bends, by about the balancing angle (no window).
+add_executable(rider_lean_test test/rider_lean_test.cpp)
+target_include_directories(rider_lean_test PRIVATE src)
+target_link_libraries(rider_lean_test PRIVATE trainer_core)
+add_test(NAME rider_lean COMMAND rider_lean_test)
+
+add_executable(whats_new_test test/whats_new_test.cpp)
+target_include_directories(whats_new_test PRIVATE src)
+target_link_libraries(whats_new_test PRIVATE trainer_core)
+target_compile_definitions(whats_new_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME whats_new COMMAND whats_new_test)
+
+# The release notes draft (tools/draft_notes.py), without GitHub.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME draft_notes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/draft_notes_test.py)
+endif()

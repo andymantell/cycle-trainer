@@ -7,6 +7,7 @@
 #include <map>
 #include <string>
 
+#include "benchmark.h"
 #include "calibrate.h"
 #include "bests.h"
 #include "hud.h"
@@ -17,14 +18,15 @@
 #include "graphics.h"
 #include "synth.h"
 #include "training.h"
+#include "whats_new.h"
 #include "workout.h"
-#include "workout_file.h"
 
 struct MenuResult {
   bool start = false;
   bool classic = false;  // the Col des Marmottes as made, then free ride
   int card = 0;          // which ride-screen card, for kRideCards
   WorkoutSpec spec;
+  bool benchmark = false;  // run the benchmark (the Graphics screen)
 };
 
 class Menu {
@@ -35,17 +37,21 @@ class Menu {
   const Profile& profile() const { return profiles_.list[size_t(profiles_.last)]; }
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool quit = false;
-  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 calibrate, 7 graphics
+  void show(int screen);  // jump to a screen: 3 the ride screen, 4 the profile's rides, 5 sound, 6 calibrate, 7 graphics, 8 benchmark results, 9 what's new
+  // After the benchmark: its results (Esc back to the Graphics screen).
+  void showBenchmark(const BenchReport& r) { bench_ = r, show(8); }
   // The sound levels the sound screen changes, and where they're kept.
   void setSound(sfx::Mix* mix, std::string dir) { mix_ = mix, soundDir_ = std::move(dir); }
   // The render quality the graphics screen changes (main applies it), and
   // where it's kept.
   void setGraphics(GraphicsSettings* g, std::string dir) { graphics_ = g, graphicsDir_ = std::move(dir); }
+  // Every release's notes, newest first (whats_new.h), for What's new.
+  void setNews(std::vector<news::Version> log) { news_ = std::move(log); }
   // The real trainer, for calibrating it; null with --fake.
   void setTrainer(FtmsTrainer* t) { trainer_ = t; }
 
  private:
-  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Calibrate, Graphics } screen_ = Screen::Profiles;
+  enum class Screen { Profiles, Edit, Strava, Workout, History, Sound, Calibrate, Graphics, Benchmark, WhatsNew } screen_ = Screen::Profiles;
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
@@ -56,8 +62,6 @@ class Menu {
   int estimate_ = 0;        // its FTP from recent rides, W (ftp.h); 0 if none
   std::string field_;       // text of the focused field while typing
   WorkoutSpec spec_;
-  WorkoutList workouts_;          // the "My workouts" card's files, read on coming to the ride screen
-  bool workoutsRead_ = false;
   std::string code_, stravaMsg_;
   std::future<bool> exchange_;
   StravaLink pending_;
@@ -72,7 +76,15 @@ class Menu {
   void graphicsScreen();
   GraphicsSettings* graphics_ = nullptr;
   std::string graphicsDir_;
+  void benchmarkScreen();
+  BenchReport bench_;
+  bool benchAsked_ = false;  // Enter on Benchmark: frame() asks the game to run it
   void calibrateScreen();
+  // What's new (menu_news.cpp): one release's notes at a time, newest first.
+  void whatsNewScreen();
+  std::vector<news::Version> news_;
+  size_t newsAt_ = 0;     // which release
+  float newsScroll_ = 0;  // how far down its notes, in 1080p pixels
   void startCalibration();
   FtmsTrainer* trainer_ = nullptr;
   Calibration cal_;

@@ -63,11 +63,12 @@ void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, 
 
 bool ResultsScreen::frame() {
   const float W = float(GetScreenWidth()), H = float(GetScreenHeight()), k = H / 1080.0f;
-  hud_.text("Ride done", W / 2, 60 * k, 84 * k, WHITE, 1);
+  hud_.titleBand();
+  hud_.textOnScene("Ride done", W / 2, 60 * k, 84 * k, WHITE, 1);
   char when[64] = "";
   std::time_t t = std::time_t(s_.start);
   if (std::tm* lt = std::localtime(&t)) std::strftime(when, sizeof when, "%a %e %b, %H:%M", lt);
-  hud_.text(rider_ + "  \xC2\xB7  " + s_.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
+  hud_.textOnScene(rider_ + "  \xC2\xB7  " + s_.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
 
   // The numbers, as tiles: training load and heart rate too when there are.
   const bool hr = s_.avgHeartRate > 0;
@@ -184,7 +185,7 @@ bool ResultsScreen::frame() {
   }
 
   // How did it feel? The answer sets next time's difficulty or intensity for this ride.
-  hud_.text("How did that feel?", W / 2, 700 * k - lift, 44 * k, WHITE, 1);
+  hud_.textOnPill("How did that feel?", W / 2, 700 * k - lift, 40 * k);
   const char* answers[] = {"Too easy", "About right", "Too hard"};
   float bw = 300 * k, bh = 84 * k, bx0 = W / 2 - (3 * bw + 2 * 30 * k) / 2, by = 770 * k - lift;
   Vector2 mouse = GetMousePosition();
@@ -210,17 +211,17 @@ bool ResultsScreen::frame() {
   }
   std::string note = nextTimeNote(adjust_, now_, feel_);
   if (!saved_) note += note.empty() ? "Too short to save" : "  \xC2\xB7  too short to save";
-  if (!note.empty()) hud_.text(note, W / 2, by + bh + 26 * k, 30 * k, WHITE, 1);
+  if (!note.empty()) hud_.textOnPill(note, W / 2, by + bh + 22 * k, 26 * k);
   // Then, in turn: what the ride did to the FTP, the Strava upload, the week.
-  float line = by + bh + 66 * k;
+  float line = by + bh + 76 * k;
   if (!ftp.empty()) {
     const float fw = hud_.measure(ftp, 28 * k) + 60 * k;
     hud_.panel({W / 2 - fw / 2, line - 6 * k, fw, 44 * k}, {31, 143, 214, 235});
     hud_.text(ftp, W / 2, line, 28 * k, WHITE, 1);
     line += 48 * k;
   }
-  if (!strava.empty()) hud_.text(strava, W / 2, line, 26 * k, {255, 255, 255, 220}, 1), line += 32 * k;
-  if (!week.empty()) hud_.text(week, W / 2, line, 30 * k, WHITE, 1);
+  if (!strava.empty()) hud_.textOnPill(strava, W / 2, line, 24 * k), line += 46 * k;
+  if (!week.empty()) hud_.textOnPill(week, W / 2, line, 26 * k);
 
   const char* hint = feel_ == Feel::Unsaid ? "Left/Right: choose   Enter: answer   Esc: skip" : "Enter: back to the rides";
   float hw = hud_.measure(hint, 24 * k) + 60 * k;

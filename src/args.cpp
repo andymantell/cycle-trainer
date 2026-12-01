@@ -37,6 +37,7 @@ Args parseArgs(int argc, char** argv) {
     else if (s == "--lod") a.lod = next();
     else if (s == "--difficulty") a.difficulty = std::stoi(next());
     else if (s == "--trainer-mode") a.trainerMode = next();
+    else if (s == "--bench" && i + 1 < argc && std::string(argv[i + 1]) == "tour") a.bench = 1, a.benchTour = true, i++;
     else if (s == "--bench") a.bench = (i + 1 < argc && argv[i + 1][0] != '-') ? std::stof(next()) : 30;
   }
   return a;

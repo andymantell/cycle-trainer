@@ -68,6 +68,9 @@ void testBench() {
   CHECK(parse({"--bench", "8"}).bench == 8, "--bench 8");
   Args a = parse({"--bench", "--windowed"});
   CHECK(a.bench == 30 && a.windowed, "--bench then a switch: 30 s, and the switch read");
+  CHECK(!a.benchTour && !parse({"--bench", "8"}).benchTour, "a timed --bench is no tour");
+  a = parse({"--bench", "tour", "--quality", "low"});
+  CHECK(a.bench > 0 && a.benchTour && a.quality == "low", "--bench tour, and what follows read");
 }
 
 void testModels() {

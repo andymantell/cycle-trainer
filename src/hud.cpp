@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "legible.h"
 #include "paths.h"
 
 const Color kInk{38, 44, 56, 255}, kSoft{98, 108, 124, 255}, kAccent{31, 143, 214, 255};
@@ -51,6 +52,42 @@ void Hud::text(const std::string& s, float x, float y, float size, Color col, in
   float w = measure(s, size);
   float px = align < 0 ? x - w : (align > 0 ? x - w / 2 : x);
   DrawTextEx(font_, s.c_str(), {px, y}, size, 0, col);
+}
+
+void Hud::textOnScene(const std::string& s, float x, float y, float size, Color col, int align) const {
+  float w = measure(s, size);
+  float px = align < 0 ? x - w : (align > 0 ? x - w / 2 : x);
+  // Eight copies round the words, then one a little lower, in the halo
+  // colour faded with the words; then the words. Nine more quads a glyph.
+  float r = std::max(1.5f, size * 0.035f);
+  Color h = legible::kHalo;
+  h.a = (unsigned char)(int(h.a) * col.a / 255);
+  Color soft = h;
+  soft.a = (unsigned char)(h.a / 2);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * PI / 4;
+    DrawTextEx(font_, s.c_str(), {px + std::cos(a) * r, y + std::sin(a) * r}, size, 0, soft);
+  }
+  DrawTextEx(font_, s.c_str(), {px, y + size * 0.05f}, size, 0, h);
+  DrawTextEx(font_, s.c_str(), {px, y}, size, 0, col);
+}
+
+void Hud::textOnPill(const std::string& s, float x, float y, float size, Color col) const {
+  float w = measure(s, size) + size * 1.6f, h = size * 1.6f;
+  DrawRectangleRounded({x - w / 2, y - size * 0.28f, w, h}, 0.5f, 8, legible::kPill);
+  text(s, x, y, size, col, 1);
+}
+
+void Hud::titleBand() const {
+  // A few gradient quads following legible::bandAlpha down the screen.
+  const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), step = 20;
+  for (float y = 0; y < legible::kBandEnd; y += step) {
+    Color a = legible::kBand, b = legible::kBand;
+    a.a = (unsigned char)legible::bandAlpha(y);
+    b.a = (unsigned char)legible::bandAlpha(y + step);
+    int y0 = int(std::lround(y * k)), y1 = int(std::lround((y + step) * k));
+    DrawRectangleGradientV(0, y0, int(W), y1 - y0, a, b);
+  }
 }
 
 void Hud::textFit(const std::string& s, float x, float y, float size, float width, Color col, int align) const {

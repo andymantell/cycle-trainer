@@ -10,17 +10,8 @@
 
 #include "course.h"
 
-enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints, Endurance, Recovery, RampTest, Custom };
+enum class Mode { Climb, Rolling, Intervals, Random, SweetSpot, Pyramid, OverUnders, ThirtyThirty, Tempo, Sprints, Endurance, Recovery, RampTest };
 const char* modeName(Mode m);
-
-// One timed part of a workout read from a file (workout_file.h): a steady
-// power, or a ramp from one power to another.
-struct WorkoutStep {
-  float seconds = 0;
-  float startPct = 0, endPct = 0;  // % of FTP (or W, if `watts`); 0: none given; below 0: flat out
-  bool watts = false;              // .erg files give watts, not shares of FTP
-  std::string label;               // shown on the HUD; empty: named from the power
-};
 
 struct WorkoutSpec {
   Mode mode = Mode::Climb;
@@ -44,22 +35,10 @@ struct WorkoutSpec {
   int obstacles = 2;                       // mountain bike: 0 none, 1 gentle, 2 full (obstacle.h)
   float ftp = 230, mass = 82;              // rider and bike, kg
   unsigned seed = 1;
-  // Mode::Custom: the workout file picked, by file name, and what it holds
-  // (read again from the file each time, so not kept in profiles.json).
-  std::string file, title;
-  std::vector<WorkoutStep> steps;
 };
 
 // The range of WorkoutSpec::intensity, % of the recipe's target powers.
 constexpr int kMinIntensity = 70, kMaxIntensity = 130;
-// What to call a ride: its kind, or a workout file's own name.
-std::string rideName(const WorkoutSpec& s);
-// The grade a custom workout's part rides on in hills mode: steeper the
-// harder the target, from a slight descent for recoveries to a proper
-// climb for VO2 efforts, so the road looks like the effort it asks for.
-float gradeForTarget(float pct);
-// A name for a part of a workout from its power, for files that don't say.
-const char* targetLabel(float pct);
 
 // Whether a kind of ride gives target powers, which ERG can hold.
 inline bool hasTargets(Mode m) { return m == Mode::Intervals || m >= Mode::SweetSpot; }

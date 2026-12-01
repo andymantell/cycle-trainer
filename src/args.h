@@ -6,6 +6,7 @@ struct Args {
   std::string shot, mode = "climb", view = "follow", bike = "road", obstacles = "full", biome = "mixed", lod = "auto";
   std::string camera;  // --camera: the profile's if not given
   float secs = 0, zoom = 1, bench = 0, at = -1;
+  bool benchTour = false;  // --bench tour: the benchmark's tour of the heavy places (benchmark.h)
   int difficulty = 100;
   std::string trainerMode = "hills";  // --trainer-mode hills|erg|resistance
   std::string shading;                // --shading flat|smooth: the land's, over the setting

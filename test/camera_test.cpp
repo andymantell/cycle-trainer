@@ -1,6 +1,7 @@
 // The riding cameras (camera.h): their names and keys, where the chase and
 // first-person cameras sit on a real road, how they follow it, and the
 // lens, depth and level of detail each gets. No window.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -117,6 +118,59 @@ void testShots() {
   CHECK(rig.shot.fovy == kCockpitFov, "and has its lens at once");
 }
 
+// Round the tight switchbacks of MTB singletrack, first person looks the
+// way the bike is going (turned a little into the bend), never off to the
+// side at the trail 30 m on, and turns smoothly from frame to frame.
+void testSwitchbacks() {
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = 7;
+  spec.bike = 1;  // mountain bike: singletrack
+  Journey j(spec, false);
+  Course c = j.nextCourse();
+  Road road = buildRoad(c);
+  auto flat = [](float, float) { return -1e9f; };
+  // Degrees between the view and the bike's line, seen from above (+ right).
+  auto offLine = [&](const CamShot& sh, float s) {
+    RoadPoint rp = road.at(s);
+    Vector3 d = Vector3Subtract(sh.target, sh.eye);
+    return std::atan2(Vector3DotProduct(d, rp.right), Vector3DotProduct(d, rp.forward)) * RAD2DEG;
+  };
+  float sharpest = 0;
+  for (float s = 0; s + 1 < c.length; s += 1)
+    sharpest = std::max(sharpest, std::acos(std::clamp(Vector3DotProduct(road.at(s).forward, road.at(s + 1).forward), -1.0f, 1.0f)) * RAD2DEG);
+  CHECK(sharpest > 5, "the singletrack has tight bends to test on (%.1f deg a metre)", sharpest);
+
+  float worst = 0;
+  for (float s = 0; s < c.length; s += 0.5f) {
+    OnRoad o = place(road, s);
+    o.rider = road.at(s).pos;  // the trail's single line
+    CamShot fp = roadShot(CamMode::Cockpit, road, s, o.rider, 1, flat);
+    float a = offLine(fp, s);
+    worst = std::max(worst, std::fabs(a));
+    CHECK(std::fabs(a) <= kCockpitTurnIn + 0.01f, "first person at %.1f m looks %.0f deg off the bike's line", s, a);
+    // Not straight up or down, either.
+    Vector3 d = Vector3Normalize(Vector3Subtract(fp.target, fp.eye));
+    CHECK(std::fabs(d.y) < 0.5f, "first person at %.1f m: pitched %.2f", s, d.y);
+  }
+  CHECK(worst > 5, "it does turn into the bends (%.0f deg at most)", worst);
+
+  // Riding it at 6 m/s, 60 frames a second: the eased view stays on the
+  // bike's line and turns no faster than a head would.
+  RoadRig rig;
+  float worstRide = 0, fastest = 0, lastYaw = 0;
+  for (int f = 0; f * 0.1f < c.length; f++) {
+    float s = f * 0.1f;
+    rig.follow(roadShot(CamMode::Cockpit, road, s, road.at(s).pos, 1, flat), CamMode::Cockpit, 1.0f / 60);
+    worstRide = std::max(worstRide, std::fabs(offLine(rig.shot, s)));
+    Vector3 d = Vector3Subtract(rig.shot.target, rig.shot.eye);
+    float yaw = std::atan2(d.x, d.z) * RAD2DEG;
+    if (f > 0) fastest = std::max(fastest, std::fabs(std::remainder(yaw - lastYaw, 360.0f)));
+    lastYaw = yaw;
+  }
+  CHECK(worstRide < 45, "riding: the view at most %.0f deg off the bike's line", worstRide);
+  CHECK(fastest < 3, "riding: it turns at most %.1f deg a frame", fastest);
+}
+
 void testLensAndDepth() {
   CHECK(std::fabs(lodDistanceFor(kDioramaFov) - kLodDistance) < 1e-3f, "the diorama keeps its LOD distance");
   CHECK(lodDistanceFor(kChaseFov) < kLodDistance && lodDistanceFor(kChaseFov) >= kLodMin, "a wider lens: stand-ins nearer");
@@ -224,6 +278,7 @@ void testOldProfiles() {
 int main() {
   testNames();
   testShots();
+  testSwitchbacks();
   testLensAndDepth();
   testSaved();
   testOldProfiles();
