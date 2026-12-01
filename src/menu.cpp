@@ -11,6 +11,7 @@
 #include <cstdlib>
 
 #include "biome.h"
+#include "hr_zones.h"
 #include "camera.h"
 #include "ftp.h"
 #include "qrcodegen.hpp"
@@ -910,7 +911,7 @@ void Menu::profilesScreen() {
 void Menu::editScreen() {
   float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New profile" : "Edit profile", "Type to change a field; Left/Right for choices");
-  enum { Name, Age, Rider, Bike, Ftp, Kit, Gears, Camera, Goal, Strava, Done, Count };
+  enum { Name, Age, Rider, Bike, Ftp, HrMax, Kit, Gears, Camera, Goal, Strava, Done, Count };
   auto numberText = [](float v) {
     char b[16];
     std::snprintf(b, sizeof b, "%g", double(v));
@@ -925,6 +926,7 @@ void Menu::editScreen() {
       case Rider: if (v >= 30 && v <= 200) draft_.riderKg = v; break;
       case Bike: if (v >= 3 && v <= 30) draft_.bikeKg = v; break;
       case Ftp: if (v >= 50 && v <= 600) draft_.ftp = v; break;
+      case HrMax: if (v == 0 || (v >= 120 && v <= 230)) draft_.maxHr = int(v); break;  // blank = automatic
       default: break;
     }
   };
@@ -935,12 +937,13 @@ void Menu::editScreen() {
       case Rider: field_ = numberText(draft_.riderKg); break;
       case Bike: field_ = numberText(draft_.bikeKg); break;
       case Ftp: field_ = numberText(draft_.ftp); break;
+      case HrMax: field_ = draft_.maxHr > 0 ? std::to_string(draft_.maxHr) : ""; break;
       default: field_.clear();
     }
   };
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) commit(), cursor_ = std::min(Count - 1, cursor_ + 1), load();
   if (pressed(KEY_UP)) commit(), cursor_ = std::max(0, cursor_ - 1), load();
-  if (cursor_ <= Ftp) typeInto(field_, cursor_ == Name ? 24 : cursor_ == Age ? 3 : 5, cursor_ != Name);
+  if (cursor_ <= HrMax) typeInto(field_, cursor_ == Name ? 24 : cursor_ == Age || cursor_ == HrMax ? 3 : 5, cursor_ != Name);
   // E on the FTP row: take what the last few weeks' rides say.
   if (cursor_ == Ftp && estimate_ > 0 && IsKeyPressed(KEY_E)) field_ = std::to_string(estimate_);
   if (cursor_ == Kit) {
@@ -962,8 +965,8 @@ void Menu::editScreen() {
     draft_.strava.enabled = !draft_.strava.enabled;
   if (cursor_ == Strava && draft_.strava.connected() && IsKeyPressed(KEY_D)) draft_.strava = StravaLink{};
 
-  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Kit", "Virtual gears", "Camera", "Weekly goal", "Strava", ""};
-  float cw = 900 * k, rh = 64 * k, x = W / 2 - cw / 2, y0 = 240 * k;
+  const char* labels[] = {"Name", "Age", "Rider weight (kg)", "Bike weight (kg)", "FTP (W)", "Max heart rate", "Kit", "Virtual gears", "Camera", "Weekly goal", "Strava", ""};
+  float cw = 900 * k, rh = 60 * k, x = W / 2 - cw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 30 * k}, kCard);
   for (int i = 0; i < Count; i++) {
     float y = y0 + i * rh;
@@ -983,6 +986,16 @@ void Menu::editScreen() {
         value = on ? field_ + "_" : numberText(draft_.ftp);
         if (estimate_ > 0) value += "   \xC2\xB7  your rides say " + std::to_string(estimate_) + " W";
         break;
+      case HrMax: {
+        // Blank: automatic, from the age or the rides.
+        Profile auto_ = draft_;
+        auto_.maxHr = 0;
+        const MaxHr m = maxHrOf(auto_);
+        const std::string how = std::to_string(m.bpm) + (m.from == MaxHrFrom::Rides ? " bpm, from your rides" : " bpm, from your age");
+        if (on) value = field_ + "_" + (field_.empty() ? "   \xC2\xB7  blank: " + how : "");
+        else value = draft_.maxHr > 0 ? std::to_string(draft_.maxHr) + " bpm" : "Auto: " + how;
+        break;
+      }
       case Kit: {
         value = std::string("<  ") + kJerseys[draft_.jersey].name + "  >";
         DrawCircle(int(x + cw - 40 * k), int(y + rh / 2 - 4 * k), 22 * k, kJerseys[draft_.jersey].colour);
@@ -1042,7 +1055,7 @@ void Menu::stravaScreen() {
     login_.cancel();
     restoreWindow();
     screen_ = Screen::Edit;
-    cursor_ = 9;  // the Strava row
+    cursor_ = 10;  // the Strava row
   };
   if (!app.stravaReady()) {
     float y = box.y + 50 * k;

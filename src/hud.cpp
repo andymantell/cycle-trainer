@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "hr_zones.h"
 #include "legible.h"
 #include "paths.h"
 
@@ -56,6 +57,17 @@ Color Hud::zoneColour(int z) {
     case 5: return {240, 138, 50, 255};   // VO2 max: orange
     case 6: return {216, 67, 59, 255};    // anaerobic: red
     case 7: return {140, 70, 170, 255};   // sprint: purple
+    default: return kSoft;
+  }
+}
+
+Color Hud::hrZoneColour(int z) {
+  switch (z) {
+    case 1: return {150, 156, 166, 255};  // recovery: grey
+    case 2: return {52, 134, 214, 255};   // easy: blue
+    case 3: return {70, 170, 90, 255};    // aerobic: green
+    case 4: return {240, 138, 50, 255};   // threshold: orange
+    case 5: return {216, 67, 59, 255};    // maximum: red
     default: return kSoft;
   }
 }
@@ -225,19 +237,44 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
   std::snprintf(b3, sizeof b3, "%d", int(std::lround(r.cadence)));
   stat(px + 440 * k, b3, "rpm", "CADENCE");
 
-  // Heart rate, under the ride totals, when a strap is giving one.
+  // Heart rate, under the ride totals, when a strap is giving one: the
+  // heart and a ladder of the five zones in the zone's colour, and the
+  // zone's name and what it's for in a chip underneath.
+  belowHeart_ = 0;
   if (r.heartRate > 0) {
-    Rectangle hr{28 * k, 266 * k, 250 * k, 84 * k};
+    const int z = guide ? guide->hrZone : 0;
+    const Color zc = z > 0 ? hrZoneColour(z) : Color{214, 58, 64, 255};
+    std::string zl;
+    if (z > 0) {
+      zl = std::string(hrZoneName(z, young)) + "  \xC2\xB7  " + hrZoneWhat(z, young);
+      if (!young) zl = "Z" + std::to_string(z) + " " + zl;
+    }
+    const float chipW = z > 0 ? measure(zl, 24 * k) + 28 * k : 0;
+    Rectangle hr{28 * k, 266 * k, std::max(360 * k, chipW + 36 * k), z > 0 ? 130 * k : 84 * k};
     panel(hr);
     // A heart: two circles and a point.
-    const Color red{214, 58, 64, 255};
     float hx = hr.x + 40 * k, hy = hr.y + 36 * k, rr = 10 * k;
-    DrawCircleV({hx - rr * 0.95f, hy}, rr, red);
-    DrawCircleV({hx + rr * 0.95f, hy}, rr, red);
-    DrawTriangle({hx - rr * 1.9f, hy + rr * 0.35f}, {hx, hy + rr * 2.4f}, {hx + rr * 1.9f, hy + rr * 0.35f}, red);
+    DrawCircleV({hx - rr * 0.95f, hy}, rr, zc);
+    DrawCircleV({hx + rr * 0.95f, hy}, rr, zc);
+    DrawTriangle({hx - rr * 1.9f, hy + rr * 0.35f}, {hx, hy + rr * 2.4f}, {hx + rr * 1.9f, hy + rr * 0.35f}, zc);
     std::snprintf(buf, sizeof buf, "%d", int(std::lround(r.heartRate)));
     text(buf, hr.x + 74 * k, hr.y + 8 * k, 64 * k, kInk);
     text("bpm", hr.x + 74 * k + measure(buf, 64 * k) + 6 * k, hr.y + 38 * k, 26 * k, kSoft);
+    if (z > 0) {
+      // Five bars rising left to right, this zone's lit.
+      const float bw = 13 * k, gap = 5 * k, x0 = hr.x + hr.width - 22 * k - 5 * bw - 4 * gap, base = hr.y + 66 * k;
+      for (int i = 1; i <= kHrZones; i++) {
+        float h = (14 + 9 * float(i)) * k;
+        Color c = i == z ? hrZoneColour(i) : ColorAlpha(hrZoneColour(i), 0.3f);
+        DrawRectangleRounded({x0 + float(i - 1) * (bw + gap), base - h, bw, h}, 0.4f, 4, c);
+      }
+      Rectangle chip{hr.x + 18 * k, hr.y + 82 * k, hr.width - 36 * k, 36 * k};
+      DrawRectangleRounded(chip, 0.5f, 6, zc);
+      // Dark words on the light zones, white on the rest.
+      bool light = zc.r * 0.299f + zc.g * 0.587f + zc.b * 0.114f > 160;
+      textFit(zl, chip.x + chip.width / 2, chip.y + 5 * k, 24 * k, chip.width - 20 * k, light ? kInk : WHITE, 1);
+    }
+    belowHeart_ = hr.y + hr.height;
   }
 
   // Grade chip, coloured like a col's profile board.

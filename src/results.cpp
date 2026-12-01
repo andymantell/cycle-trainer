@@ -6,6 +6,8 @@
 #include <ctime>
 #include <vector>
 
+#include "hr_zones.h"
+
 std::string clockText(float seconds) {
   int t = int(seconds);
   char b[32];
@@ -59,6 +61,9 @@ void ResultsScreen::open(const RideSummary& s, std::vector<RideSample> samples, 
   weekNote.clear();
   bests.clear();
   newBests = 0;
+  maxHr = 0;
+  hrYoung = false;
+  hrNote.clear();
 }
 
 bool ResultsScreen::frame() {
@@ -114,10 +119,15 @@ bool ResultsScreen::frame() {
   }
   if (bestLines.size() > 2) bestLines.resize(2);
   const float bestsH = bestLines.empty() ? 0 : (bestLines.size() == 1 ? 54 : 86) * k;
+  // Time in each heart rate zone, as a strip of pills in the zones' colours.
+  const std::array<float, kHrZones> inZone = timeInZones(samples_, maxHr);
+  float zoned = 0;
+  for (float t : inZone) zoned += t;
+  const float hrH = zoned >= 1 ? 58 * k : 0;
   // A line about the FTP takes room from the road's profile, as do the bests
   // and a young rider's stickers; with all of them the profile goes.
   const float lift = ftp.empty() ? 0 : 40 * k, youngH = young ? 90 * k : 0;
-  float roadH = 250 * k - lift - (bestsH > 0 ? bestsH + 20 * k : 0) - (young ? youngH + 20 * k : 0);
+  float roadH = 250 * k - lift - (bestsH > 0 ? bestsH + 20 * k : 0) - (young ? youngH + 20 * k : 0) - (hrH > 0 ? hrH + 20 * k : 0);
   const bool road = roadH >= 80 * k;
   Rectangle pr{W / 2 - 800 * k, 400 * k, 1600 * k, road ? roadH : 0};
   if (road) hud_.panel({pr.x - 20 * k, pr.y - 16 * k, pr.width + 40 * k, pr.height + 32 * k});
@@ -162,9 +172,27 @@ bool ResultsScreen::frame() {
       hud_.text((i == 0 && newBests > 0 ? (newBests == 1 ? "New best!   " : "New bests!   ") : "") + bestLines[i], W / 2,
                 br.y + (10 + 34 * float(i)) * k, bestSize, kInk, 1);
   }
+  if (hrH > 0) {
+    Rectangle zr{pr.x - 20 * k, below + (bestsH > 0 ? bestsH + 20 * k : 0), pr.width + 40 * k, hrH};
+    hud_.panel(zr);
+    float x = zr.x + 26 * k;
+    hud_.text("Heart rate", x, zr.y + 13 * k, 28 * k, kSoft);
+    x += hud_.measure("Heart rate", 28 * k) + 24 * k;
+    for (int z = 1; z <= kHrZones; z++) {
+      float t = inZone[size_t(z - 1)];
+      if (t < 1) continue;
+      std::string l = std::string(hrZoneName(z, hrYoung)) + " " + clockText(t);
+      float w = hud_.measure(l, 26 * k) + 30 * k;
+      Color c = Hud::hrZoneColour(z);
+      DrawRectangleRounded({x, zr.y + 9 * k, w, 40 * k}, 0.5f, 6, c);
+      hud_.text(l, x + w / 2, zr.y + 15 * k, 26 * k, WHITE, 1);
+      x += w + 12 * k;
+    }
+    if (!hrNote.empty()) hud_.text(hrNote, zr.x + zr.width - 26 * k, zr.y + 15 * k, 26 * k, kInk, -1);
+  }
   if (young) {
     // What this ride earned, for turning up; then the week, or a rest day.
-    Rectangle sr{pr.x - 20 * k, below + (bestsH > 0 ? bestsH + 20 * k : 0), pr.width + 40 * k, youngH};
+    Rectangle sr{pr.x - 20 * k, below + (bestsH > 0 ? bestsH + 20 * k : 0) + (hrH > 0 ? hrH + 20 * k : 0), pr.width + 40 * k, youngH};
     hud_.panel(sr);
     if (stickers.empty()) {
       hud_.text(weekNote.empty() ? "Every ride counts towards your next sticker" : weekNote, W / 2, sr.y + 26 * k,

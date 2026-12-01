@@ -93,6 +93,7 @@ void Game::drawRidingHud() {
   guide.zone = powerZone(guide.power, profiles.list[size_t(profiles.last)].ftp);
   guide.young = young;
   guide.cadenceHint = tmode == TrainerMode::Erg && cadenceHint.showing;
+  guide.hrZone = hrZones.update(ride.heartRate, maxHrOf(profiles.list[size_t(profiles.last)]).bpm);
   if (const Segment* seg = stage->course.segmentAt(ride.s); seg && seg->target != 0) {
     Pace pace;
     pace.speed = ride.v;
@@ -108,7 +109,7 @@ void Game::drawRidingHud() {
     if (std::string t = tempLine(temps); !t.empty()) lines.push_back(t);
     hud.framePanel(lines);
   }
-  if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
+  if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart, hud.belowHeart());
   if (confirmEnd) {
     float k = hudK(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
     hud.panel({W / 2 - 380 * k, H / 2 - 90 * k, 760 * k, 180 * k});

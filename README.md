@@ -549,6 +549,26 @@ places, a strap of the computer's own first:
 A reading of 0, or a strap that says it isn't touching skin, counts as
 none, and after 5 seconds without a reading the HUD hides the rate.
 
+**Heart rate zones.** The HUD colours the heart by zone and names it, with
+a few words on what it's for. There are five, as a share of the rider's
+maximum heart rate:
+
+| Zone | Share of max | Name | Words | Under 14 |
+| --- | --- | --- | --- | --- |
+| 1 | below 60% | Recovery | gentle spin | Gentle: warming up |
+| 2 | 60-70% | Easy | fat burn | Easy: can chat easily |
+| 3 | 70-80% | Aerobic | builds fitness | Steady: breathing harder |
+| 4 | 80-90% | Threshold | hard and steady | Hard: only a few words |
+| 5 | 90% and up | Maximum | short bursts only | Flat out: short bursts only |
+
+"Fat burn" is the usual name: the share of energy that comes from fat is
+highest there, though harder riding burns more in all. The maximum is the
+one typed on the profile (Max heart rate; leave it blank for automatic).
+Automatic is 208 - 0.7 x age (Tanaka; about 200 at 12, 184 with no age),
+raised whenever a ride holds a higher rate for 5 seconds; the results
+screen says so when it does. The results screen also shows the time spent
+in each zone.
+
 **Calibration (spin-down).** Press **C** on the profiles screen, ideally
 after ten minutes' riding. The game asks the trainer to run its own
 spin-down if it offers one. If not, it walks you through the coast

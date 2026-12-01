@@ -32,6 +32,7 @@
 #include "graphics.h"
 #include "guidance.h"
 #include "heart_rate.h"
+#include "hr_zones.h"
 #include "hud.h"
 #include "menu.h"
 #include "noise.h"
@@ -256,6 +257,7 @@ class Game {
   // Mid-workout guidance (guidance.h).
   PowerAverage power3s;
   CadenceHint cadenceHint;
+  HrZoneTracker hrZones;
   DrinkPrompt drink;
   StepTimer stepTimer;
   WorkoutSpec rideSpec;  // what the ride was asked to be

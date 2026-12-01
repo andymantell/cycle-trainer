@@ -27,6 +27,11 @@ class ResultsScreen {
   std::string weekNote;
   std::vector<std::string> bests;  // personal bests this ride set, then how it went against the ghost
   int newBests = 0;                // how many of those lines are personal bests
+  // Heart rate zones (hr_zones.h): the maximum they're from, words for
+  // under 14s, and a line when this ride raised the maximum.
+  int maxHr = 0;
+  bool hrYoung = false;
+  std::string hrNote;
 
  private:
   Hud& hud_;

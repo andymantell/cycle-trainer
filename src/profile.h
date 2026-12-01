@@ -37,6 +37,9 @@ struct Profile {
   float riderKg = 75, bikeKg = 8;
   float ftp = 220;
   int age = 0;  // years; 0 = not given, treated as an adult
+  // Maximum heart rate for the zones (see hr_zones.h): what the rider
+  // typed, 0 for automatic; and the highest held on a ride so far.
+  int maxHr = 0, seenMaxHr = 0;
   int jersey = 0;  // index into kJerseys
   // Virtual gears on hills rides: Up/Down shift (see control.h).
   bool gears = false;
