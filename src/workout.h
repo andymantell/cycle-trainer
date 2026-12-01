@@ -35,6 +35,9 @@ struct WorkoutSpec {
   int obstacles = 2;                       // mountain bike: 0 none, 1 gentle, 2 full (obstacle.h)
   float ftp = 230, mass = 82;              // rider and bike, kg
   unsigned seed = 1;
+  // A named route (route.h), by its id: the ride is that route as made,
+  // then a free ride on from its finish. Only the Routes card's.
+  std::string route;
 };
 
 // The range of WorkoutSpec::intensity, % of the recipe's target powers.

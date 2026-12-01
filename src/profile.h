@@ -20,10 +20,10 @@ struct StravaLink {
   bool connected() const { return !refreshToken.empty(); }
 };
 
-// The ride screen's cards: the first four kinds of workout, the Col des
-// Marmottes as made, the structured sessions, then the FTP ramp test.
-// The order is how profiles.json keeps each card's settings, so new
-// cards go on the end.
+// The ride screen's cards: the first four kinds of workout, the named
+// routes (one slot: route.h, shown as a group of their own), the
+// structured sessions, then the FTP ramp test. The order is how
+// profiles.json keeps each card's settings, so new cards go on the end.
 constexpr int kRideCards = 14;
 constexpr int kRampCard = 13;
 constexpr int kClassicCard = 4;

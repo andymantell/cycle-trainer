@@ -15,21 +15,15 @@
 // rock, corniches and causeways by the sea, ridge roads in Tuscany) and its
 // seed. Plain maths on the road: no GL, safe on a worker thread.
 #pragma once
+#include <string>
 #include <vector>
 
 #include "course.h"
 #include "road.h"
 
-enum class Setting { Open, Balcony, Gorge, Ridge, Woods, Village };
-constexpr int kSettings = 6;
+// (Setting and Stretch are in course.h: a named route's stage lists its own.)
 const char* settingName(Setting s);
-
-struct Stretch {
-  Setting kind = Setting::Open;
-  float from = 0, to = 0;  // course distance
-  int side = 1;            // balcony: the uphill side; gorge: the taller wall (+1 right, -1 left)
-  float size = 1;          // how big its landform is, about 0.7 to 1.3
-};
+bool settingFromName(const std::string& name, Setting* out);
 
 // A stream's gully across the road, and the bridge over it.
 struct Bridge {

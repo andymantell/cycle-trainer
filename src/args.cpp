@@ -12,6 +12,8 @@ Args parseArgs(int argc, char** argv) {
     else if (s == "--secs") a.secs = std::stof(next());
     else if (s == "--at") a.at = std::stof(next());
     else if (s == "--mode") a.mode = next();
+    else if (s == "--route") a.route = next(), a.mode = "classic";
+    else if (s == "--stage") a.stage = std::max(1, std::stoi(next()));
     else if (s == "--seed") a.seed = unsigned(std::stoul(next()));
     else if (s == "--bike") a.bike = next();
     else if (s == "--obstacles") a.obstacles = next();

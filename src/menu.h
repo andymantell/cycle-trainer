@@ -24,7 +24,7 @@
 
 struct MenuResult {
   bool start = false;
-  bool classic = false;  // the Col des Marmottes as made, then free ride
+  bool classic = false;  // a named route (spec.route) as made, then free ride
   int card = 0;          // which ride-screen card, for kRideCards
   WorkoutSpec spec;
   bool benchmark = false;  // run the benchmark (the Graphics screen)
@@ -70,7 +70,7 @@ class Menu {
   Profiles& profiles_;
   Hud& hud_;
   int cursor_ = 0;          // highlighted row on the current screen
-  int mode_ = 0;            // workout card: 0..3 modes, 4 classic
+  int mode_ = 0;            // workout card: 0..3 modes, 4 the named routes
   bool confirmDelete_ = false;
   Profile draft_;           // the profile being edited
   int editing_ = -1;        // its index, -1 for a new one
@@ -139,6 +139,11 @@ class Menu {
   void editScreen();
   void stravaScreen();
   MenuResult workoutScreen();
+  // The ride screen's two groups: the rides made afresh, and the named
+  // routes (the kClassicCard slot of a profile's rides holds their settings).
+  bool groupTabs(bool routesOn);
+  MenuResult routeScreen();
+  int madeCard_ = 0;  // the card to go back to from the routes
   void title(const std::string& t, const std::string& sub);
   void hint(const std::string& h);
   bool typeInto(std::string& s, size_t max, bool digitsOnly);

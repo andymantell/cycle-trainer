@@ -31,7 +31,7 @@ struct GhostTrace {
 };
 
 // The route's key: everything that shapes the road, and nothing that
-// doesn't (difficulty, trainer mode). The classic col is one route.
+// doesn't (difficulty, trainer mode). A named route is one road, whatever else is set.
 std::string routeKey(const WorkoutSpec& spec, bool classic);
 
 // A ghost from a ride's 1-second samples, up to `maxDistance` if given.

@@ -1,27 +1,110 @@
 {
   "name": "Col des Marmottes",
-  "type": "road",
-  "biome": "alpine",
-  "seed": 1842,
-  "start_elevation": 1574,
-  "segments": [
-    { "length": 350, "grade": 1.5 },
-    { "length": 500, "grade": 5.5 },
-    { "length": 600, "grade": 7.0 },
-    { "length": 300, "grade": 4.0 },
-    { "length": 700, "grade": 8.5 },
-    { "length": 400, "grade": 6.0 },
-    { "length": 600, "grade": 9.5 },
-    { "length": 350, "grade": 7.5 },
-    { "length": 300, "grade": 5.0 }
-  ],
-  "road": { "width": 6.0, "leg_length": 300, "leg_spacing": 44 },
-  "set_pieces": [
-    { "kind": "chalet", "at": 420, "side": 1 },
-    { "kind": "chalet", "at": 1900, "side": -1 },
-    { "kind": "chalet", "at": 3300, "side": 1 },
-    { "kind": "cows", "at": 150, "side": -1 },
-    { "kind": "marmots", "at": 3700, "side": 1 },
-    { "kind": "marmots", "at": 2650, "side": -1 }
+  "order": 1,
+  "bike": "road",
+  "blurb": "From the church at Les Granges up the lacets to the col",
+  "start_elevation": 1520,
+  "stages": [
+    {
+      "name": "Val des Granges",
+      "biome": "alpine",
+      "seed": 1842,
+      "segments": [
+        { "length": 300, "grade": 0.5 },
+        { "length": 500, "grade": 2.0 },
+        { "length": 400, "grade": 1.0 },
+        { "length": 500, "grade": 3.0 },
+        { "length": 400, "grade": 1.5 },
+        { "length": 500, "grade": 3.5 }
+      ],
+      "land": { "relief": 1.2 },
+      "places": [
+        { "at": 0, "name": "Les Granges", "note": "7 km to the Col des Marmottes" },
+        { "at": 600, "name": "Pont du Torrent" }
+      ],
+      "stretches": [
+        { "kind": "village", "from": 20, "to": 340, "side": "right" },
+        { "kind": "woods", "from": 950, "to": 1450, "side": "right", "name": "Bois des Melezes" },
+        { "kind": "balcony", "from": 1650, "to": 2200, "side": "right", "size": 1.2, "name": "Balcon des Bergers" }
+      ],
+      "landmarks": [
+        { "model": "church_0", "at": 215, "side": "left", "off": 36, "pad": 12 },
+        { "model": "fountain", "at": 362, "side": "left", "off": 6, "pad": 4 },
+        { "model": "chapel", "at": 2380, "side": "left", "off": 22, "pad": 8, "name": "Chapelle Sainte-Anne", "note": "The climb starts round the corner" }
+      ],
+      "bridges": [
+        { "at": 700 }
+      ],
+      "rows": [
+        {
+          "models": [
+            "cow"
+          ],
+          "from": 1700,
+          "to": 2150,
+          "every": 45,
+          "side": "left",
+          "off": 10,
+          "jitter": 6,
+          "scale": 1.2,
+          "face": "any"
+        }
+      ],
+      "mounds": [
+        { "kind": "crag", "at": 1200, "side": "left", "off": 130, "radius": 70, "height": 60 },
+        { "kind": "crag", "at": 2000, "side": "right", "off": 170, "radius": 80, "height": 80 }
+      ]
+    },
+    {
+      "name": "Col des Marmottes",
+      "biome": "alpine",
+      "seed": 1842,
+      "segments": [
+        { "length": 350, "grade": 1.5 },
+        { "length": 500, "grade": 5.5 },
+        { "length": 600, "grade": 7.0 },
+        { "length": 300, "grade": 4.0 },
+        { "length": 700, "grade": 8.5 },
+        { "length": 400, "grade": 6.0 },
+        { "length": 600, "grade": 9.5 },
+        { "length": 350, "grade": 7.5 },
+        { "length": 300, "grade": 5.0 },
+        { "length": 250, "grade": 1.5 },
+        { "length": 350, "grade": -4.0 },
+        { "length": 250, "grade": -1.5 }
+      ],
+      "places": [
+        { "at": 0, "name": "Col des Marmottes", "note": "4.3 km at 6 percent, in lacets all the way" },
+        { "at": 4440, "name": "Refuge des Marmottes", "note": "The finish is at the refuge" }
+      ],
+      "stretches": [
+        { "kind": "woods", "from": 100, "to": 560, "side": "right", "name": "Foret des Sapins" }
+      ],
+      "landmarks": [
+        { "model": "chalet", "at": 1560, "side": "right", "off": 16, "pad": 8, "name": "La Bergerie", "note": "Half way" },
+        { "model": "lookout", "at": 3860, "side": "right", "off": 13, "pad": 6, "name": "Belvedere des Aigles", "note": "500 m to the top" },
+        { "model": "cross", "at": 4338, "side": "left", "off": 10, "pad": 3 },
+        { "model": "refuge", "at": 4610, "side": "right", "off": 24, "pad": 13 }
+      ],
+      "rows": [
+        {
+          "models": [
+            "cow"
+          ],
+          "from": 1490,
+          "to": 1640,
+          "every": 30,
+          "side": "left",
+          "off": 12,
+          "jitter": 5,
+          "scale": 1.2,
+          "face": "any"
+        }
+      ],
+      "mounds": [
+        { "kind": "crag", "at": 2500, "side": "left", "off": 150, "radius": 60, "height": 70 }
+      ],
+      "finish_at": 4650
+    }
   ]
 }

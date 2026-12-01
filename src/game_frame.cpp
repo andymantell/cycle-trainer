@@ -282,6 +282,15 @@ void Game::rideOn() {
     }
     lastSeg = segIdx;
   }
+  // A named route: each place as the rider reaches it, and the finish line.
+  {
+    const auto& places = stage->course.plan.places;
+    while (placeNext < places.size() && ride.s >= places[placeNext].at) {
+      const Place& pl = places[placeNext++];
+      if (ride.s < pl.at + 80 && !shotMode && trans < 0) hud.toast(pl.name, pl.note, 5);
+    }
+    if (routeFinish > 0 && !finished && ride.distance >= routeFinish) finished = true, finishRoute();
+  }
   if (stage->course.isClimb() && !summitShown && ride.s > stage->course.summitAt()) {
     summitShown = true;
     char sub[96];

@@ -250,6 +250,25 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   boxBlur(shift, nx_, nz_, std::max(1, int(5 / cell_)));
   boxBlur(level, nx_, nz_, std::max(1, int(6 / cell_)));
 
+  // A named route's landmarks each stand on level ground of their own, and
+  // its mounds (knolls, crags, buttes, hollows, lakes) are worked into the land.
+  struct Spot {
+    float x, z, r, y;
+    Mound::Kind kind;
+  };
+  std::vector<Spot> pads, mounds;
+  for (const Landmark& lm : c.plan.landmarks) {
+    if (lm.over) continue;
+    RoadPoint rp = road.at(lm.at);
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(lm.side) * (halfW + lm.off)));
+    pads.push_back({p.x, p.z, lm.pad, rp.pos.y + lm.raise, Mound::Knoll});
+  }
+  for (const Mound& m : c.plan.mounds) {
+    RoadPoint rp = road.at(m.at);
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(m.side) * (halfW + m.off)));
+    mounds.push_back({p.x, p.z, std::max(m.radius, 2 * cell_), m.height, m.kind});
+  }
+
   const float midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
   if (B.volcano) {
     // The volcano stands where the road leaves it most room, as big as
@@ -311,6 +330,27 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       if (shift[k] < 0 && !B.sea) h = std::max(h + shift[k], std::min(h, waterY + (B.lakes > 0 ? -4.0f : 2.5f)));
       else h += shift[k];
       h += (yr[k] - 0.1f - h) * level[k];
+      for (const Spot& pd : pads) {
+        float dd = std::hypot(px - pd.x, pz - pd.z);
+        if (dd < pd.r + 26) h += (pd.y - 0.1f - h) * (1 - smoothstep(pd.r, pd.r + 26, dd));
+      }
+      for (const Spot& m : mounds) {
+        float v = 1 - std::hypot(px - m.x, pz - m.z) / m.r;
+        if (v <= 0) continue;
+        float keep = smoothstep(halfW + 6, halfW + 26, d_[k]);  // not on the road
+        float soft = v * v * (3 - 2 * v);
+        switch (m.kind) {
+          case Mound::Knoll: h += m.y * soft * keep; break;
+          case Mound::Crag:  // steep-sided and rough, so it shows as rock
+            h += m.y * smoothstep(0.0f, 0.4f, v) * (0.72f + 0.28f * v) * (1 + 0.3f * fbm(px * 0.035f, pz * 0.035f, seed + 91, 3)) * keep;
+            break;
+          case Mound::Butte: h += m.y * smoothstep(0.0f, 0.24f, v) * (1 + 0.04f * fbm(px * 0.05f, pz * 0.05f, seed + 92, 2)) * keep; break;
+          case Mound::Hollow: h -= m.y * soft * keep; break;
+          case Mound::Lake:  // down under the water line, whatever the land was doing
+            h += std::min(0.0f, waterY - 3.5f - h) * smoothstep(0.0f, 0.5f, v) * keep;
+            break;
+        }
+      }
       if (B.sea) {
         // An island: the land slopes down to beaches and the sea at the edges.
         float coast = smoothstep(0.45f, 0.92f, std::max(ex, ez) + 0.12f * fbm(px * 0.01f, pz * 0.01f, seed + 23, 2));

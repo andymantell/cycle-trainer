@@ -1,5 +1,7 @@
 #include "hud.h"
 
+#include <cstdlib>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -129,6 +131,7 @@ void Hud::panel(Rectangle r, Color fill) const {
 }
 
 void Hud::toast(const std::string& title, const std::string& sub, float secs) {
+  if (std::getenv("TRAINER_NO_TOAST")) return;  // for pictures of the land
   toastTitle_ = title;
   toastSub_ = sub;
   toastLeft_ = toastTotal_ = secs;

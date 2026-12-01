@@ -17,6 +17,7 @@
 #include "qrcodegen.hpp"
 #include "paths.h"
 #include "results.h"
+#include "route.h"
 #include "rewards.h"
 #include "graphics.h"
 #include "legible.h"
@@ -28,6 +29,8 @@ namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
 bool pressed(int key) { return IsKeyPressed(key) || IsKeyPressedRepeat(key); }
 const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
+// The ride screen: where its cards start, under the two group tabs.
+const float kCardsTop = 282;
 }  // namespace
 
 void Menu::title(const std::string& t, const std::string& sub) {
@@ -1183,7 +1186,14 @@ MenuResult Menu::workoutScreen() {
     WorkoutSpec& t = profile().rides[size_t(mode_)];
     if (today_.minutes > 0) t.minutes = today_.minutes;
     if (today_.difficulty > 0) t.difficulty = today_.difficulty, t.control = 0;  // difficulty is a hills setting
+    if (mode_ == kClassicCard) t.route = kFirstRoute;
   }
+  // Two groups: the rides made afresh each time, and the named routes
+  // (routeScreen). Tab, or a click, goes between them.
+  const bool toRoutes = groupTabs(mode_ == kClassicCard);
+  if (toRoutes && mode_ == kClassicCard) mode_ = madeCard_, cursor_ = 0;
+  else if (toRoutes) madeCard_ = mode_, mode_ = kClassicCard, cursor_ = 0;
+  if (mode_ == kClassicCard) return routeScreen();
   const char* names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
                                    "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
                                    "FTP ramp test"};
@@ -1199,7 +1209,7 @@ MenuResult Menu::workoutScreen() {
       "A minute at each step, harder each time, until you can't hold it: sets your FTP"};
   // Young riders get the free-form rides, not the structured ones.
   const bool young = profile().young();
-  std::vector<int> cards = young ? std::vector<int>{1, 3, 4} : std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+  std::vector<int> cards = young ? std::vector<int>{1, 3} : std::vector<int>{0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13};
   int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
   if (at == int(cards.size())) at = 0, mode_ = cards[0];
   const int nc = int(cards.size());
@@ -1208,7 +1218,7 @@ MenuResult Menu::workoutScreen() {
   // Up to five cards in a row; more go in two smaller rows.
   const bool twoRows = nc > 5;
   const int perRow = twoRows ? (nc + 1) / 2 : nc;
-  float cw = std::min((twoRows ? 280 : 330) * k, (W - 80 * k - float(perRow - 1) * (twoRows ? 16 : 24) * k) / float(perRow)), cardH = (twoRows ? 124 : 210) * k, gap = (twoRows ? 16 : 24) * k, y0 = 240 * k;
+  float cw = std::min((twoRows ? 280 : 330) * k, (W - 80 * k - float(perRow - 1) * (twoRows ? 16 : 24) * k) / float(perRow)), cardH = (twoRows ? 124 : 210) * k, gap = (twoRows ? 16 : 24) * k, y0 = kCardsTop * k;
   float ch = twoRows ? 2 * cardH + gap : cardH;  // the whole block of cards
   Vector2 mouse = GetMousePosition();
   for (int ci = 0; ci < nc; ci++) {
@@ -1433,7 +1443,7 @@ MenuResult Menu::workoutScreen() {
   if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
   if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;
 
-  hint(std::string(today_.card >= 0 ? "T: today's ride   " : "") + "Left/Right: choose   Up/Down: settings   +/-: " +
+  hint(std::string(today_.card >= 0 ? "T: today's ride   " : "") + "Tab: named routes   Left/Right: choose   Up/Down: settings   +/-: " +
        (w.control == 1 ? "target power" : w.control == 2 ? "resistance" : "difficulty") +
        " while riding   Enter: start   Esc: back");
   if (IsKeyPressed(KEY_ESCAPE)) {
@@ -1454,6 +1464,175 @@ MenuResult Menu::workoutScreen() {
     r.card = mode_;
     r.spec = w;
     return r;
+  }
+  return {};
+}
+
+// The ride screen's two groups, as tabs under the title: true when the
+// rider asks for the other one (Tab, or a click on it).
+bool Menu::groupTabs(bool routesOn) {
+  float k = K(), W = float(GetScreenWidth());
+  const char* labels[2] = {"Workouts and free rides", "Named routes"};
+  const float size = 30 * k, h = 50 * k, gap = 14 * k, y = 222 * k;
+  float w[2] = {hud_.measure(labels[0], size) + 56 * k, hud_.measure(labels[1], size) + 56 * k};
+  float x = W / 2 - (w[0] + w[1] + gap) / 2;
+  bool other = IsKeyPressed(KEY_TAB);
+  for (int i = 0; i < 2; i++) {
+    Rectangle r{x, y, w[i], h};
+    const bool on = (i == 1) == routesOn;
+    hud_.panel(r, on ? kCardOn : Color{38, 44, 56, 190});
+    if (on) DrawRectangleRoundedLinesEx(r, 0.4f, 8, 3 * k, kAccent);
+    hud_.text(labels[i], x + w[i] / 2, y + 10 * k, size, on ? kInk : WHITE, 1);
+    if (!on && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), r)) other = true;
+    x += w[i] + gap;
+  }
+  return other;
+}
+
+// The named routes (route.h): a card each with its real profile, what it
+// is and where, then the few settings a fixed road leaves: how the trainer
+// is used and how hard the hills feel.
+MenuResult Menu::routeScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  Profile& p = profile();
+  const bool young = p.young();
+  WorkoutSpec& w = p.rides[size_t(kClassicCard)];
+  const std::vector<Route>& all = routes();
+  if (all.empty()) {
+    hud_.text("No routes found in " + dataRoot() + "/courses", W / 2, 400 * k, 34 * k, WHITE, 1);
+    hint("Tab: workouts and free rides   Esc: back");
+    if (IsKeyPressed(KEY_ESCAPE)) profiles_.save(), screen_ = Screen::Profiles, cursor_ = profiles_.last;
+    return {};
+  }
+  // The one last picked; a young rider who hasn't picked starts on a gentle one.
+  int at = -1;
+  for (size_t i = 0; i < all.size(); i++)
+    if (all[i].id == w.route) at = int(i);
+  for (size_t i = 0; i < all.size() && at < 0 && young; i++)
+    if (all[i].gentle) at = int(i);
+  if (at < 0) at = 0;
+  const int nc = int(all.size());
+  if (pressed(KEY_RIGHT) && cursor_ == 0) at = (at + 1) % nc;
+  if (pressed(KEY_LEFT) && cursor_ == 0) at = (at + nc - 1) % nc;
+
+  // Up to five cards in a row; more go in two rows.
+  const int perRow = nc > 5 ? (nc + 1) / 2 : nc, rows = nc > 5 ? 2 : 1;
+  const float gap = 16 * k, cardH = (rows == 2 ? 150 : 210) * k, y0 = kCardsTop * k;
+  const float cw = std::min(340 * k, (W - 80 * k - float(perRow - 1) * gap) / float(perRow));
+  const float ch = float(rows) * cardH + float(rows - 1) * gap;
+  Vector2 mouse = GetMousePosition();
+  for (int i = 0; i < nc; i++) {
+    const Route& r = all[size_t(i)];
+    const int row = i / perRow, inRow = row == 0 ? perRow : nc - perRow;
+    const float x0 = W / 2 - (float(inRow) * cw + float(inRow - 1) * gap) / 2;
+    Rectangle rc{x0 + float(i % perRow) * (cw + gap), y0 + float(row) * (cardH + gap), cw, cardH};
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, rc)) at = i, cursor_ = 0;
+    const bool on = i == at;
+    hud_.panel(rc, on ? kCardOn : kCard);
+    if (on) DrawRectangleRoundedLinesEx(rc, 0.2f, 8, (cursor_ == 0 ? 5 : 3) * k, kAccent);
+    hud_.textFit(r.name, rc.x + cw / 2, rc.y + 12 * k, 30 * k, cw - 24 * k, on ? kInk : kSoft, 1);
+    char line[96];
+    std::snprintf(line, sizeof line, "%s  \xC2\xB7  %.1f km  \xC2\xB7  +%d m", r.bike == Bike::Mtb ? "MTB" : "Road", r.length() / 1000,
+                  int(std::lround(r.gain() / 10) * 10));
+    hud_.textFit(line, rc.x + cw / 2, rc.y + 48 * k, 22 * k, cw - 24 * k, kSoft, 1);
+    // The route's own profile, coloured by how steep each part is.
+    const int n = 28;
+    std::vector<float> sk = r.sketch(n + 1);
+    const float pad = 22 * k, base = rc.y + cardH - 14 * k, sketchH = cardH - 100 * k, sw = (cw - 2 * pad) / float(n);
+    const float metres = std::max(60.0f, r.gain()), run = r.length() / float(n);
+    for (int j = 0; j < n; j++) {
+      float xa = rc.x + pad + float(j) * sw, xb = xa + sw;
+      float ya = base - 4 * k - sk[size_t(j)] * sketchH, yb = base - 4 * k - sk[size_t(j) + 1] * sketchH;
+      Color c = Hud::gradeColour((sk[size_t(j) + 1] - sk[size_t(j)]) * metres / run * 100);
+      DrawTriangle({xa, ya}, {xa, base}, {xb, base}, c);
+      DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, c);
+    }
+    if (r.gentle) {
+      float tw = hud_.measure("Gentle", 20 * k) + 20 * k;
+      hud_.panel({rc.x + cw - tw - 8 * k, rc.y + cardH - 40 * k, tw, 30 * k}, {96, 170, 110, 235});
+      hud_.text("Gentle", rc.x + cw - tw / 2 - 8 * k, rc.y + cardH - 36 * k, 20 * k, WHITE, 1);
+    }
+  }
+  const Route& r = all[size_t(at)];
+  w.route = r.id;
+  w.mode = Mode::Rolling;
+  w.ftp = p.ftp;
+  w.mass = p.mass();
+  w.bike = int(r.bike);
+
+  std::string blurb = std::string(biome(r.biome()).name) + "  \xC2\xB7  " + r.blurb;
+  float bw = std::min(W - 60 * k, hud_.measure(blurb, 28 * k) + 60 * k);
+  hud_.panel({W / 2 - bw / 2, y0 + ch + 16 * k, bw, 54 * k}, {38, 44, 56, 170});
+  hud_.textFit(blurb, W / 2, y0 + ch + 25 * k, 28 * k, bw - 40 * k, WHITE, 1);
+
+  struct Opt {
+    const char* label;
+    int* v;
+    int lo, hi, step;
+    const char* unit;
+    const char* const* names;
+  };
+  static const char* const kObstacles[] = {"None", "Gentle", "Full"};
+  static const char* const kControl[] = {"Hills", "Fixed resistance"};
+  static int control;
+  if (young) w.control = 0, w.obstacles = std::min(w.obstacles, 1);
+  if (w.control == 1) w.control = 0;  // no targets to hold on a route
+  control = w.control == 2 ? 1 : 0;
+  std::vector<Opt> opts;
+  if (r.bike == Bike::Mtb) opts.push_back({"Obstacles", &w.obstacles, 0, young ? 1 : 2, 1, "", kObstacles});
+  if (!young) opts.push_back({"Trainer", &control, 0, 1, 1, "", kControl});
+  if (w.control == 2) opts.push_back({"Resistance", &w.resistance, 0, 100, 5, "%", nullptr});
+  if (w.control == 0) opts.push_back({"Difficulty", &w.difficulty, 0, 150, 10, "%", nullptr});
+
+  const int n = int(opts.size());
+  if (pressed(KEY_DOWN)) cursor_ = std::min(n + 1, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  cursor_ = std::min(cursor_, n + 1);
+  const float rw = 760 * k, rh = 60 * k, ox = W / 2 - rw / 2, oy = y0 + ch + 90 * k;
+  hud_.panel({ox - 20 * k, oy - 16 * k, rw + 40 * k, float(n + 1) * rh + 24 * k}, kCard);
+  for (int i = 0; i <= n; i++) {
+    const bool start = i == n;
+    const float y = oy + float(i) * rh;
+    Rectangle row{ox, y, rw, rh - 8 * k};
+    const bool hover = CheckCollisionPointRec(mouse, row);
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i + 1;
+    const bool on = cursor_ == i + 1;
+    if (on) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
+    if (start) {
+      hud_.text("Start riding", ox + rw / 2, y + 8 * k, 38 * k, kAccent, 1);
+      continue;
+    }
+    Opt& o = opts[size_t(i)];
+    int dv = (on && pressed(KEY_RIGHT) ? o.step : 0) - (on && pressed(KEY_LEFT) ? o.step : 0);
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && mouse.x > ox + rw * 0.55f) dv = mouse.x < ox + rw * 0.78f ? -o.step : o.step;
+    *o.v = std::clamp(*o.v + dv, o.lo, o.hi);
+    char val[48];
+    if (o.names) std::snprintf(val, sizeof val, "%s", o.names[*o.v]);
+    else std::snprintf(val, sizeof val, "%d%s", *o.v, o.unit);
+    hud_.text(o.label, ox + 24 * k, y + 13 * k, 28 * k, kSoft);
+    hud_.text(std::string("<  ") + val + "  >", ox + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
+  }
+  if (!young) w.control = control == 1 ? 2 : 0;
+  if (young) weekStrip(oy + float(n + 1) * rh + 36 * k);
+
+  hint(std::string(today_.card >= 0 ? "T: today's ride   " : "") + "Tab: workouts and free rides   Left/Right: choose   Up/Down: settings   +/-: " +
+       (w.control == 2 ? "resistance" : "difficulty") + " while riding   Enter: start   Esc: back");
+  if (IsKeyPressed(KEY_ESCAPE)) {
+    profiles_.save();
+    screen_ = Screen::Profiles;
+    cursor_ = profiles_.last;
+    return {};
+  }
+  const bool clickStart = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, {ox, oy + float(n) * rh, rw, rh - 8 * k});
+  if (IsKeyPressed(KEY_ENTER) || clickStart) {
+    p.lastCard = kClassicCard;
+    profiles_.save();
+    MenuResult res;
+    res.start = true;
+    res.classic = true;
+    res.card = kClassicCard;
+    res.spec = w;
+    return res;
   }
   return {};
 }

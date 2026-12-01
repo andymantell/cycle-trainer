@@ -134,6 +134,20 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     return Vector3DotProduct(road.at(at - 3).forward, road.at(at + len + 3).forward) > 0.97f;
   };
 
+  // A named route's own: each at the first place from where it was asked
+  // for that takes it.
+  if (c.plan.on && !c.plan.obstacles.empty()) {
+    for (const PlannedObstacle& po : c.plan.obstacles) {
+      float at = std::ceil(std::max(po.at, out.empty() ? 0.0f : out.back().at + out.back().length + 60));
+      const float stop = at + 200;
+      while (at < stop && !fits(po.kind, at)) at += 1;
+      if (at >= stop) continue;
+      Obstacle o;
+      o.kind = po.kind, o.at = at, o.length = obstacleLength(o.kind), o.bump = obstacleBump(o.kind) * scale;
+      out.push_back(o);
+    }
+    return out;
+  }
   float want = 150 + 150 * u(rng);
   int lastKind = -1;
   while (want < c.length) {

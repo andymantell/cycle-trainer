@@ -1,0 +1,122 @@
+{
+  "name": "Jaguar Falls",
+  "order": 10,
+  "bike": "mtb",
+  "blurb": "Roots and plank bridges up the river to the falls and the lost temple",
+  "start_elevation": 140,
+  "stages": [
+    {
+      "name": "Rio Verde",
+      "biome": "rainforest",
+      "seed": 111,
+      "segments": [
+        { "length": 500, "grade": 1.0 },
+        { "length": 600, "grade": 3.5 },
+        { "length": 500, "grade": -1.5 },
+        { "length": 700, "grade": 4.0 },
+        { "length": 600, "grade": 2.5 }
+      ],
+      "places": [
+        { "at": 0, "name": "Rio Verde", "note": "6 km up the river to the lost temple" }
+      ],
+      "stretches": [
+        { "kind": "village", "from": 60, "to": 360, "side": "right" },
+        { "kind": "woods", "from": 700, "to": 1150, "side": "right", "name": "Kapok Cathedral", "note": "The big trees" },
+        { "kind": "balcony", "from": 1350, "to": 1650, "side": "right", "name": "Monkey Ledge" },
+        { "kind": "gorge", "from": 2400, "to": 2800, "side": "right", "name": "Whispering Gorge" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "stall_0",
+            "stall_1"
+          ],
+          "from": 150,
+          "to": 270,
+          "every": 24,
+          "side": "right",
+          "off": 3.0
+        },
+        {
+          "models": [
+            "kapok_0",
+            "kapok_1"
+          ],
+          "from": 720,
+          "to": 1130,
+          "every": 34,
+          "side": "both",
+          "off": 7,
+          "jitter": 2,
+          "scale": 1.25,
+          "vary": 0.2,
+          "plant": true
+        }
+      ],
+      "bridges": [
+        { "at": 550 },
+        { "at": 1250 }
+      ]
+    },
+    {
+      "name": "Jaguar Falls",
+      "biome": "rainforest",
+      "seed": 112,
+      "segments": [
+        { "length": 500, "grade": 2.5 },
+        { "length": 700, "grade": 6.0 },
+        { "length": 500, "grade": 1.0 },
+        { "length": 600, "grade": 5.5 },
+        { "length": 400, "grade": 1.5 },
+        { "length": 400, "grade": -1.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Jaguar Falls", "note": "Up beside the falls" },
+        { "at": 200, "name": "Lower Falls" },
+        { "at": 2930, "name": "The Lost Temple", "note": "The finish" }
+      ],
+      "bridges": [
+        { "at": 300, "depth": 10 },
+        { "at": 1500 }
+      ],
+      "stretches": [
+        { "kind": "woods", "from": 1250, "to": 1650, "side": "right", "name": "Fern Hollow" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "treefern_0",
+            "treefern_1"
+          ],
+          "from": 1260,
+          "to": 1640,
+          "every": 9,
+          "side": "both",
+          "off": 3,
+          "jitter": 2,
+          "vary": 0.2,
+          "plant": true
+        },
+        {
+          "models": [
+            "mossrock_0",
+            "mossrock_1",
+            "mossrock_2"
+          ],
+          "from": 2750,
+          "to": 2950,
+          "every": 22,
+          "side": "both",
+          "off": 5,
+          "jitter": 2,
+          "vary": 0.3,
+          "face": "any"
+        }
+      ],
+      "landmarks": [
+        { "model": "lost_temple", "at": 3070, "side": "right", "off": 22, "pad": 22, "raise": 1, "scale": 1.4 }
+      ],
+      "finish_at": 3052
+    }
+  ]
+}

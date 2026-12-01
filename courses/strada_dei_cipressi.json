@@ -1,0 +1,180 @@
+{
+  "name": "Strada dei Cipressi",
+  "order": 3,
+  "bike": "road",
+  "blurb": "Hill town to hill town along the crests, under the cypresses",
+  "start_elevation": 310,
+  "stages": [
+    {
+      "name": "Borgo San Lupo",
+      "biome": "tuscany",
+      "seed": 41,
+      "segments": [
+        { "length": 400, "grade": 0.5 },
+        { "length": 500, "grade": -3.5 },
+        { "length": 400, "grade": -1.0 },
+        { "length": 700, "grade": 4.5 },
+        { "length": 600, "grade": 2.5 },
+        { "length": 600, "grade": 5.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Borgo San Lupo", "note": "10 km over the hills to Montelupo Alto" },
+        { "at": 500, "name": "Viale dei Cipressi", "note": "The cypress avenue" }
+      ],
+      "stretches": [
+        { "kind": "village", "from": 20, "to": 330, "side": "right" },
+        { "kind": "balcony", "from": 1450, "to": 2000, "side": "right" },
+        { "kind": "ridge", "from": 2250, "to": 2650, "side": "right", "name": "Il Crinale" }
+      ],
+      "landmarks": [
+        { "model": "church_1", "at": 190, "side": "left", "off": 30, "pad": 13 },
+        { "model": "town_gate", "at": 352, "over": true },
+        { "model": "chapel", "at": 2900, "side": "left", "off": 20, "pad": 8, "name": "Cappella del Viandante" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "cypress_0",
+            "cypress_1"
+          ],
+          "from": 420,
+          "to": 900,
+          "every": 14,
+          "side": "both",
+          "off": 2.4,
+          "vary": 0.12,
+          "plant": true
+        },
+        {
+          "models": [
+            "vines"
+          ],
+          "from": 2080,
+          "to": 2230,
+          "every": 6.5,
+          "side": "both",
+          "off": 9,
+          "face": "along"
+        }
+      ],
+      "bridges": [
+        { "at": 1150 }
+      ]
+    },
+    {
+      "name": "Le Crete",
+      "biome": "tuscany",
+      "seed": 42,
+      "segments": [
+        { "length": 500, "grade": -2.0 },
+        { "length": 600, "grade": 3.0 },
+        { "length": 500, "grade": -1.5 },
+        { "length": 600, "grade": 2.0 },
+        { "length": 500, "grade": -3.0 },
+        { "length": 700, "grade": 4.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Le Crete", "note": "Along the clay hills" }
+      ],
+      "stretches": [
+        { "kind": "ridge", "from": 150, "to": 700, "side": "right", "size": 1.2 },
+        { "kind": "village", "from": 1300, "to": 1640, "side": "right", "name": "Poggio alle Api" },
+        { "kind": "woods", "from": 1900, "to": 2300, "side": "right", "name": "Bosco dei Cinghiali" },
+        { "kind": "balcony", "from": 2750, "to": 3300, "side": "left", "size": 1.1 }
+      ],
+      "rows": [
+        {
+          "models": [
+            "haybale_0",
+            "haybale_1"
+          ],
+          "from": 200,
+          "to": 650,
+          "every": 38,
+          "side": "both",
+          "off": 13,
+          "jitter": 10,
+          "face": "any"
+        },
+        {
+          "models": [
+            "cypress_0",
+            "cypress_1"
+          ],
+          "from": 860,
+          "to": 1160,
+          "every": 12,
+          "side": "right",
+          "off": 3,
+          "vary": 0.12,
+          "plant": true
+        }
+      ],
+      "landmarks": [
+        { "model": "abbey", "at": 1010, "side": "right", "off": 36, "pad": 17, "raise": 2, "name": "Abbazia di Sant'Orso" },
+        { "model": "fountain", "at": 1662, "side": "left", "off": 6, "pad": 4 }
+      ],
+      "bridges": [
+        { "at": 2520 }
+      ]
+    },
+    {
+      "name": "Montelupo Alto",
+      "biome": "tuscany",
+      "seed": 43,
+      "segments": [
+        { "length": 600, "grade": -4.0 },
+        { "length": 400, "grade": -1.0 },
+        { "length": 500, "grade": 3.0 },
+        { "length": 900, "grade": 7.0 },
+        { "length": 500, "grade": 5.5 },
+        { "length": 400, "grade": 1.5 }
+      ],
+      "places": [
+        { "at": 0, "name": "Valle del Lupo", "note": "Down to the river, then up to the town" },
+        { "at": 700, "name": "Ponte del Lupo" },
+        { "at": 980, "name": "Gli Oliveti", "note": "The olive groves" },
+        { "at": 1460, "name": "Le Rampe", "note": "1.4 km of hairpins at 6.5 percent" }
+      ],
+      "stretches": [
+        { "kind": "balcony", "from": 100, "to": 560, "side": "right" },
+        { "kind": "village", "from": 2985, "to": 3275, "side": "right", "name": "Montelupo Alto" }
+      ],
+      "bridges": [
+        { "at": 800 }
+      ],
+      "rows": [
+        {
+          "models": [
+            "olive_0",
+            "olive_1"
+          ],
+          "from": 950,
+          "to": 1350,
+          "every": 11,
+          "side": "both",
+          "off": 6,
+          "jitter": 3,
+          "vary": 0.15,
+          "plant": true
+        },
+        {
+          "models": [
+            "stall_0",
+            "stall_1"
+          ],
+          "from": 3070,
+          "to": 3200,
+          "every": 24,
+          "side": "left",
+          "off": 3.4
+        }
+      ],
+      "landmarks": [
+        { "model": "town_gate", "at": 2972, "over": true },
+        { "model": "church_1", "at": 3140, "side": "right", "off": 30, "pad": 13 }
+      ],
+      "finish_at": 3238
+    }
+  ]
+}

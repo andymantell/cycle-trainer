@@ -1,5 +1,5 @@
 // A course (one stage of a ride): a run of segments of fixed grade,
-// either generated from a workout or loaded from courses/*.json.
+// either generated from a workout or a stage of a named route (route.h).
 // Distances in metres, grades in percent.
 #pragma once
 #include <string>
@@ -35,6 +35,85 @@ struct Obstacle {
   float bump = 0;    // the extra grade at its height, percent
 };
 
+// What a stretch of road passes through (see landform.h).
+enum class Setting { Open, Balcony, Gorge, Ridge, Woods, Village };
+constexpr int kSettings = 6;
+
+struct Stretch {
+  Setting kind = Setting::Open;
+  float from = 0, to = 0;  // course distance
+  int side = 1;            // balcony: the uphill side; gorge: the taller wall (+1 right, -1 left)
+  float size = 1;          // how big its landform is, about 0.7 to 1.3
+};
+
+// A hand-laid stage of a named route (route.h): instead of leaving the land
+// and what stands on it to the seed, the route says which stretches the
+// road passes through, where the streams cross, which landmarks stand
+// where, and what each place is called.
+//
+// One thing standing by the road (a church, a lighthouse, a ruin) on its
+// own levelled ground, clear of the trees.
+struct Landmark {
+  std::string model;
+  float at = 0;      // course distance
+  int side = 1;      // +1 right of the road, -1 left
+  float off = 20;    // metres from the road's edge to its middle
+  float raise = 0;   // its ground above the road (a knoll for a castle), metres
+  float pad = 10;    // radius of the ground levelled for it
+  float scale = 1;
+  float turn = 0;    // degrees, on top of facing the road
+  bool over = false;  // astride the road, like a gantry (an arch, a gate): side and off don't count
+};
+// A run of things along the road: an avenue of cypresses, lanterns up a
+// trail, a crowd at the finish, stalls in a market square.
+struct PropRow {
+  std::vector<std::string> models;  // taken in turn
+  float from = 0, to = 0, every = 10;
+  int side = 0;                    // +1, -1, or 0 for both
+  float off = 3, jitter = 0;       // metres from the road's edge; and how far each strays, along and across
+  float scale = 1, vary = 0;       // size, and how much it varies (0.2: 0.8 to 1.2)
+  enum Face { Road, Along, Away, Any } face = Road;
+  bool over = false;               // astride the road (gates over a trail)
+  float turn = 0;                  // degrees, on top of the way it faces
+  bool plant = false;              // sways in the wind
+};
+// A piece of geology by the road: a knoll, a crag standing out of the land,
+// a butte with a flat top, a hollow, or a lake (a hollow taken down below
+// the stage's water line, so only by a low stretch of road).
+struct Mound {
+  enum Kind { Knoll, Crag, Butte, Hollow, Lake } kind = Knoll;
+  float at = 0;
+  int side = 1;
+  float off = 60;      // metres from the road to its middle
+  float radius = 40, height = 20;
+};
+// Somewhere with a name: said on the HUD as the rider reaches it.
+struct Place {
+  float at = 0;
+  std::string name, note;
+};
+struct PlannedBridge {
+  float at = 0;
+  float depth = 0;  // 0: the usual
+};
+struct PlannedObstacle {
+  ObstacleKind kind = ObstacleKind::Logs;
+  float at = 0;
+};
+struct Curation {
+  bool on = false;
+  std::vector<Stretch> stretches;
+  std::vector<PlannedBridge> bridges;
+  float open = -1, openDir = 0, relief = -1;  // the stage as a whole (landform.h); below 0: from the seed
+  std::vector<Landmark> landmarks;
+  std::vector<PropRow> rows;
+  std::vector<Mound> mounds;
+  std::vector<Place> places;
+  std::vector<PlannedObstacle> obstacles;  // a trail's; none given: placed from the seed as usual
+  bool start = false;    // the route starts on this stage: a banner over the road
+  float finish = -1;     // the route's finish line, course distance; below 0: not on this stage
+};
+
 struct Course {
   std::string name;
   unsigned seed = 1;
@@ -48,6 +127,7 @@ struct Course {
   // ones the stage was built with, in order along the trail.
   int obstacleLevel = 0;
   std::vector<Obstacle> obstacles;
+  Curation plan;  // a named route's stage: what it lays where
 
   // Sampled every metre: height above the start, and the grade (percent)
   // with segment changes eased over a few tens of metres.
@@ -63,4 +143,3 @@ struct Course {
 };
 
 Course makeCourse(std::string name, std::vector<Segment> segs, float startElevation, unsigned seed);
-Course loadCourse(const std::string& path);

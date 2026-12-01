@@ -4,6 +4,8 @@
 
 struct Args {
   std::string shot, mode = "climb", view = "follow", bike = "road", obstacles = "full", biome = "mixed", lod = "auto";
+  std::string route;   // --route ID: a named route (courses/ID.json), with --stage N to start on its Nth stage
+  int stage = 1;
   std::string camera;  // --camera: the profile's if not given
   float secs = 0, zoom = 1, bench = 0, at = -1;
   bool benchTour = false;  // --bench tour: the benchmark's tour of the heavy places (benchmark.h)

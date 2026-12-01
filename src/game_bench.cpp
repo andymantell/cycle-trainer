@@ -69,6 +69,7 @@ void Game::tourSwap() {
   intro = 1, trans = -1;
   lastSeg = -1;
   summitShown = false;
+  routeFinish = 0, placeNext = 0;
   climbStart = climbFrom = -1;
   cues.stage(stage->course);
   power3s.reset();
