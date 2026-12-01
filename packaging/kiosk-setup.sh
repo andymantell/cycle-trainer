@@ -40,9 +40,11 @@ game="$(pick libcurl4) $(pick libglib2.0-0) $(pick libasound2) libgl1 libx11-6 l
 # A bare X server: Xorg's built-in modesetting driver and Mesa (crocus for
 # the HD 4000), the keyboard and touchpad through libinput, and xset.
 xorg="xserver-xorg-core xserver-xorg-input-libinput xinit xauth x11-xserver-utils libgl1-mesa-dri libglx-mesa0"
-# logind (so X runs without root), sound levels and the volume keys,
-# downloads, updates, firewall.
-base="libpam-systemd dbus alsa-utils triggerhappy curl ca-certificates unattended-upgrades nftables"
+# logind (so X runs without root), polkit (so the game's Shut down and
+# Restart work: polkit lets the active local session power off, with no
+# password and no sudo), sound levels and the volume keys, downloads,
+# updates, firewall.
+base="libpam-systemd dbus polkitd alsa-utils triggerhappy curl ca-certificates unattended-upgrades nftables"
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $game $xorg $base
 
@@ -61,6 +63,8 @@ cat > /usr/local/share/cycle-trainer/xinitrc <<'EOF'
 # The whole X session (written by kiosk-setup.sh): no window manager, no
 # desktop. The screen never blanks, and when the game closes X closes too.
 xset s off s noblank -dpms 2>/dev/null
+# Tells the game it is the kiosk: its menus then offer Shut down and Restart.
+export CYCLE_TRAINER_KIOSK=1
 # On the NVIDIA chip if kiosk-setup.sh was asked for it (KIOSK_GPU=nvidia).
 if [ "$(cat /etc/cycle-trainer/gpu 2>/dev/null)" = nvidia ]; then export DRI_PRIME=1; fi
 exec "$HOME/cycle-trainer/run.sh"
@@ -69,7 +73,8 @@ cat > /usr/local/bin/cycle-trainer-kiosk <<'EOF'
 #!/bin/bash
 # Runs at the automatic login on the first console (written by
 # kiosk-setup.sh): starts X with the game, and when the game closes, offers
-# to start it again, a shell, or the power button.
+# to start it again, a shell, or the power button. (Shut down and Restart
+# are on the game's own menus too: Esc on "Who's riding?".)
 log="$HOME/.cache/cycle-trainer-session.log"
 mkdir -p "$HOME/.cache"
 while :; do
@@ -78,6 +83,13 @@ while :; do
   # can be used with the mouse.
   startx /usr/local/share/cycle-trainer/xinitrc -- :0 "vt${XDG_VTNR:-1}" -keeptty >"$log" 2>&1
   clear
+  # Shut down or Restart chosen in the game: say so rather than offer a
+  # start again the laptop is about to cut short.
+  if [ "$(systemctl is-system-running 2>/dev/null)" = stopping ]; then
+    echo "Switching off..."
+    sleep 60
+    continue
+  fi
   echo "Cycle trainer has closed."
   echo
   echo "  Enter           start it again"

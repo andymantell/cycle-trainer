@@ -113,6 +113,9 @@ class Game {
   void benchReport() const;
   // Frees everything; the exit code (42: start again, for an update).
   int close();
+  // Shut down or Restart, if the rider chose one on the menus (main asks
+  // logind once close() is done).
+  PowerAction power() const { return menu.power; }
 
  private:
   enum class State { Menu, Loading, Riding, Results };
