@@ -26,7 +26,8 @@ dri="" pci=""
 tries=0
 while :; do
   for d in "$root"/sys/kernel/debug/dri/*; do
-    read -r driver rest < "$d/name" 2>/dev/null || continue
+    [ -r "$d/name" ] || continue
+    read -r driver rest < "$d/name" || continue
     if [ "$driver" = nouveau ]; then
       dri=$d
       pci=${rest#dev=}
