@@ -538,58 +538,90 @@ void Menu::soundScreen() {
 
 void Menu::graphicsScreen() {
   if (!graphics_) {
-    screen_ = Screen::Profiles;
+    if (overRide_) closeRideGraphics();
+    else screen_ = Screen::Profiles;
     return;
   }
   float k = K(), W = float(GetScreenWidth());
-  title("Graphics", "For this computer, whoever rides");
+  title("Graphics", overRide_ ? "For this computer  \xC2\xB7  your ride carries on behind" : "For this computer, whoever rides");
   Quality* quality_ = &graphics_->quality;
-  enum { Choice, Shading, Bench, Done, Count };
+  const std::vector<GraphicsRow> rows = graphicsRows(overRide_);
+  const int Count = int(rows.size());
+  cursor_ = std::clamp(cursor_, 0, Count - 1);
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  GraphicsRow at = rows[size_t(cursor_)];
   int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
-  if (cursor_ == Choice && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
-  if (cursor_ == Shading && dir != 0) graphics_->smooth = dir > 0;
+  if (at == GraphicsRow::Quality && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
+  if (at == GraphicsRow::Shading && dir != 0) graphics_->smooth = dir > 0;
   const char* about[] = {"For a computer that struggles: fewer pixels and trees", "For an older laptop, with light antialiasing",
                          "For a faster computer: sharper shadows, smoother edges, more detail"};
   float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
-  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 80 * k}, kCard);
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, float(Count) * rh + 80 * k}, kCard);
   Vector2 mouse = GetMousePosition();
   for (int i = 0; i < Count; i++) {
     float y = y0 + float(i) * rh;
     Rectangle row{x, y, cw, rh - 10 * k};
     if (CheckCollisionPointRec(mouse, row) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i;
     if (i == cursor_) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
-    if (i == Choice) {
+    GraphicsRow r = rows[size_t(i)];
+    if (r == GraphicsRow::Quality) {
       hud_.text("Quality", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text(about[int(*quality_)], x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text(std::string("<  ") + qualityName(*quality_) + "  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
-    } else if (i == Shading) {
+    } else if (r == GraphicsRow::Shading) {
       hud_.text("Hills", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text(graphics_->smooth ? "Smooth, rolling land; trees and houses stay low-poly" : "Flat low-poly facets, as the game was made",
                 x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text(graphics_->smooth ? "<  Smooth  >" : "<  Flat  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
-    } else if (i == Bench) {
+    } else if (r == GraphicsRow::Benchmark) {
       hud_.text("Benchmark", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text("A ride through the heaviest places, timing every frame: about " +
                     std::to_string(int(std::lround(benchTourSeconds() / 60 + 0.5f))) + " minutes",
                 x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text("Enter: run", x + 720 * k, y + 18 * k, 36 * k, i == cursor_ ? kAccent : kSoft);
     } else {
-      hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
+      hud_.text(overRide_ ? "Back to the ride" : "Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
     }
   }
-  hud_.text("The picture behind changes as you choose; the trees and the hills from the next ride", W / 2,
-            y0 + Count * rh + 8 * k, 22 * k, kSoft, 1);
-  hint("Left/Right: change   Up/Down: choose   Enter: run the benchmark   Esc: done");
-  if (IsKeyPressed(KEY_ENTER) && cursor_ == Bench) {
+  hud_.text(graphicsNote(overRide_), W / 2, y0 + float(Count) * rh + 8 * k, 22 * k, kSoft, 1);
+  at = rows[size_t(cursor_)];
+  if (overRide_) hint("Left/Right: change   Up/Down: choose   Esc or G: back to the ride");
+  else hint("Left/Right: change   Up/Down: choose   Enter: run the benchmark   Esc: done");
+  bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
+  // G toggles it mid-ride, but not on the frame whose G opened it.
+  bool openedNow = rideOpening_;
+  rideOpening_ = false;
+  if (enter && at == GraphicsRow::Benchmark) {
     saveGraphicsSettings(graphicsDir_, *graphics_);
     benchAsked_ = true;
-  } else if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
+  } else if (IsKeyPressed(KEY_ESCAPE) || (enter && at == GraphicsRow::Done) || (overRide_ && !openedNow && IsKeyPressed(KEY_G))) {
     saveGraphicsSettings(graphicsDir_, *graphics_);
-    screen_ = Screen::Profiles;
-    cursor_ = profiles_.last;
+    if (overRide_) {
+      closeRideGraphics();
+    } else {
+      screen_ = Screen::Profiles;
+      cursor_ = profiles_.last;
+    }
   }
+}
+
+void Menu::openRideGraphics() {
+  if (!graphics_ || overRide_) return;
+  overRide_ = true, rideOpening_ = true;
+  menuScreen_ = screen_, menuCursor_ = cursor_;
+  screen_ = Screen::Graphics;
+  cursor_ = 0;
+}
+
+void Menu::closeRideGraphics() {
+  if (!overRide_) return;
+  overRide_ = false;
+  screen_ = menuScreen_, cursor_ = menuCursor_;
+}
+
+void Menu::rideGraphicsFrame() {
+  if (overRide_) graphicsScreen();
 }
 
 // The benchmark's results: each place, then the whole ride.

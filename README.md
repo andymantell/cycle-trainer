@@ -169,6 +169,7 @@ wheel zooms the camera.
 | Mouse wheel | Zoom in or out (moves the chase camera nearer or further) |
 | Space | Pause |
 | M | Sound on or off |
+| G | Graphics settings over the ride: quality and hills, as on the profiles screen. The ride carries on behind it and the trainer is asked just the same (ERG too); Esc or G goes back. The picture changes at once, the trees and hills from the stage after next |
 | F1 | Frame-time panel: frames a second, how long a frame takes on the CPU and on the GPU against one screen refresh (16.7 ms at 60 Hz), the headroom left, and triangles drawn. Off by default |
 | Esc | Ask to end the ride: Enter or Y ends it, Esc or N rides on |
 
@@ -201,7 +202,7 @@ frames on the Dell.
 | Results | Left/Right choose how it felt, Enter answer, Esc skip |
 | Strava | Enter open the sign-in, P sign in with your phone instead, Esc back |
 | Sound | Up/Down choose, Left/Right change, Esc done |
-| Graphics | Up/Down row, Left/Right render quality or hills (flat / smooth), Esc done |
+| Graphics | Up/Down row, Left/Right render quality or hills (flat / smooth), Enter on Benchmark runs it, Esc done. Also G while riding (no Benchmark there) |
 
 ## Rides and workouts
 
@@ -391,7 +392,7 @@ card, or with `--no-sound`, the game is silent.
 
 ### Graphics
 
-**G** on the profiles screen sets the render quality for the computer
+**G** on the profiles screen, or while riding, sets the render quality for the computer
 (whoever rides), kept in `graphics.json`. Medium is how the game has always
 looked, tuned for an older laptop's Intel HD 4000; the picture behind the
 menu changes as you choose.

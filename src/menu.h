@@ -52,6 +52,14 @@ class Menu {
   // The render quality the graphics screen changes (main applies it), and
   // where it's kept.
   void setGraphics(GraphicsSettings* g, std::string dir) { graphics_ = g, graphicsDir_ = std::move(dir); }
+  // G while riding: the Graphics screen over the ride, which carries on
+  // behind it. The menus' own screen is kept for after the ride.
+  // rideGraphicsFrame (between BeginDrawing/EndDrawing) draws it and takes
+  // its keys; Esc or "Back to the ride" saves and closes it.
+  void openRideGraphics();
+  void closeRideGraphics();
+  bool rideGraphicsOpen() const { return overRide_; }
+  void rideGraphicsFrame();
   // Every release's notes, newest first (whats_new.h), for What's new.
   void setNews(std::vector<news::Version> log) { news_ = std::move(log); }
   // The real trainer, for calibrating it; null with --fake.
@@ -86,6 +94,10 @@ class Menu {
   void graphicsScreen();
   GraphicsSettings* graphics_ = nullptr;
   std::string graphicsDir_;
+  bool overRide_ = false;  // the Graphics screen is over a ride
+  bool rideOpening_ = false;  // opened this frame (by G, still down)
+  Screen menuScreen_ = Screen::Profiles;  // and the menus were on this, for after
+  int menuCursor_ = 0;
   void benchmarkScreen();
   BenchReport bench_;
   bool benchAsked_ = false;  // Enter on Benchmark: frame() asks the game to run it
