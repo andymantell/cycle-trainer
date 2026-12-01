@@ -82,10 +82,10 @@ void drawStage(Stage& st, Renderer& r, Material& mat, Pass pass, const Camera3D&
 }
 
 void drawGhostChip(const Hud& hud, const GhostTrace& g, const Ride& ride, const Course& c, float stageStart) {
-  const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
+  const float k = hudK(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
   float gs = g.distanceAt(ride.time) - stageStart;
   if (ride.time < g.seconds() && gs >= 0 && gs <= c.length && !c.height.empty()) {
-    Rectangle pr{W * 0.18f, H - 150 * k, W * 0.64f, 118 * k};
+    Rectangle pr = hudProfileRect(W, H);
     float lo = *std::min_element(c.height.begin(), c.height.end()), hi = std::max(lo + 30, c.top());
     float base = pr.y + pr.height - 10 * k, span = pr.height - 34 * k;
     Vector2 at{pr.x + pr.width * gs / c.length, base - (c.heightAt(gs) - lo) / (hi - lo) * span};
@@ -106,7 +106,8 @@ void drawGhostChip(const Hud& hud, const GhostTrace& g, const Ride& ride, const 
     text = clockText(std::fabs(ahead)) + (ahead > 0 ? " ahead of your ghost" : " behind your ghost");
     col = ahead > 0 ? Color{40, 140, 70, 255} : Color{200, 60, 50, 255};
   }
-  Rectangle r{28 * k, 266 * k, 420 * k, 48 * k};
+  // Under the ride totals, or under the heart rate when that's showing.
+  Rectangle r{28 * k, (ride.heartRate > 0 ? 364 : 266) * k, 420 * k, 48 * k};
   hud.panel(r);
   DrawCircleV({r.x + 30 * k, r.y + r.height / 2}, 11 * k, Color{150, 205, 245, 255});
   hud.text(text, r.x + 54 * k, r.y + 10 * k, 26 * k, col);
