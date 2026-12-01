@@ -47,6 +47,7 @@
 #include "temps.h"
 #include "stage_draw.h"
 #include "strava_queue.h"
+#include "title_ride.h"
 #include "updater.h"
 #include "workout.h"
 
@@ -132,6 +133,11 @@ class Game {
   void rideOn();
   void playSound(State frameState);
   void timeFrame(double cpuEnd);
+  // game_title.cpp: the ride behind the menus. Build a pick's stage;
+  // take in stages as they're built, and ride on a frame; whether it's showing.
+  std::future<std::unique_ptr<Stage>> buildTitleStage(const TitlePick& p);
+  void titleRide();
+  bool titleShowing() const;
   // game_camera.cpp
   void placeCamera();
   void drawWorld();
@@ -182,9 +188,19 @@ class Game {
   bool confirmEnd = false;  // Esc mid-ride asks first
   StravaQueue strava;
 
-  // A diorama to sit behind the menus, built while they're up.
-  std::unique_ptr<Stage> backdrop;
+  // The ride behind the menus (title_ride.h): the stage it's on, the next
+  // one (built from half way along, sent to the GPU near the end), the
+  // rider, and the chase camera on it.
+  std::unique_ptr<Stage> backdrop, backdropNext;
   std::future<std::unique_ptr<Stage>> backdropF;
+  TitlePick titlePick, titleNextPick;
+  TitleRider titleRider;
+  Rider titleModel;
+  bool titleModelLoaded = false;
+  Bike titleModelBike = Bike::Road;
+  RoadRig titleRig;
+  float titleFade = -1;  // 0..1 through the white-out to the next stage; -1 none
+  unsigned titleSeed = 0;
 
   // The ride.
   std::unique_ptr<Journey> journey;

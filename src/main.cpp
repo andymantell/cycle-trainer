@@ -5,6 +5,7 @@
 //           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura|neon]
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
+//   trainer --shot F --view menu    the menus over their ride: --biome, --bike and --at M (metres in) say which
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --windowed              a window instead of fullscreen
 //   trainer ... --quality low|medium|high  render quality for this run (the Graphics screen's is kept; --low is low)

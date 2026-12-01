@@ -115,11 +115,13 @@ int Game::open(Clock::time_point t0) {
   menu.setTrainer(hub.get());
   menu.show(args.screen);
   if (!bench && (!shotMode || args.view == "menu" || args.view == "results")) {
-    WorkoutSpec show = defaultSpec(Mode::Climb);
-    show.seed = args.seed ? args.seed : unsigned(std::time(nullptr)) % 100000;
-    Journey j(show, false);
-    j.nextCourse();  // the approach; the climb after it makes the better picture
-    backdropF = buildStageAsync(j.nextCourse(), 0, gfx.treeDensity, graphics.smooth);
+    // The ride behind the menus: a random biome and bike (for a --shot,
+    // --biome and --bike say which).
+    titleSeed = args.seed ? args.seed : unsigned(std::time(nullptr));
+    BiomeId b;
+    int scenery = shotMode && biomeFromKey(args.biome, &b) ? int(b) + 1 : 0;
+    titlePick = pickTitleRide(titleSeed, shotMode ? (args.bike == "mtb" ? 1 : 0) : -1, scenery);
+    backdropF = buildTitleStage(titlePick);
   }
   fake.heart = shotMode;  // pictures show a heart rate; real rides only a real one
   cam.up = {0, 1, 0};
@@ -200,6 +202,12 @@ void Game::startRide(const MenuResult& m) {
   ghostSide = 0, ghostToastAt = -100;
   if (stage) stage->unload(), stage.reset();
   if (next) next->unload(), next.reset();
+  // The menus' next stage can go (another is built after the ride); their
+  // own stage stays, for the results and the menus after, less its full
+  // detail round the title rider.
+  if (backdropNext) backdropNext->unload(), backdropNext.reset();
+  if (backdrop) backdrop->streamNear({1e9f, 0, 1e9f}, 0, gfx.streamScale);
+  titleFade = -1;
   ride = Ride{};
   ride.v = 4;
   fakeSeconds = 0;
@@ -460,6 +468,8 @@ int Game::close() {
   if (stage) stage->unload();
   if (next) next->unload();
   if (backdrop) backdrop->unload();
+  if (backdropNext) backdropNext->unload();
+  if (titleModelLoaded) titleModel.unload();
   if (riderLoaded) rider.unload();
   if (ghostLoaded) ghostRider.unload();
   gpuTimer.unload();
