@@ -97,7 +97,11 @@ void Game::drawRidingHud() {
     guide.step.progress = StepTimer::progress(stepTimer.elapsed(*seg, ride.time), guide.step.left);
   }
   hud.draw(stage->course, ride, stage->index, params.difficulty, ftp, note, &guide);
-  if (showFps) hud.framePanel(frameLines(frameStats.summary(GetMonitorRefreshRate(GetCurrentMonitor()))));
+  if (showFps) {
+    std::vector<std::string> lines = frameLines(frameStats.summary(GetMonitorRefreshRate(GetCurrentMonitor())));
+    if (std::string t = tempLine(temps); !t.empty()) lines.push_back(t);
+    hud.framePanel(lines);
+  }
   if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
   if (confirmEnd) {
     float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
