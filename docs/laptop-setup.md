@@ -134,7 +134,7 @@ It is safe to run again; it rewrites its own files and nothing else. It:
 | Power button | `/etc/systemd/logind.conf.d/cycle-trainer.conf`: a short press shuts down cleanly (systemd's default, spelt out) |
 | Updates | `/etc/apt/apt.conf.d/20auto-upgrades`: turns on `unattended-upgrades` (the same file `dpkg-reconfigure unattended-upgrades` writes) |
 | Firewall | `/etc/nftables.conf`: drops everything coming in except replies to the laptop's own connections, ping and address set-up. The old file is kept as `/etc/nftables.conf.before-kiosk` |
-| Boot | `/etc/default/grub.d/cycle-trainer.cfg`: menu hidden, one second to press Esc, `quiet loglevel=3`; then `update-grub` |
+| Boot | `/etc/default/grub.d/cycle-trainer.cfg`: menu hidden, one second to press Esc, `quiet loglevel=3`, other systems such as Windows left out of the menu; then `update-grub` |
 | Services | Turns on `nftables` and `bluetooth`; turns off any "wait for the network" service, since nothing needs the network before the game starts |
 | The game | Runs [`packaging/install.sh`](../packaging/install.sh) as `rider`, into `/home/rider/cycle-trainer` |
 
@@ -219,6 +219,7 @@ which the installer adds when it sees one.
 | A shell as the rider | Quit the game (Esc on the profiles screen), then `s` and Enter. `exit` goes back to the game |
 | A shell as yourself (admin) | **Ctrl+Alt+F2** at any time, even mid-ride, and log in. **Ctrl+Alt+F1** goes back to the game |
 | The boot menu | Press **Esc** during the blank second before Linux starts |
+| Windows, or another system on a second disk | Tap **F12** at power on for the Dell's own boot menu and pick that disk. The set-up stops GRUB listing other systems (`GRUB_DISABLE_OS_PROBER=true`) so it never waits on a menu |
 | See why the game stopped | `~/.cache/cycle-trainer-session.log` (the rider's), and `~/.local/share/xorg/Xorg.0.log` for X |
 
 **Closing the lid** suspends the laptop (systemd's default). The trainer's
