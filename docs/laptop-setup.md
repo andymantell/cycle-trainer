@@ -266,6 +266,9 @@ The script already does the main things: one hidden second in GRUB, a
 quiet kernel, no display manager, no desktop, nothing waiting for the
 network, and X starting straight from the console login.
 
+**On the Dell (1 December 2026):** 12 seconds from pressing the power
+button to the game on screen, with the set-up exactly as above.
+
 **Measure before changing anything else:**
 
 ```bash
@@ -334,12 +337,10 @@ later step, not done yet.
 
 ## Still to try on the laptop
 
-- The whole boot: hidden menu (and that Esc in that one second shows
-  it: this comes from GRUB's documented behaviour, not a test), automatic login on tty1, Xorg with the
-  modesetting driver on the HD 4000, the game full screen with no
-  pointer. And the time it takes: `systemd-analyze`.
-- That the automatic login works with the rider's locked password (it
-  should: the login skips the password entirely).
+- Done on 1 December 2026: the whole boot, from a hidden menu through
+  the automatic login and Xorg on the HD 4000 to the game full screen,
+  in 12 seconds. Still to check: that Esc in the first second shows the
+  menu, and where the time goes (`systemd-analyze`).
 - That the GT 640M is suspended (`runtime_status` above), and whether
   `DRI_PRIME=1` is faster or slower than the HD 4000.
 - That the screen doesn't blank or sleep during a long ride with no key
