@@ -47,6 +47,7 @@ add_executable(trainer
   src/hud.cpp
   src/guidance.cpp
   src/frame_stats.cpp
+  src/temps.cpp
   src/gpu_timer.cpp
   src/msaa.cpp
   src/ride.cpp
@@ -130,6 +131,11 @@ add_test(NAME guidance COMMAND guidance_test)
 add_executable(frame_stats_test test/frame_stats_test.cpp src/frame_stats.cpp)
 target_include_directories(frame_stats_test PRIVATE src)
 add_test(NAME frame_stats COMMAND frame_stats_test)
+
+# The panel's temperatures, from a made-up hwmon tree.
+add_executable(temps_test test/temps_test.cpp src/temps.cpp)
+target_include_directories(temps_test PRIVATE src)
+add_test(NAME temps COMMAND temps_test)
 
 add_executable(models_test test/models_test.cpp src/meshes.cpp src/paths.cpp src/profile.cpp)
 target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/external)
