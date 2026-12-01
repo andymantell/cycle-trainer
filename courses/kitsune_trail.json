@@ -1,0 +1,125 @@
+{
+  "name": "Kitsune Trail",
+  "order": 7,
+  "bike": "mtb",
+  "blurb": "A short, gentle trail under the blossom, past the fox shrine to the pagoda",
+  "gentle": true,
+  "start_elevation": 180,
+  "stages": [
+    {
+      "name": "Torii Path",
+      "biome": "sakura",
+      "seed": 81,
+      "segments": [
+        { "length": 500, "grade": 1.0 },
+        { "length": 500, "grade": 2.5 },
+        { "length": 400, "grade": -1.0 },
+        { "length": 600, "grade": 2.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Torii Path", "note": "Follow the gates to the pagoda" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "torii"
+          ],
+          "from": 60,
+          "to": 370,
+          "every": 30,
+          "over": true,
+          "scale": 0.8,
+          "turn": 90
+        },
+        {
+          "models": [
+            "lantern"
+          ],
+          "from": 400,
+          "to": 700,
+          "every": 16,
+          "side": "both",
+          "off": 1.7
+        },
+        {
+          "models": [
+            "bamboo_0",
+            "bamboo_1"
+          ],
+          "from": 460,
+          "to": 890,
+          "every": 5,
+          "side": "both",
+          "off": 3.2,
+          "jitter": 2,
+          "vary": 0.2,
+          "plant": true
+        }
+      ],
+      "stretches": [
+        { "kind": "woods", "from": 450, "to": 900, "side": "right", "name": "Bamboo Grove" },
+        { "kind": "village", "from": 1500, "to": 1850, "side": "right", "name": "Hanamura" }
+      ],
+      "bridges": [
+        { "at": 1050 }
+      ],
+      "landmarks": [
+        { "model": "fox", "at": 1300, "side": "left", "off": 2.4, "pad": 1.5 },
+        { "model": "fox", "at": 1300, "side": "right", "off": 2.4, "pad": 1.5 },
+        { "model": "temple", "at": 1345, "side": "right", "off": 24, "pad": 12, "name": "Fox Shrine" }
+      ]
+    },
+    {
+      "name": "Pagoda Hill",
+      "biome": "sakura",
+      "seed": 82,
+      "segments": [
+        { "length": 500, "grade": 0.5 },
+        { "length": 500, "grade": 3.0 },
+        { "length": 400, "grade": -1.5 },
+        { "length": 400, "grade": 3.0 },
+        { "length": 300, "grade": 1.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Pagoda Hill", "note": "Over the stream and up to the pagoda" },
+        { "at": 1150, "name": "Lantern Walk" },
+        { "at": 1930, "name": "The Pagoda", "note": "The finish" }
+      ],
+      "stretches": [
+        { "kind": "woods", "from": 80, "to": 420, "side": "right", "name": "Blossom Tunnel" }
+      ],
+      "bridges": [
+        { "at": 540 }
+      ],
+      "rows": [
+        {
+          "models": [
+            "lantern"
+          ],
+          "from": 1150,
+          "to": 1550,
+          "every": 14,
+          "side": "both",
+          "off": 1.6
+        },
+        {
+          "models": [
+            "torii"
+          ],
+          "from": 1200,
+          "to": 1330,
+          "every": 32,
+          "over": true,
+          "scale": 0.8,
+          "turn": 90
+        }
+      ],
+      "landmarks": [
+        { "model": "fox", "at": 1990, "side": "left", "off": 2.4, "pad": 1.5 },
+        { "model": "fox", "at": 1990, "side": "right", "off": 2.4, "pad": 1.5 },
+        { "model": "pagoda", "at": 2040, "side": "right", "off": 16, "pad": 8, "raise": 1.5 }
+      ],
+      "finish_at": 2052
+    }
+  ]
+}

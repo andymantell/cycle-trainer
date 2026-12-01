@@ -141,13 +141,27 @@ void Game::lookForUpdate() {
   lookedAt = GetTime();
 }
 
-void Game::startRide(const MenuResult& m, bool buildFirst) {
+void Game::startRide(const MenuResult& asked, bool buildFirst) {
   const Profile& p = profiles.list[size_t(profiles.last)];
+  // A named route brings its own bike, and the free road after its finish
+  // carries on through the country it ended in.
+  MenuResult m = asked;
+  const Route* named = nullptr;
+  if (m.classic) {
+    named = findRoute(m.spec.route.empty() ? kFirstRoute : m.spec.route);
+    if (!named && !routes().empty()) named = &routes().front();
+    if (named) m.spec.route = named->id, m.spec.bike = int(named->bike), m.spec.scenery = int(named->stages.back().biome) + 1;
+  }
   params.mass = p.mass();
   young = p.young();
   WorkoutSpec road = m.spec;
   if (young) road.obstacles = std::min(road.obstacles, int(kObstaclesGentle));  // half the push for riders under 14
   journey = std::make_unique<Journey>(road, m.classic);
+  // (--stage N: a picture of a route's Nth stage.)
+  for (int k = 1; k < args.stage && shotMode && journey->route && k < int(journey->route->stages.size()); k++) journey->nextCourse();
+  routeFinish = args.stage > 1 && shotMode ? 0 : journey->finishAt();
+  finished = false;
+  placeNext = 0;
   tmode = young ? TrainerMode::Hills : TrainerMode(std::clamp(m.spec.control, 0, 2));
   if (tmode == TrainerMode::Erg && !hasTargets(m.spec.mode)) tmode = TrainerMode::Hills;
   gear = p.gears && tmode == TrainerMode::Hills ? kNeutralGear : 0;
@@ -167,7 +181,7 @@ void Game::startRide(const MenuResult& m, bool buildFirst) {
   if (m.classic) rideSpec.mode = Mode::Rolling;
   ftpChange = {};
   confirmEnd = false;
-  log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : rideName(m.spec), p.ftp);
+  log.start(long(std::time(nullptr)), named ? named->name : rideName(m.spec), p.ftp);
   // Written to disk as it's ridden, in case the game never gets to end it
   // (see recoverRides).
   if (!shotMode && !bench && !touring) {
@@ -238,6 +252,7 @@ void Game::startFromArgs() {
     if (!wl.files.empty()) m.spec.title = wl.files[0].name, m.spec.steps = wl.files[0].steps;
   }
   m.classic = args.mode == "classic";
+  m.spec.route = args.route;
   m.spec.seed = args.seed ? args.seed : 7;
   m.spec.difficulty = std::clamp(args.difficulty, 0, 150);
   m.spec.control = args.trainerMode == "erg" ? 1 : args.trainerMode == "resistance" ? 2 : 0;
@@ -301,7 +316,7 @@ void Game::endRide() {
     for (const NewBest& nb : updateBests(bests, sum, log.samples(), climbs))
       said.push_back(nb.what + " " + nb.now + (nb.was.empty() ? "" : " (was " + nb.was + ")"));
     newBests = int(said.size());
-    GhostTrace now = traceFrom(log.samples(), route, sum.start, diff, journey && journey->classic ? firstStageLength : 0);
+    GhostTrace now = traceFrom(log.samples(), route, sum.start, diff, routeFinish);
     if (!ghost.empty()) {
       float t = now.length() >= ghost.length() - now.step / 2 ? now.timeAt(std::min(ghost.length(), now.length())) : -1;
       if (t >= 0 && t < ghost.seconds() - 0.5f) said.push_back("Beat your ghost by " + clockText(ghost.seconds() - t));
@@ -373,6 +388,7 @@ void Game::adoptNext() {
   stage->streamNear(stage->road.at(ride.s).pos, 0, gfx.streamScale);  // normally already done too
   lastSeg = -1;
   summitShown = false;
+  placeNext = 0;
   if (stage->index > 0) sound::cue(sfx::Cue::StageDone);
   cues.stage(stage->course);
   nextF = buildStageAsync(journey->nextCourse(), stage->index + 1, gfx.treeDensity, graphics.smooth);
@@ -435,6 +451,30 @@ bool Game::topClimb(NewBest* nb) {
   climbs.push_back(t);
   climbFrom = -1;
   return (realRide(fakeSeconds) || shotMode) && beatsClimb(bests, t, nb);
+}
+
+// Over a named route's finish line: its time, kept with the climbs' as a
+// personal best to beat.
+void Game::finishRoute() {
+  const Route& r = *journey->route;
+  ClimbTime t;
+  t.key = "route " + r.id;
+  t.name = r.name;
+  t.seconds = ride.time;
+  t.metres = r.gain();
+  t.difficulty = int(std::lround(params.difficulty * 100));
+  t.when = log.startTime();
+  climbs.push_back(t);
+  NewBest nb;
+  char sub[128];
+  if ((realRide(fakeSeconds) || shotMode) && beatsClimb(bests, t, &nb)) {
+    std::snprintf(sub, sizeof sub, "%s  \xC2\xB7  %s, was %s", r.name.c_str(), nb.now.c_str(), nb.was.c_str());
+    hud.toast("Finish! New best", sub, 9);
+  } else {
+    std::snprintf(sub, sizeof sub, "%s  \xC2\xB7  %.1f km in %s", r.name.c_str(), routeFinish / 1000, clockText(ride.time).c_str());
+    hud.toast("Finish!", sub, 9);
+  }
+  sound::cue(sfx::Cue::Summit);
 }
 
 void Game::benchReport() const {

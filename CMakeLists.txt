@@ -38,7 +38,7 @@ add_library(trainer_core STATIC
   src/args.cpp
   src/game.cpp src/game_frame.cpp src/game_camera.cpp src/game_screens.cpp src/game_title.cpp src/title_ride.cpp
   src/stage_draw.cpp
-  src/course.cpp
+  src/course.cpp src/route.cpp
   src/road.cpp
   src/terrain.cpp src/landform.cpp
   src/scenery.cpp
@@ -315,6 +315,13 @@ target_include_directories(biomes_test PRIVATE src)
 target_link_libraries(biomes_test PRIVATE trainer_core)
 target_compile_definitions(biomes_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME biomes COMMAND biomes_test)
+
+# The named routes in courses/: each loads, builds with what it says is there, and fits the GPU budget (no window).
+add_executable(route_test test/route_test.cpp)
+target_include_directories(route_test PRIVATE src)
+target_link_libraries(route_test PRIVATE trainer_core)
+target_compile_definitions(route_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME route COMMAND route_test)
 
 # The benchmark tour: its sums, and that each leg's stage has what it's there to show (no window).
 add_executable(benchmark_test test/benchmark_test.cpp)

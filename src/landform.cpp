@@ -19,6 +19,15 @@ const char* settingName(Setting s) {
   }
 }
 
+bool settingFromName(const std::string& name, Setting* out) {
+  for (int k = 0; k < kSettings; k++)
+    if (name == settingName(Setting(k))) {
+      *out = Setting(k);
+      return true;
+    }
+  return false;
+}
+
 float settingWeight(BiomeId biome, Setting s) {
   //                                   open balcony gorge ridge woods village
   static const float kW[kBiomeCount][kSettings] = {
@@ -94,6 +103,10 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   if (u() < 0.55f) f.open = 0.65f + 0.35f * u();
   f.openDir = u() * 6.2831853f;
   f.relief = 0.75f + 0.6f * u();
+  // A named route's stage says what it wants; the seed fills in the rest.
+  const Curation& plan = c.plan;
+  if (plan.on && plan.open >= 0) f.open = plan.open, f.openDir = plan.openDir;
+  if (plan.on && plan.relief >= 0) f.relief = plan.relief;
 
   // Where the road is busy with something else: stacks of hairpins (the
   // legs between the bends too), and the last of a climb with its fans,
@@ -117,7 +130,12 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   // Stretches, with open road between.
   Setting last = Setting::Open;
   int villages = 0;
-  for (float s = 60 + 220 * u(); s < c.length - 280;) {
+  for (const Stretch& st : plan.stretches) {
+    Stretch q = st;
+    q.from = std::max(0.0f, q.from), q.to = std::min(c.length, q.to);
+    if (q.kind != Setting::Open && q.to - q.from >= 60 && (f.stretches.empty() || q.from >= f.stretches.back().to)) f.stretches.push_back(q);
+  }
+  for (float s = 60 + 220 * u(); s < c.length - 280 && !plan.on;) {
     float len = 260 + 340 * u();
     len = std::min(len, c.length - 60 - s);
     bool busy = false;
@@ -155,18 +173,19 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     s += len + 120 + 300 * u();
   }
 
-  // Streams. Each wants a straightish, not too steep bit of road, clear of
-  // hairpins, the summit, villages, gorges and ridges, and a line the road
-  // doesn't wander back across.
-  for (float s = 180 + 500 * u(); s < c.length - 150; s += 40) {
-    if (pinNear(s) < 130 || summit(s, 540, 160) || std::fabs(c.gradeAt(s)) > 7) continue;
+  // Whether a stream can cross at s; and the bridge there, if its gully
+  // fits (a depth of 0: the usual, from the seed).
+  auto spot = [&](float s) {
+    if (pinNear(s) < 130 || summit(s, 540, 160) || std::fabs(c.gradeAt(s)) > 7) return false;
     const Stretch* st = nullptr;
     for (float a : {s - 45, s, s + 45})
       if (const Stretch* q = f.at(a))
         if (q->kind == Setting::Village || q->kind == Setting::Gorge || q->kind == Setting::Ridge) st = q;
-    if (st) continue;
+    return !st;
+  };
+  auto bridge = [&](float s, float depth) {
     RoadPoint rp = road.at(s);
-    if (Vector3DotProduct(road.at(s - 45).forward, road.at(s + 45).forward) < 0.82f) continue;
+    if (Vector3DotProduct(road.at(s - 45).forward, road.at(s + 45).forward) < 0.82f) return false;
     Bridge b;
     b.at = s;
     b.centre = rp.pos;
@@ -177,6 +196,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     Vector3 d = Vector3Scale(rp.right, sign);
     b.dir = Vector3Normalize({d.x * std::cos(skew) - d.z * std::sin(skew), 0, d.x * std::sin(skew) + d.z * std::cos(skew)});
     b.depth = trail ? 4 + 3 * u() : 6.5f + 5.5f * u();
+    if (depth > 0) b.depth = depth;
     b.bed = std::max(trail ? 2.5f : 3.5f, 1.3f * cell);
     b.half = b.bed + std::max(1.3f * b.depth, 2.0f * cell);
     b.up = 150 + 130 * u(), b.down = 150 + 130 * u();
@@ -192,7 +212,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
       else b.up = std::min(b.up, -along - 30);
       ok = b.up >= 80 && b.down >= 80;
     }
-    if (!ok) continue;
+    if (!ok) return false;
     // The deck: as far each way as the road is over the gully.
     auto over = [&](float a) {
       float along, across;
@@ -203,9 +223,29 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     b.from = s, b.to = s;
     while (over(b.from) && s - b.from < 40) b.from -= 1;
     while (over(b.to) && b.to - s < 40) b.to += 1;
-    if (b.to - b.from > 64) continue;  // the road runs along the gully rather than across it
+    if (b.to - b.from > 64) return false;  // the road runs along the gully rather than across it
     b.from -= 1.5f, b.to += 1.5f;
     f.bridges.push_back(b);
+    return true;
+  };
+  // A route's own streams: each at the nearest place to where it was asked
+  // for that will take one.
+  for (const PlannedBridge& pb : plan.bridges) {
+    bool done = false;
+    for (float off = 0; off <= 120 && !done; off += 10)
+      for (float sign : {1.0f, -1.0f}) {
+        float s = pb.at + sign * off;
+        if (done || s < 60 || s > c.length - 60 || (off == 0 && sign < 0)) continue;
+        bool near = false;
+        for (const Bridge& b : f.bridges) near = near || std::fabs(b.at - s) < 150;
+        if (!near && spot(s) && bridge(s, pb.depth)) done = true;
+      }
+  }
+  // Streams. Each wants a straightish, not too steep bit of road, clear of
+  // hairpins, the summit, villages, gorges and ridges, and a line the road
+  // doesn't wander back across.
+  for (float s = 180 + 500 * u(); s < c.length - 150 && !plan.on; s += 40) {
+    if (!spot(s) || !bridge(s, 0)) continue;
     s += 900 + 1300 * u();
   }
   return f;

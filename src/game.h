@@ -129,6 +129,7 @@ class Game {
   void firstStageReady();
   void timeClimb();
   bool topClimb(NewBest* nb);
+  void finishRoute();
   // game_frame.cpp
   void talkToTrainer();
   Trainer& trainer();
@@ -269,6 +270,11 @@ class Game {
   int ghostSide = 0;     // +1 ahead of it, -1 behind, 0 not yet said
   float stageStart = 0;  // the ride's distance at the start of this stage
   float firstStageLength = 0;
+  // A named route (route.h): how far along the ride its finish line is (0:
+  // none), whether it's been crossed, and the next of this stage's places to name.
+  float routeFinish = 0;
+  bool finished = false;
+  size_t placeNext = 0;
   std::vector<ClimbTime> climbs;          // the climbs topped this ride
   float climbStart = -1, climbFrom = -1;  // this stage's climb: where its timing starts, and when it did
 

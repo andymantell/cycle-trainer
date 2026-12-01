@@ -39,7 +39,7 @@ float GhostTrace::speedAt(float t) const {
 std::string routeKey(const WorkoutSpec& w, bool classic) {
   char b[512];
   if (classic) {
-    std::snprintf(b, sizeof b, "classic bike %d", w.bike);
+    std::snprintf(b, sizeof b, "route %s bike %d", w.route.c_str(), w.bike);
   } else {
     std::snprintf(b, sizeof b,
                   "mode %d min %d reps %d work %d rest %d eff %.1f under %.1f set %d egrade %.2f grades %.2f %.2f "

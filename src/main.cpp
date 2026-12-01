@@ -5,6 +5,7 @@
 //           sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom]
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura|neon]
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
+//   trainer --shot out.png --route ID [--stage N] [--at M]   a named route (courses/ID.json), from its Nth stage
 //   trainer --shot F --view menu    the menus over their ride: --biome, --bike and --at M (metres in) say which
 //   trainer --bench [secs]          ride a climb unattended and print frame times
 //   trainer --bench tour            the Graphics screen's benchmark: a tour of the heaviest places, timed

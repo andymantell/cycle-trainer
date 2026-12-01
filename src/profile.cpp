@@ -34,7 +34,7 @@ json rideJson(const WorkoutSpec& w) {
           {"control", w.control},     {"resistance", w.resistance},
           {"intensity", w.intensity}, {"obstacles", w.obstacles},
           {"ramp_start", w.rampStart}, {"ramp_step", w.rampStep},
-          {"file", w.file}};
+          {"file", w.file},           {"route", w.route}};
 }
 void readRide(const json& j, WorkoutSpec& w) {
   w.minutes = j.value("minutes", w.minutes);
@@ -62,6 +62,7 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.rampStart = std::clamp(j.value("ramp_start", w.rampStart), 50, 300);
   w.rampStep = std::clamp(j.value("ramp_step", w.rampStep), 5, 50);
   w.file = j.value("file", w.file);
+  w.route = j.value("route", w.route);
 }
 }  // namespace
 

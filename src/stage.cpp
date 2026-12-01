@@ -114,10 +114,24 @@ std::string colName(unsigned seed) {
   return first + (first.back() == '\'' ? "" : " ") + kSecond[a][b];
 }
 
+Journey::Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {
+  if (!classic) return;
+  route = findRoute(spec.route.empty() ? kFirstRoute : spec.route);
+  if (!route && !routes().empty()) route = &routes().front();
+  if (route) elevation = route->stages.front().startElevation;
+}
+
+float Journey::finishAt() const {
+  float at = 0;
+  if (route)
+    for (const Course& c : route->stages) at += c.plan.finish >= 0 ? c.plan.finish : c.length;
+  return at;
+}
+
 Course Journey::nextCourse() {
   Course c;
-  if (classic && built == 0) {
-    c = loadCourse(dataRoot() + "/courses/col_des_marmottes.json");
+  if (route && built < int(route->stages.size())) {
+    c = route->stages[size_t(built)];
   } else {
     unsigned seed = stream.spec().seed + unsigned(built) * 1013u;
     Bike bike = Bike(stream.spec().bike);

@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <stdexcept>
 
 static float sampleAt(const std::vector<float>& v, float s) {
@@ -81,17 +79,5 @@ Course makeCourse(std::string name, std::vector<Segment> segs, float startElevat
   c.height.resize(c.grade.size());
   c.height[0] = 0;
   for (size_t i = 1; i < c.grade.size(); i++) c.height[i] = c.height[i - 1] + c.grade[i - 1] / 100.0f;
-  return c;
-}
-
-Course loadCourse(const std::string& path) {
-  std::ifstream in(path);
-  if (!in) throw std::runtime_error("cannot open course " + path);
-  nlohmann::json j;
-  in >> j;
-  std::vector<Segment> segs;
-  for (auto& s : j.at("segments")) segs.push_back({s.at("length").get<float>(), s.at("grade").get<float>(), "", false});
-  Course c = makeCourse(j.value("name", "Unnamed"), segs, j.value("start_elevation", 0.0f), j.value("seed", 1u));
-  if (j.contains("road")) c.roadWidth = j["road"].value("width", c.roadWidth);
   return c;
 }

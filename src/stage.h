@@ -9,6 +9,7 @@
 
 #include "course.h"
 #include "road.h"
+#include "route.h"
 #include "scenery.h"
 #include "terrain.h"
 #include "upload_queue.h"
@@ -49,12 +50,17 @@ struct Stage {
 
 
 // The ride's road, stage after stage: the courses the game rides, in order.
+// classic: a named route (the spec's `route`, or the first course if it
+// names none) as made, then the free road on from its finish.
 struct Journey {
   WorkoutStream stream;
   bool classic = false;
+  const Route* route = nullptr;
   int built = 0;           // stages handed out so far
   float elevation = 1450;  // where the next stage starts
-  Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {}
+  Journey(const WorkoutSpec& spec, bool classic_);
+  // How far along the ride the route's finish line is (0: no route).
+  float finishAt() const;
   Course nextCourse();
 };
 

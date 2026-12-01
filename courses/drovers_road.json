@@ -1,0 +1,144 @@
+{
+  "name": "The Drovers' Road",
+  "order": 9,
+  "bike": "mtb",
+  "blurb": "The old cattle road over the moor: stones, a ruin, a bog and the inn",
+  "start_elevation": 260,
+  "stages": [
+    {
+      "name": "Blackwater Moss",
+      "biome": "moor",
+      "seed": 101,
+      "segments": [
+        { "length": 500, "grade": 1.0 },
+        { "length": 500, "grade": 3.0 },
+        { "length": 400, "grade": -2.0 },
+        { "length": 500, "grade": 2.5 },
+        { "length": 500, "grade": 0.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Blackwater Moss", "note": "7 km over the moor to the Drovers' Rest" },
+        { "at": 930, "name": "Blackwater Tarn" }
+      ],
+      "landmarks": [
+        { "model": "stone_circle", "at": 420, "side": "right", "off": 16, "pad": 9, "name": "The Nine Sisters" },
+        { "model": "croft", "at": 2250, "side": "left", "off": 14, "pad": 7, "name": "Shepherd's Croft" }
+      ],
+      "bridges": [
+        { "at": 700 }
+      ],
+      "mounds": [
+        { "kind": "lake", "at": 1000, "side": "left", "off": 60, "radius": 42, "height": 5 }
+      ],
+      "stretches": [
+        { "kind": "woods", "from": 1300, "to": 1700, "side": "right", "name": "Hagg Wood" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "wall"
+          ],
+          "from": 1800,
+          "to": 2100,
+          "every": 6,
+          "side": "right",
+          "off": 3.2,
+          "face": "along"
+        },
+        {
+          "models": [
+            "sheep"
+          ],
+          "from": 1810,
+          "to": 2090,
+          "every": 26,
+          "side": "right",
+          "off": 8,
+          "jitter": 3,
+          "face": "any"
+        }
+      ]
+    },
+    {
+      "name": "Corbie Crag",
+      "biome": "moor",
+      "seed": 102,
+      "segments": [
+        { "length": 500, "grade": 3.5 },
+        { "length": 600, "grade": 5.0 },
+        { "length": 400, "grade": 1.0 },
+        { "length": 500, "grade": -3.0 },
+        { "length": 500, "grade": 2.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Corbie Crag", "note": "Up to the old castle" }
+      ],
+      "mounds": [
+        { "kind": "crag", "at": 500, "side": "left", "off": 120, "radius": 50, "height": 55 },
+        { "kind": "crag", "at": 1200, "side": "right", "off": 140, "radius": 55, "height": 60 }
+      ],
+      "landmarks": [
+        { "model": "castle_ruin", "at": 1480, "side": "right", "off": 24, "pad": 12, "raise": 2, "name": "Corbie Castle", "note": "The top of the moor" }
+      ],
+      "stretches": [
+        { "kind": "gorge", "from": 1600, "to": 1950, "side": "right", "name": "Raven's Cleugh" }
+      ],
+      "bridges": [
+        { "at": 2150 }
+      ],
+      "rows": [
+        {
+          "models": [
+            "standing_stone_0",
+            "standing_stone_1"
+          ],
+          "from": 2250,
+          "to": 2450,
+          "every": 40,
+          "side": "left",
+          "off": 3.5
+        }
+      ]
+    },
+    {
+      "name": "The Drovers' Rest",
+      "biome": "moor",
+      "seed": 103,
+      "segments": [
+        { "length": 400, "grade": 4.0 },
+        { "length": 500, "grade": -2.5 },
+        { "length": 500, "grade": -4.0 },
+        { "length": 400, "grade": 1.0 },
+        { "length": 400, "grade": 0.5 }
+      ],
+      "places": [
+        { "at": 0, "name": "The Long Mile", "note": "Over the last ridge and down to the inn" },
+        { "at": 2010, "name": "The Drovers' Rest", "note": "The finish is at the inn" }
+      ],
+      "stretches": [
+        { "kind": "ridge", "from": 450, "to": 900, "side": "right", "name": "Windy Rigg" },
+        { "kind": "woods", "from": 1250, "to": 1600, "side": "right", "name": "Rowan Bank" },
+        { "kind": "village", "from": 1700, "to": 2000, "side": "right", "name": "Kirkby Underfell" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "cairn"
+          ],
+          "from": 470,
+          "to": 880,
+          "every": 70,
+          "side": "left",
+          "off": 2.2
+        }
+      ],
+      "bridges": [
+        { "at": 1100 }
+      ],
+      "landmarks": [
+        { "model": "inn", "at": 2110, "side": "right", "off": 16, "pad": 9 }
+      ],
+      "finish_at": 2125
+    }
+  ]
+}

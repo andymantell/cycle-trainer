@@ -46,6 +46,9 @@ struct WorkoutSpec {
   unsigned seed = 1;
   // Mode::Custom: the workout file picked, by file name, and what it holds
   // (read again from the file each time, so not kept in profiles.json).
+  // A named route (route.h), by its id: the ride is that route as made,
+  // then a free ride on from its finish. Only the Routes card's.
+  std::string route;
   std::string file, title;
   std::vector<WorkoutStep> steps;
 };

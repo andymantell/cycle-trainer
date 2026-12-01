@@ -1126,6 +1126,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     return t.roadDistAt(x, z) < hw + kFullDetail || !hasPart(name + "_far") ? name : name + "_far";
   };
 
+  // A named route's landmarks keep the trees off their ground.
+  std::vector<Vector3> clearings;  // x, z and (in y) the radius
+  for (const Landmark& lm : c.plan.landmarks) {
+    if (lm.over) continue;
+    RoadPoint rp = road.at(lm.at);
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(lm.side) * (hw + lm.off)));
+    clearings.push_back({p.x, lm.pad + 3, p.z});
+  }
   // A tree of the biome's kind for this height, unless (on a trail) its
   // trunk or low boughs would be in the rider's way.
   auto plant = [&](Vector3 p, float r, float sc, const std::function<std::string(const std::string&, float, float)>& pick) {
@@ -1133,6 +1141,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (B.city && t.roadDistAt(p.x, p.z) < 140 && F.weight(Setting::Woods, t.roadSAt(p.x, p.z)) <= 0) return;
     for (const Scenery::Shrine& sh : out.shrines)  // (not through a temple's roof)
       if (std::hypot(p.x - sh.pos.x, p.z - sh.pos.z) < (sh.pagoda ? 9.0f : 15.0f)) return;
+    for (const Vector3& cl : clearings)  // (nor a route's landmark: y is the clearing's radius)
+      if (std::hypot(p.x - cl.x, p.z - cl.z) < cl.y) return;
     bool lowland = p.y < t.treeLine - 140 || p.y < t.waterY + 40;
     std::string kind;
     if (B.id == BiomeId::Alpine)
@@ -1347,6 +1357,82 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   for (const Stretch& st : F.stretches)
     if (st.kind == Setting::Village) village(st, road, t, B, soup, rng);
   for (const Bridge& b : F.bridges) bridgeOver(b, road, t, B, trail, soup);
+
+  // A named route's stage: its landmarks, its runs of things along the
+  // road, the banner it starts under and the finish line with its crowd.
+  if (c.plan.on) {
+    const Curation& plan = c.plan;
+    for (const Landmark& lm : plan.landmarks) {
+      if (!hasPart(lm.model)) continue;
+      RoadPoint rp = road.at(lm.at);
+      if (lm.over) {
+        put(lm.model, place(rp.pos, faceYaw(rp.right) + lm.turn * DEG2RAD, lm.scale), rp.pos);
+        continue;
+      }
+      Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, float(lm.side) * (hw + lm.off)));
+      if (!t.inside(q.x, q.z, 4)) continue;
+      // On the lowest of the ground under it, so no corner hangs in the air.
+      float y = t.heightAt(q.x, q.z);
+      for (int j = 0; j < 6; j++) y = std::min(y, t.heightAt(q.x + 0.5f * lm.pad * std::cos(j * 1.047f), q.z + 0.5f * lm.pad * std::sin(j * 1.047f)));
+      put(lm.model, place({q.x, y - 0.15f, q.z}, faceYaw(Vector3Scale(rp.right, -float(lm.side))) + lm.turn * DEG2RAD, lm.scale), q);
+    }
+    for (const PropRow& row : plan.rows) {
+      if (row.models.empty() || row.every <= 0) continue;
+      int k = 0;
+      for (float s = row.from; s <= row.to; s += row.every)
+        for (int side : {-1, 1}) {
+          if ((row.side != 0 && side != row.side) || (row.over && side > 0)) continue;
+          const std::string& name = row.models[size_t(k++) % row.models.size()];
+          float at = s + (u(rng) - 0.5f) * 2 * row.jitter;
+          RoadPoint rp = road.at(at);
+          float size = row.scale * (1 + (u(rng) - 0.5f) * 2 * row.vary);
+          if (row.over) {
+            if (hasPart(name) && !F.bridgeAt(at, 3) && rp.hairpin < 0.05f) put(name, place(rp.pos, faceYaw(rp.right) + row.turn * DEG2RAD, size), rp.pos);
+            continue;
+          }
+          Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, float(side) * (hw + row.off + u(rng) * row.jitter)));
+          if (!hasPart(name) || !t.inside(q.x, q.z, 3) || F.bridgeAt(at, 3) || !clear(q.x, q.z, std::min(row.off, 0.3f))) continue;
+          Vector3 p = ground(q.x, q.z);
+          if (!dry(p)) continue;
+          Vector3 in = Vector3Scale(rp.right, -float(side));
+          float yaw = row.face == PropRow::Road ? faceYaw(in) : row.face == PropRow::Away ? faceYaw(Vector3Negate(in))
+                    : row.face == PropRow::Along ? alongYaw(rp.forward) : u(rng) * 6.283f;
+          put(row.plant ? lod(name, q.x, q.z) : name, place({p.x, p.y - (row.plant ? 0.15f : 0.05f), p.z}, yaw + row.turn * DEG2RAD, size), p, 1, row.plant);
+        }
+    }
+    if (plan.start && hasPart("route_start")) {
+      RoadPoint rp = road.at(8);
+      put("route_start", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+    }
+    if (plan.finish >= 0) {
+      const float fin = std::min(plan.finish, c.length - 2);
+      RoadPoint rp = road.at(fin);
+      if (hasPart("route_finish")) put("route_finish", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+      // The crowd: thicker towards the line, behind barriers on a road.
+      for (float s = std::max(5.0f, fin - 160); s < fin + 14; s += 1.1f) {
+        float near = smoothstep(fin - 160, fin - 30, s);
+        for (int side = -1; side <= 1; side += 2) {
+          if (u(rng) > 0.12f + 0.7f * near) continue;
+          RoadPoint q = road.at(s);
+          if (F.bridgeAt(s, 2)) continue;
+          Vector3 p = Vector3Add(Vector3Add(q.pos, Vector3Scale(q.right, float(side) * (hw + (trail ? 1.3f : 1.5f) + u(rng) * (1 + 2.2f * near)))),
+                                 Vector3Scale(q.forward, (u(rng) - 0.5f) * 0.8f));
+          p.y = t.heightAt(p.x, p.z);
+          static const int kFans[] = {0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 3};
+          put("fan_" + std::to_string(kFans[int(u(rng) * 16) % 16]),
+              place(p, alongYaw(Vector3Scale(q.right, float(-side))) + (u(rng) - 0.5f) * 0.8f, 0.95f + 0.12f * u(rng)), p);
+        }
+      }
+      if (!trail)
+        for (float s = fin - 72; s <= fin + 12; s += 4)
+          for (int side = -1; side <= 1; side += 2) {
+            RoadPoint q = road.at(s);
+            Vector3 p = Vector3Add(q.pos, Vector3Scale(q.right, float(side) * (hw + 0.7f)));
+            p.y = q.pos.y - 0.05f;
+            put("barrier", place(p, alongYaw(q.forward)), p);
+          }
+    }
+  }
 
   // Gantries: red where an effort starts, blue where it ends.
   {

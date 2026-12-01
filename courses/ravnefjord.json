@@ -1,0 +1,116 @@
+{
+  "name": "Ravnefjord",
+  "order": 4,
+  "bike": "road",
+  "blurb": "Along the fjord from the fishing village, then up the wall to the view",
+  "start_elevation": 6,
+  "stages": [
+    {
+      "name": "Ravnvik",
+      "biome": "fjord",
+      "seed": 51,
+      "segments": [
+        { "length": 400, "grade": 0.5 },
+        { "length": 500, "grade": 2.0 },
+        { "length": 500, "grade": -1.5 },
+        { "length": 600, "grade": 3.5 },
+        { "length": 700, "grade": 1.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Ravnvik", "note": "8 km along the fjord and up to Ravnetind" }
+      ],
+      "stretches": [
+        { "kind": "village", "from": 20, "to": 330, "side": "right" },
+        { "kind": "balcony", "from": 800, "to": 1400, "side": "right", "size": 1.3, "name": "Fjordvegen" },
+        { "kind": "woods", "from": 1850, "to": 2250, "side": "right", "name": "Bjorkeskogen", "note": "The birch wood" },
+        { "kind": "balcony", "from": 2350, "to": 2650, "side": "right" }
+      ],
+      "landmarks": [
+        { "model": "stavechurch", "at": 385, "side": "right", "off": 26, "pad": 11, "name": "Ravnvik stave church" }
+      ],
+      "rows": [
+        {
+          "models": [
+            "fishrack"
+          ],
+          "from": 430,
+          "to": 560,
+          "every": 28,
+          "side": "left",
+          "off": 7,
+          "face": "along"
+        },
+        {
+          "models": [
+            "naust"
+          ],
+          "from": 590,
+          "to": 710,
+          "every": 30,
+          "side": "left",
+          "off": 10
+        }
+      ],
+      "bridges": [
+        { "at": 1600 }
+      ],
+      "mounds": [
+        { "kind": "crag", "at": 1100, "side": "right", "off": 180, "radius": 70, "height": 90 }
+      ]
+    },
+    {
+      "name": "Fossevegen",
+      "biome": "fjord",
+      "seed": 52,
+      "segments": [
+        { "length": 500, "grade": 3.0 },
+        { "length": 600, "grade": 5.0 },
+        { "length": 500, "grade": 2.5 },
+        { "length": 500, "grade": -2.0 },
+        { "length": 500, "grade": 4.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Fossevegen", "note": "The waterfall road" },
+        { "at": 760, "name": "Storfossen", "note": "The big falls" }
+      ],
+      "stretches": [
+        { "kind": "balcony", "from": 100, "to": 700, "side": "left", "size": 1.4 },
+        { "kind": "gorge", "from": 1000, "to": 1400, "side": "right", "name": "Trollgjelet", "note": "The trolls' ravine" },
+        { "kind": "village", "from": 1750, "to": 2060, "side": "right", "name": "Fossheim" },
+        { "kind": "balcony", "from": 2200, "to": 2550, "side": "left" }
+      ],
+      "bridges": [
+        { "at": 850, "depth": 11 },
+        { "at": 1600 }
+      ],
+      "landmarks": [
+        { "model": "chapel", "at": 2105, "side": "right", "off": 22, "pad": 8 }
+      ]
+    },
+    {
+      "name": "Ravnetind",
+      "biome": "fjord",
+      "seed": 53,
+      "segments": [
+        { "length": 400, "grade": 2.0 },
+        { "length": 1800, "grade": 8.0 },
+        { "length": 400, "grade": 4.0 },
+        { "length": 300, "grade": 1.0 },
+        { "length": 300, "grade": -1.0 }
+      ],
+      "places": [
+        { "at": 0, "name": "Ravnetind", "note": "2.4 km of hairpins up the wall" },
+        { "at": 2990, "name": "Utsikten", "note": "The viewpoint, and the finish" }
+      ],
+      "stretches": [
+        { "kind": "woods", "from": 80, "to": 420, "side": "right" }
+      ],
+      "landmarks": [
+        { "model": "cairn", "at": 1870, "side": "right", "off": 5, "pad": 2, "name": "Ravnesvingen", "note": "The raven's bend: over half way" },
+        { "model": "cross", "at": 2905, "side": "left", "off": 10, "pad": 3 },
+        { "model": "lookout", "at": 3085, "side": "right", "off": 14, "pad": 6 }
+      ],
+      "finish_at": 3110
+    }
+  ]
+}
