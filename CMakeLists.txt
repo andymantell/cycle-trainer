@@ -64,7 +64,7 @@ add_library(trainer_core STATIC
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
-  src/menu.cpp src/menu_news.cpp src/whats_new.cpp
+  src/menu.cpp src/menu_news.cpp src/whats_new.cpp src/power.cpp
   src/ride_log.cpp
   src/ride_keep.cpp
   src/suggest.cpp
@@ -121,6 +121,11 @@ target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY
 add_test(NAME workout COMMAND workout_test)
 
 # The models in assets/models, read with raylib's copy of cgltf (no window).
+add_executable(power_test test/power_test.cpp)
+target_include_directories(power_test PRIVATE src)
+target_link_libraries(power_test PRIVATE trainer_core)
+add_test(NAME power COMMAND power_test)
+
 add_executable(guidance_test test/guidance_test.cpp)
 target_include_directories(guidance_test PRIVATE src)
 target_link_libraries(guidance_test PRIVATE trainer_core)
@@ -130,6 +135,11 @@ add_executable(hr_zones_test test/hr_zones_test.cpp)
 target_include_directories(hr_zones_test PRIVATE src)
 target_link_libraries(hr_zones_test PRIVATE trainer_core)
 add_test(NAME hr_zones COMMAND hr_zones_test)
+
+add_executable(hud_scale_test test/hud_scale_test.cpp)
+target_include_directories(hud_scale_test PRIVATE src)
+target_link_libraries(hud_scale_test PRIVATE trainer_core)
+add_test(NAME hud_scale COMMAND hud_scale_test)
 
 # The ride behind the menus: random picks and the made-up rider (no window).
 add_executable(title_ride_test test/title_ride_test.cpp src/title_ride.cpp src/biome.cpp src/workout.cpp src/course.cpp src/ride.cpp)
@@ -351,11 +361,5 @@ add_test(NAME rider_lean COMMAND rider_lean_test)
 add_executable(whats_new_test test/whats_new_test.cpp)
 target_include_directories(whats_new_test PRIVATE src)
 target_link_libraries(whats_new_test PRIVATE trainer_core)
-target_compile_definitions(whats_new_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_definitions(whats_new_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME whats_new COMMAND whats_new_test)
-
-# The release notes draft (tools/draft_notes.py), without GitHub.
-find_package(Python3 COMPONENTS Interpreter)
-if(Python3_Interpreter_FOUND)
-  add_test(NAME draft_notes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/draft_notes_test.py)
-endif()

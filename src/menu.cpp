@@ -67,6 +67,7 @@ MenuResult Menu::frame() {
     case Screen::Graphics: graphicsScreen(); break;
     case Screen::Benchmark: benchmarkScreen(); break;
     case Screen::WhatsNew: whatsNewScreen(); break;
+    case Screen::Power: powerScreen(); break;
   }
   if (benchAsked_) {
     benchAsked_ = false;
@@ -538,58 +539,90 @@ void Menu::soundScreen() {
 
 void Menu::graphicsScreen() {
   if (!graphics_) {
-    screen_ = Screen::Profiles;
+    if (overRide_) closeRideGraphics();
+    else screen_ = Screen::Profiles;
     return;
   }
   float k = K(), W = float(GetScreenWidth());
-  title("Graphics", "For this computer, whoever rides");
+  title("Graphics", overRide_ ? "For this computer  \xC2\xB7  your ride carries on behind" : "For this computer, whoever rides");
   Quality* quality_ = &graphics_->quality;
-  enum { Choice, Shading, Bench, Done, Count };
+  const std::vector<GraphicsRow> rows = graphicsRows(overRide_);
+  const int Count = int(rows.size());
+  cursor_ = std::clamp(cursor_, 0, Count - 1);
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  GraphicsRow at = rows[size_t(cursor_)];
   int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
-  if (cursor_ == Choice && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
-  if (cursor_ == Shading && dir != 0) graphics_->smooth = dir > 0;
+  if (at == GraphicsRow::Quality && dir != 0) *quality_ = Quality(std::clamp(int(*quality_) + dir, 0, kQualityCount - 1));
+  if (at == GraphicsRow::Shading && dir != 0) graphics_->smooth = dir > 0;
   const char* about[] = {"For a computer that struggles: fewer pixels and trees", "For an older laptop, with light antialiasing",
                          "For a faster computer: sharper shadows, smoother edges, more detail"};
   float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 260 * k;
-  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Count * rh + 80 * k}, kCard);
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, float(Count) * rh + 80 * k}, kCard);
   Vector2 mouse = GetMousePosition();
   for (int i = 0; i < Count; i++) {
     float y = y0 + float(i) * rh;
     Rectangle row{x, y, cw, rh - 10 * k};
     if (CheckCollisionPointRec(mouse, row) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i;
     if (i == cursor_) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
-    if (i == Choice) {
+    GraphicsRow r = rows[size_t(i)];
+    if (r == GraphicsRow::Quality) {
       hud_.text("Quality", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text(about[int(*quality_)], x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text(std::string("<  ") + qualityName(*quality_) + "  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
-    } else if (i == Shading) {
+    } else if (r == GraphicsRow::Shading) {
       hud_.text("Hills", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text(graphics_->smooth ? "Smooth, rolling land; trees and houses stay low-poly" : "Flat low-poly facets, as the game was made",
                 x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text(graphics_->smooth ? "<  Smooth  >" : "<  Flat  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
-    } else if (i == Bench) {
+    } else if (r == GraphicsRow::Benchmark) {
       hud_.text("Benchmark", x + 24 * k, y + 12 * k, 34 * k, kInk);
       hud_.text("A ride through the heaviest places, timing every frame: about " +
                     std::to_string(int(std::lround(benchTourSeconds() / 60 + 0.5f))) + " minutes",
                 x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text("Enter: run", x + 720 * k, y + 18 * k, 36 * k, i == cursor_ ? kAccent : kSoft);
     } else {
-      hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
+      hud_.text(overRide_ ? "Back to the ride" : "Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
     }
   }
-  hud_.text("The picture behind changes as you choose; the trees and the hills from the next ride", W / 2,
-            y0 + Count * rh + 8 * k, 22 * k, kSoft, 1);
-  hint("Left/Right: change   Up/Down: choose   Enter: run the benchmark   Esc: done");
-  if (IsKeyPressed(KEY_ENTER) && cursor_ == Bench) {
+  hud_.text(graphicsNote(overRide_), W / 2, y0 + float(Count) * rh + 8 * k, 22 * k, kSoft, 1);
+  at = rows[size_t(cursor_)];
+  if (overRide_) hint("Left/Right: change   Up/Down: choose   Esc or G: back to the ride");
+  else hint("Left/Right: change   Up/Down: choose   Enter: run the benchmark   Esc: done");
+  bool enter = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
+  // G toggles it mid-ride, but not on the frame whose G opened it.
+  bool openedNow = rideOpening_;
+  rideOpening_ = false;
+  if (enter && at == GraphicsRow::Benchmark) {
     saveGraphicsSettings(graphicsDir_, *graphics_);
     benchAsked_ = true;
-  } else if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
+  } else if (IsKeyPressed(KEY_ESCAPE) || (enter && at == GraphicsRow::Done) || (overRide_ && !openedNow && IsKeyPressed(KEY_G))) {
     saveGraphicsSettings(graphicsDir_, *graphics_);
-    screen_ = Screen::Profiles;
-    cursor_ = profiles_.last;
+    if (overRide_) {
+      closeRideGraphics();
+    } else {
+      screen_ = Screen::Profiles;
+      cursor_ = profiles_.last;
+    }
   }
+}
+
+void Menu::openRideGraphics() {
+  if (!graphics_ || overRide_) return;
+  overRide_ = true, rideOpening_ = true;
+  menuScreen_ = screen_, menuCursor_ = cursor_;
+  screen_ = Screen::Graphics;
+  cursor_ = 0;
+}
+
+void Menu::closeRideGraphics() {
+  if (!overRide_) return;
+  overRide_ = false;
+  screen_ = menuScreen_, cursor_ = menuCursor_;
+}
+
+void Menu::rideGraphicsFrame() {
+  if (overRide_) graphicsScreen();
 }
 
 // The benchmark's results: each place, then the whole ride.
@@ -714,6 +747,46 @@ void Menu::calibrateScreen() {
   }
 }
 
+// Shut down, restart or close the game (the kiosk only: setPower). Nothing
+// is mid-ride here, and profiles and settings are saved as they change, so
+// the game can close straight away; main then asks logind.
+void Menu::powerScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  title("Switch off?", "Everything is saved");
+  struct Row {
+    const char* name;
+    const char* sub;
+  };
+  const Row rows[] = {{"Shut down", "Turn the laptop off"},
+                      {"Restart", "Turn it off and on again"},
+                      {"Close the game", "Leave it on, at the text screen"}};
+  const int n = 3;
+  if (pressed(KEY_DOWN)) cursor_ = std::min(n - 1, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  float cw = 760 * k, ch = 104 * k, x = W / 2 - cw / 2, y0 = 250 * k;
+  Vector2 mouse = GetMousePosition();
+  bool click = false;
+  for (int i = 0; i < n; i++) {
+    Rectangle r{x, y0 + i * (ch + 18 * k), cw, ch};
+    bool hover = CheckCollisionPointRec(mouse, r);
+    if (hover && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0)) cursor_ = i;
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, click = true;
+    bool on = i == cursor_;
+    hud_.panel(r, on ? kCardOn : kCard);
+    if (on) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
+    hud_.text(rows[i].name, r.x + 36 * k, r.y + 14 * k, 44 * k, i == 0 ? kAccent : kInk);
+    hud_.text(rows[i].sub, r.x + 36 * k, r.y + 64 * k, 24 * k, kSoft);
+  }
+  hint("Enter: choose   Esc: back");
+  if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || click) {
+    power = cursor_ == 0 ? PowerAction::ShutDown : cursor_ == 1 ? PowerAction::Restart : PowerAction::None;
+    quit = true;
+  } else if (IsKeyPressed(KEY_ESCAPE)) {
+    screen_ = Screen::Profiles;
+    cursor_ = powerBack_;
+  }
+}
+
 void Menu::profilesScreen() {
   auto& list = profiles_.list;
   float k = K(), W = float(GetScreenWidth());
@@ -757,11 +830,23 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   W: what's new   Delete: remove   Esc: quit");
+  else hint(std::string("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   W: what's new   Delete: remove   ") +
+            (powerOffered_ ? "Esc: switch off" : "Esc: quit"));
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
-  if (IsKeyPressed(KEY_ESCAPE)) quit = true;
+  if (IsKeyPressed(KEY_ESCAPE)) {
+    if (!powerOffered_) {
+      quit = true;
+    } else {
+      // In the kiosk, closing the game leaves a text console: ask first,
+      // and offer to switch the laptop off instead.
+      powerBack_ = cursor_;
+      screen_ = Screen::Power;
+      cursor_ = 0;
+      return;
+    }
+  }
   if ((IsKeyPressed(KEY_ENTER) || click) && cursor_ < n) {
     profiles_.last = cursor_;
     profiles_.save();

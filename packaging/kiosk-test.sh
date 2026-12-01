@@ -35,6 +35,10 @@ if [ "${1:-}" = --inside ]; then
   test "$(grep -c 'cycle-trainer kiosk >>>' /home/rider/.profile)" = 1
   bash -n /usr/local/bin/cycle-trainer-kiosk
   if id -nG rider | grep -qw sudo; then echo "FAIL: the rider can use sudo"; exit 1; fi
+  # Shut down and Restart on the game's menus: polkit, and the kiosk flag.
+  dpkg -s polkitd > /dev/null
+  grep -q 'export CYCLE_TRAINER_KIOSK=1' /usr/local/share/cycle-trainer/xinitrc
+  if dpkg -s pkexec > /dev/null 2>&1; then echo "FAIL: pkexec is installed"; exit 1; fi
   test -f /etc/apt/apt.conf.d/20auto-upgrades
   unattended-upgrade --dry-run
   test "$(cat /etc/cycle-trainer/gpu)" = intel

@@ -9,6 +9,19 @@
 #include "raylib.h"
 #include "ride.h"
 
+// How big the riding HUD is: 1 draws it as first laid out (in 1080p
+// pixels), less shrinks every panel, number and gap with it. One place to
+// change, so new HUD parts follow it: lay them out in 1080p pixels times
+// hudK().
+constexpr float kHudScale = 0.66f;
+// Screen pixels per HUD layout pixel at this window's height.
+float hudK();
+float hudK(float screenHeight);
+
+// Where the stage profile sits along the bottom (the ghost's dot is drawn
+// on it too).
+Rectangle hudProfileRect(float screenW, float screenH);
+
 // The mid-workout guidance the HUD shows (see guidance.h), worked out in
 // main each frame.
 struct HudGuide {
@@ -54,7 +67,11 @@ class Hud {
   void panel(Rectangle r, Color fill = {255, 252, 245, 225}) const;
 
  private:
-  Font font_{};
+  // Which atlas draws text this big: small text from a small one, so it
+  // isn't squeezed fivefold from the big one and loses its thin strokes.
+  const Font& fontFor(float size) const { return size < kSmallFontBelow && fontSmall_.texture.id ? fontSmall_ : font_; }
+  static constexpr float kSmallFontBelow = 30;
+  Font font_{}, fontSmall_{};
   std::string toastTitle_, toastSub_;
   float toastLeft_ = 0, toastTotal_ = 1;
   float belowHeart_ = 0;
