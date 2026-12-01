@@ -46,6 +46,7 @@
 #include "rider.h"
 #include "sound.h"
 #include "stage.h"
+#include "temps.h"
 #include "stage_draw.h"
 #include "strava_queue.h"
 #include "updater.h"
@@ -218,6 +219,8 @@ class Game {
   // F1's frame-time panel (and --bench): CPU and GPU time a frame.
   FrameStats frameStats;
   GpuTimer gpuTimer;
+  Temps temps;          // GPU/CPU temperatures for the F1 panel, read once a second
+  double tempsAt = -10;  // when they were last read
   double frameStart = 0;
   long drawnBefore[2] = {0, 0};
   Clock::time_point tLoad;
