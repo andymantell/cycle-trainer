@@ -109,7 +109,8 @@ laptop will say.
 | `src/stage_draw.*` | Drawing a stage for one renderer pass (tiles at their level of detail, horizon, water, clouds, rider, ghost), and the ghost chip |
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
-| `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
+| `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m, and a named route's plan for the stage (`Curation`) |
+| `src/route.*` | The named routes: `courses/*.json` read into stages, each with its plan of stretches, bridges, landmarks, rows of props, mounds, place names and finish line ([routes.md](routes.md)) |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
 | `src/shapes.h` | The shapes particular biomes add to the land (sand dunes, a volcano's cone, a fjord's far shore) |

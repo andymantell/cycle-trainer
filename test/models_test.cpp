@@ -121,9 +121,10 @@ int budget(const std::string& n) {
 // Parts the game assembles (they hang from a pivot, not the ground), and
 // the few models that are meant to go below their origin: boats float,
 // the boardwalk's posts go down into the wet, standing stones are set
-// into the hillside.
+// into the hillside, and so are a named route's stone circle, rock arch
+// and temple steps, which stand on rough ground.
 bool offTheGround(const std::string& n) {
-  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "boardwalk", "standing_stone_"})
+  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
 }

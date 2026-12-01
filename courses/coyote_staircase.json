@@ -26,7 +26,7 @@
         { "kind": "ridge", "from": 2250, "to": 2650, "side": "right", "name": "The Catwalk" }
       ],
       "landmarks": [
-        { "model": "rock_arch", "at": 900, "over": true, "scale": 0.8, "name": "Coyote Arch" }
+        { "model": "natural_arch", "at": 900, "over": true, "scale": 0.8, "name": "Coyote Arch" }
       ],
       "mounds": [
         { "kind": "butte", "at": 950, "side": "right", "off": 150, "radius": 45, "height": 70 },

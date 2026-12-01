@@ -114,7 +114,7 @@
         }
       ],
       "landmarks": [
-        { "model": "jungle_ruin", "at": 3070, "side": "right", "off": 22, "pad": 22, "raise": 1, "scale": 1.4 }
+        { "model": "lost_temple", "at": 3070, "side": "right", "off": 22, "pad": 22, "raise": 1, "scale": 1.4 }
       ],
       "finish_at": 3052
     }

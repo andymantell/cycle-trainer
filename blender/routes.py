@@ -596,7 +596,7 @@ def rock_arch():
         for k in range(3):
             K.blob(paint, rng.uniform(0.6, 1.2), (rng.uniform(-3.4, 3.4), s * (half + rng.uniform(2.6, 5.0)), 0.4), subdiv=0, lumps=0.2,
                    seed=22420 + 3 * s + k, scale=(1, 1, 0.7), chops=2, floor=0.0)
-    save("rock_arch")
+    save("natural_arch")
 
 
 def jungle_ruin():
@@ -639,7 +639,7 @@ def jungle_ruin():
         y = -sizes[0] / 2 * (1 - 0.115 * (zz / 2.4))   # creepers hanging down the front from each ledge
         K.add(leaf, [(x, y - 0.05, zz), (x + 1.3, y - 0.05, zz), (x + 0.9, y - 0.4, zz - 1.7), (x + 0.3, y - 0.4, zz - 1.3)],
               [[0, 3, 2, 1], [0, 1, 2, 3]])
-    save("jungle_ruin")
+    save("lost_temple")
 
 
 def fox():

@@ -37,11 +37,13 @@ to license or download.
 
 ## Features
 
-- **Workouts as road.** Fourteen kinds of ride: a big climb, rolling hills,
-  intervals, random hills, a hand-made course (the Col des Marmottes),
-  sweet spot, pyramid, over-unders, 30/30s, tempo, sprints, endurance,
+- **Workouts as road.** Thirteen kinds of ride: a big climb, rolling hills,
+  intervals, random hills, sweet spot, pyramid, over-unders, 30/30s, tempo, sprints, endurance,
   recovery and an FTP ramp test. The road goes on stage after stage for as long as you keep
   pedalling.
+- **Named routes.** Ten hand-made rides in a group of their own, each a
+  journey of two or three stages with its own villages, bridges, landmarks
+  and a finish line: see [Named routes](#named-routes).
 - **Three ways to use the trainer.** Hills (the trainer makes the road's
   grade, scaled by a difficulty from 0 to 150%), ERG (it holds the target
   power) or a fixed resistance, like a turbo's lever. Optional **virtual
@@ -218,7 +220,6 @@ road carries on as a free ride.
 | Rolling hills | Up 2 to 6.5% (by default), over, down, along; repeated |
 | Intervals | A warm-up, then each effort as a ramp from 1% below the effort grade to 1.5% above it, sized to take the effort's minutes at the effort power (105% of FTP by default), each recovery as a descent then flat road, then a cool-down; red gantries mark the starts, blue the ends |
 | Random | Hilly stretches across a chosen range of grades, each about 4 minutes (by default), then a 2-minute easy stretch: intervals in all but name |
-| Col des Marmottes | A hand-made alpine course (`courses/col_des_marmottes.json`) |
 | Sweet spot | Steady blocks (3 x 10 min by default) at 90% of FTP on a 4% climb, 5 min easy between |
 | Pyramid | Sweet spot blocks of 5, 4, 3, 2 and 1 min with 4, 3, 2 and 1 min easy between |
 | Over-unders | Sets (3 x 12 min) alternating 2 min at 95% and 2 min at 105% of FTP |
@@ -258,6 +259,34 @@ power, warm-up and cool-down. Most cards also have:
 
 All of it is kept per profile, so each rider finds their rides as they
 left them.
+
+### Named routes
+
+The ride screen has two groups, **Workouts and free rides** and **Named
+routes**: Tab, or a click on the chips above the cards, goes between
+them. A named route is always the same road. Each is two to four stages
+laid out by hand, with villages, bridges, woods, gorges and landmarks
+where the route says, place names that come up as you reach them, a start
+banner and a finish line with a crowd. Your best time to the finish is
+kept and shown when you beat it, and your ghost from the last time rides
+with you. After the finish the road goes on as a free ride for as long as
+you like.
+
+| Route | Bike | | What's on it |
+|---|---|---|---|
+| Col des Marmottes | Road | 7.2 km, +330 m | From the church at Les Granges through the larch wood and past a chapel, then 4 km of lacets to the refuge on the col |
+| Corniche des Sirenes | Road | 8.8 km, +170 m | A harbour village with market stalls, a cliff road, a causeway, and a climb to the lighthouse |
+| Strada dei Cipressi | Road | 9.8 km, +250 m | Out through a town gate, a cypress avenue, an abbey, olive groves, then hairpins up to a walled hill town |
+| Ravnefjord | Road | 8.4 km, +290 m | A stave church, boathouses, a road cut into the fjord wall, a waterfall bridge, and hairpins to a viewpoint |
+| Caldeira do Dragao | Road | 9.0 km, +450 m | From a black-sand village past stone heads and through the forest to steam vents on the crater rim |
+| Lavender Lane | Road | 4.1 km, +40 m | Gentle: windmills, a market village, beehives and a cypress avenue to the chateau gates |
+| Kitsune Trail | MTB | 4.1 km, +90 m | Gentle: torii gates, a bamboo grove, a fox shrine, lanterns and a pagoda |
+| Coyote Staircase | MTB | 5.9 km, +210 m | A slot canyon, under a rock arch, and two flights of switchbacks to the mesa top |
+| The Drovers' Road | MTB | 7.0 km, +140 m | A stone circle, a tarn, a castle ruin on the crag, and down to the inn |
+| Jaguar Falls | MTB | 5.9 km, +190 m | A stilt village, plank bridges, giant trees, and switchbacks beside the falls to a lost temple |
+
+Routes are the files in `courses/`: [docs/routes.md](docs/routes.md) says
+how one is written and checked.
 
 ### Hills, ERG or a fixed resistance
 
@@ -501,7 +530,7 @@ adult). Following British Cycling's advice of no set training sessions
 until about that age:
 
 - The ride screen offers only the free-form rides (Rolling hills, Random
-  and the Col des Marmottes) with fewer settings, up to 90 minutes, always
+  and the named routes, starting on a gentle one) with fewer settings, up to 90 minutes, always
   ridden as hills.
 - The HUD uses words instead of power zones, and the history shows the
   weekly goal, streak, time and distance but no load numbers.
@@ -690,7 +719,8 @@ and two screenshots taken from it.
 
 ```bash
 xvfb-run -a -s "-screen 0 1920x1080x24" ./build/trainer --shot out.png --mode intervals --secs 300
-#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp|custom
+#   --mode climb|rolling|intervals|random|classic|sweetspot|pyramid|overunders|3030|tempo|sprints|endurance|recovery|ramp
+#   --route ID [--stage N]   a named route (courses/ID.json), from its Nth stage
 #   --seed S   --secs N (ride that long first)   --size WxH   --zoom Z
 #   --at METRES (put the rider that far along the stage; TRAINER_LAND=1 prints what the stage's road passes through)
 #   --bike road|mtb   --biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura|neon
