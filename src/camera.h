@@ -1,7 +1,7 @@
-// The riding cameras: the tilt-shift diorama (the default: the rider from
-// high up the hillside, through a long lens), a chase camera just behind
-// the rider, and first person from the rider's eyes. C cycles them while
-// riding; each profile keeps the one it last used.
+// The riding cameras: the tilt-shift diorama (the rider from high up the
+// hillside, through a long lens), a chase camera just behind the rider (the
+// default, see kDefaultCam), and first person from the rider's eyes. C
+// cycles them while riding; each profile keeps the one it last used.
 //
 // Plain maths on the road, no GL, so the tests can check where each
 // camera sits and what it would draw.
@@ -14,6 +14,8 @@
 
 enum class CamMode { Diorama, Chase, Cockpit };
 constexpr int kCamModes = 3;
+// What a new profile rides with: third person, just behind the rider.
+constexpr CamMode kDefaultCam = CamMode::Chase;
 
 // For the toast and the profile screen.
 inline const char* camName(CamMode m) {

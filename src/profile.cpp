@@ -92,8 +92,12 @@ bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last
       pr.age = p.value("age", 0);
       pr.jersey = p.value("jersey", 0) % kJerseyCount;
       pr.gears = p.value("gears", false);
-      CamMode cm = CamMode::Diorama;
-      camFromKey(p.value("camera", std::string("diorama")), &cm);
+      // Profiles saved before the chase camera became the default
+      // (no "camera_v") wrote "diorama" whether or not the rider chose it:
+      // they move to the new default once.
+      CamMode cm = kDefaultCam;
+      if (p.value("camera_v", 0) >= 2) camFromKey(p.value("camera", std::string()), &cm);
+      else if (p.value("camera", std::string()) != "diorama") camFromKey(p.value("camera", std::string()), &cm);
       pr.camera = int(cm);
       pr.weeklyGoal = std::clamp(p.value("weekly_goal", pr.weeklyGoal), 0, 14);
       pr.lastCard = std::clamp(p.value("last_card", 0), 0, kRideCards - 1);
@@ -181,6 +185,7 @@ bool Profiles::save() {
                              {"jersey", p.jersey},
                              {"gears", p.gears},
                              {"camera", camKey(CamMode(std::clamp(p.camera, 0, kCamModes - 1)))},
+                             {"camera_v", 2},
                              {"weekly_goal", p.weeklyGoal},
                              {"strava",
                               {{"enabled", p.strava.enabled},
