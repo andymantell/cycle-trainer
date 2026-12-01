@@ -126,7 +126,7 @@ Course Journey::nextCourse() {
     c = makeCourse("", segs, elevation, seed);
     c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
     c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
-                         : rideName(stream.spec()) + "  \xC2\xB7  " + biome(c.biome).name;
+                         : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
   }
   c.bike = Bike(stream.spec().bike);
   c.roadWidth = bikeWidth(c.bike);
