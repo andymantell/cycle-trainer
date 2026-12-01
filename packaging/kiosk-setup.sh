@@ -193,8 +193,8 @@ if [ -n "$analog" ]; then
     cat > /etc/asound.conf <<EOF
 # Written by kiosk-setup.sh: sound goes to the $card card's speakers and
 # headphone socket, not to an HDMI-only card that may come first.
-defaults.pcm.card $card
-defaults.ctl.card $card
+defaults.pcm.!card $card
+defaults.ctl.!card $card
 EOF
     echo "Sound plays on card '$card'."
   else
