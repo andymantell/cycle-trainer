@@ -167,6 +167,24 @@ wheel zooms the camera.
 | F1 | Frame-time panel: frames a second, how long a frame takes on the CPU and on the GPU against one screen refresh (16.7 ms at 60 Hz), the headroom left, and triangles drawn. Off by default |
 | Esc | Ask to end the ride: Enter or Y ends it, Esc or N rides on |
 
+**Anywhere**
+
+These come with raylib, the library the game is built on, and work on every
+screen.
+
+| Key | What it does |
+|---|---|
+| F12 | Save a screenshot, `screenshot000.png`, `screenshot001.png` and so on |
+| Left Ctrl + F12 | Start recording an animated GIF (10 frames a second); press again to stop and save it as `screenrecNNN.gif` |
+
+Both land in the folder the game was started from. On the kiosk laptop
+that's the rider's home folder (`/home/rider`, next to `cycle-trainer/`).
+The numbering starts again from 000 each time the game starts and
+overwrites what's there, so copy pictures off before restarting the game. A
+GIF recording is held in memory until it is stopped, and it copies the
+screen back from the graphics chip ten times a second, which may cost some
+frames on the Dell.
+
 **Menus**
 
 | Screen | Keys |
@@ -608,6 +626,10 @@ cut mid-ride is filed as a ride at the next start.
 The installed game itself is in `~/cycle-trainer/`: `run.sh`, `current`
 and `previous` (links into `versions/`), and `bad-version` if an update was
 rolled back.
+
+Screenshots (F12) and GIF recordings (Left Ctrl + F12) go into the folder
+the game was started from: the rider's home folder on the kiosk laptop. See
+[Controls](#controls).
 
 ## Troubleshooting
 
