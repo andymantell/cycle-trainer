@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include "camera.h"
@@ -148,7 +150,7 @@ void testSaved() {
   Profiles ps;
   ps.load();
   if (ps.list.empty()) ps.list.push_back(Profile{});
-  CHECK(ps.list[0].camera == int(CamMode::Diorama), "a new profile has the diorama");
+  CHECK(ps.list[0].camera == int(CamMode::Chase), "a new profile has the chase (third person) camera");
   ps.list[0].camera = int(CamMode::Cockpit);
   ps.list.push_back(Profile{});
   ps.list[1].camera = int(CamMode::Chase);
@@ -158,6 +160,63 @@ void testSaved() {
   CHECK(back.list.size() == 2, "two profiles");
   if (back.list.size() < 2) return;
   CHECK(back.list[0].camera == int(CamMode::Cockpit) && back.list[1].camera == int(CamMode::Chase), "each keeps its camera");
+
+  // Choosing the diorama now sticks.
+  back.list[0].camera = int(CamMode::Diorama);
+  back.save();
+  Profiles again;
+  again.load();
+  CHECK(again.list.size() == 2 && again.list[0].camera == int(CamMode::Diorama), "a chosen diorama is kept");
+}
+
+// Profiles saved before the chase camera was the default all wrote
+// "diorama", chosen or not: they move to the chase camera once, and other
+// choices are kept.
+void testOldProfiles() {
+  std::string dir = std::string(TEST_TMP) + "/camera_test_old";
+  std::filesystem::remove_all(dir);
+  setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+  {
+    Profiles ps;
+    ps.load();
+    ps.list.assign(3, Profile{});
+    ps.save();  // to find where the file lives
+  }
+  std::string path;
+  for (auto& e : std::filesystem::recursive_directory_iterator(dir))
+    if (e.path().filename() == "profiles.json") path = e.path().string();
+  CHECK(!path.empty(), "profiles.json written");
+  if (path.empty()) return;
+  std::ifstream in(path);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  // Rewrite as an older version would have: no "camera_v", and the three
+  // cameras in turn.
+  auto strip = [&](const std::string& s) {
+    std::string out = s;
+    for (size_t at; (at = out.find("\"camera_v\":2,")) != std::string::npos;) out.erase(at, 13);
+    for (size_t at; (at = out.find("\"camera_v\": 2,")) != std::string::npos;) out.erase(at, 14);
+    return out;
+  };
+  text = strip(text);
+  const char* keys[] = {"diorama", "cockpit", "chase"};
+  size_t from = 0;
+  for (const char* k : keys) {
+    size_t at = text.find("\"camera\":", from);
+    if (at == std::string::npos) break;
+    size_t q1 = text.find('"', text.find(':', at) + 1), q2 = text.find('"', q1 + 1);
+    text.replace(q1 + 1, q2 - q1 - 1, k);
+    from = q1 + 1;
+  }
+  CHECK(text.find("camera_v") == std::string::npos, "old file has no camera_v");
+  std::ofstream(path, std::ios::trunc) << text;
+  Profiles old;
+  old.load();
+  CHECK(old.list.size() == 3, "three old profiles");
+  if (old.list.size() < 3) return;
+  CHECK(old.list[0].camera == int(CamMode::Chase), "an old diorama moves to the chase camera");
+  CHECK(old.list[1].camera == int(CamMode::Cockpit), "an old first person is kept");
+  CHECK(old.list[2].camera == int(CamMode::Chase), "an old chase is kept");
 }
 
 }  // namespace
@@ -167,6 +226,7 @@ int main() {
   testShots();
   testLensAndDepth();
   testSaved();
+  testOldProfiles();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("camera: all passed\n");
   return failures ? 1 : 0;

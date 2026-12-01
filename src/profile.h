@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "camera.h"
 #include "raylib.h"
 #include "workout.h"
 
@@ -41,8 +42,8 @@ struct Profile {
   // Virtual gears on hills rides: Up/Down shift (see control.h).
   bool gears = false;
   // The riding camera this rider last chose (C while riding, see camera.h):
-  // 0 the diorama, 1 chase, 2 first person.
-  int camera = 0;
+  // 0 the diorama, 1 chase (the default), 2 first person.
+  int camera = int(kDefaultCam);
   // Rides a week to aim for, 0 for none (see training.h).
   int weeklyGoal = 3;
   StravaLink strava;
