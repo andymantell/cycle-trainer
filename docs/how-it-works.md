@@ -101,7 +101,7 @@ laptop will say.
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
 | `src/shapes.h` | The shapes particular biomes add to the land (sand dunes, a volcano's cone, a fjord's far shore) |
 | `src/landform.*` | What the road passes through on a stage: stretches of balcony, gorge, ridge, woods and village, streams and their bridges, and which side of the stage is open; chosen from the seed and the biome's odds |
-| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
+| `src/terrain.*` | The land round the road: cut and fill (a trail leans with the hillside instead), hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
