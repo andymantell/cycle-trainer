@@ -45,7 +45,7 @@ add_library(trainer_core STATIC
   src/meshes.cpp
   src/rider.cpp
   src/renderer.cpp
-  src/hud.cpp
+  src/hud.cpp src/legible.cpp
   src/guidance.cpp
   src/frame_stats.cpp
   src/temps.cpp
@@ -143,6 +143,12 @@ add_executable(frame_stats_test test/frame_stats_test.cpp)
 target_link_libraries(frame_stats_test PRIVATE trainer_core)
 target_include_directories(frame_stats_test PRIVATE src)
 add_test(NAME frame_stats COMMAND frame_stats_test)
+
+# Menu words over the ride behind the menus: the title band's contrast.
+add_executable(legible_test test/legible_test.cpp)
+target_link_libraries(legible_test PRIVATE trainer_core)
+target_include_directories(legible_test PRIVATE src)
+add_test(NAME legible COMMAND legible_test)
 
 # The panel's temperatures, from a made-up hwmon tree.
 add_executable(temps_test test/temps_test.cpp)
