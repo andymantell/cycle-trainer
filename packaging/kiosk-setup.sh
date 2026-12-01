@@ -13,10 +13,14 @@
 # Running it again is safe: it rewrites its own files and nothing else.
 #
 # KIOSK_SKIP_GAME=1 leaves the game itself out (kiosk-test.sh installs its own build).
+# KIOSK_GPU=nvidia runs the game on the NVIDIA chip of an Optimus laptop,
+# at its top clock (packaging/gpu-clock.sh); KIOSK_GPU=intel goes back to
+# the built-in graphics. Left out, the last choice stays (intel at first).
 set -eu
 
 RIDER=${1:-rider}
-GAME_INSTALL=https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging/install.sh
+RAW=https://raw.githubusercontent.com/andymantell/cycle-trainer/main/packaging
+GAME_INSTALL=$RAW/install.sh
 
 say() { printf '\n== %s\n' "$*"; }
 [ "$(id -u)" -eq 0 ] || { echo "kiosk-setup: run this as root (su -c, or sudo)" >&2; exit 1; }
@@ -56,6 +60,8 @@ cat > /usr/local/share/cycle-trainer/xinitrc <<'EOF'
 # The whole X session (written by kiosk-setup.sh): no window manager, no
 # desktop. The screen never blanks, and when the game closes X closes too.
 xset s off s noblank -dpms 2>/dev/null
+# On the NVIDIA chip if kiosk-setup.sh was asked for it (KIOSK_GPU=nvidia).
+if [ "$(cat /etc/cycle-trainer/gpu 2>/dev/null)" = nvidia ]; then export DRI_PRIME=1; fi
 exec "$HOME/cycle-trainer/run.sh"
 EOF
 cat > /usr/local/bin/cycle-trainer-kiosk <<'EOF'
@@ -67,8 +73,9 @@ log="$HOME/.cache/cycle-trainer-session.log"
 mkdir -p "$HOME/.cache"
 while :; do
   # X on this console (so logind counts the session as active and lets it
-  # at the screen, keyboard and sound), with no mouse pointer.
-  startx /usr/local/share/cycle-trainer/xinitrc -- :0 "vt${XDG_VTNR:-1}" -keeptty -nocursor >"$log" 2>&1
+  # at the screen, keyboard and sound). The mouse pointer shows: the game
+  # can be used with the mouse.
+  startx /usr/local/share/cycle-trainer/xinitrc -- :0 "vt${XDG_VTNR:-1}" -keeptty >"$log" 2>&1
   clear
   echo "Cycle trainer has closed."
   echo
@@ -171,6 +178,46 @@ GRUB_DISABLE_OS_PROBER=true
 EOF
 if command -v update-grub >/dev/null; then update-grub; else echo "(no GRUB here: skipped)"; fi
 
+say "Graphics chip"
+mkdir -p /etc/cycle-trainer
+gpu=${KIOSK_GPU:-$(cat /etc/cycle-trainer/gpu 2>/dev/null || echo intel)}
+case $gpu in intel | nvidia) ;; *) echo "kiosk-setup: KIOSK_GPU is intel or nvidia, not '$gpu'" >&2; exit 1 ;; esac
+echo "$gpu" > /etc/cycle-trainer/gpu
+unit=/etc/systemd/system/cycle-trainer-gpu-clock.service
+if [ "$gpu" = nvidia ]; then
+  # Next to this script when run from a copy of the repository, else
+  # downloaded like the game's installer.
+  here=$(dirname "$0")
+  if [ -f "$here/gpu-clock.sh" ]; then
+    install -m 755 "$here/gpu-clock.sh" /usr/local/sbin/cycle-trainer-gpu-clock
+  else
+    f=$(mktemp)
+    curl -fsSL -o "$f" "$RAW/gpu-clock.sh"
+    install -m 755 "$f" /usr/local/sbin/cycle-trainer-gpu-clock
+    rm -f "$f"
+  fi
+  cat > "$unit" <<'EOF'
+# Written by kiosk-setup.sh (KIOSK_GPU=nvidia): the NVIDIA chip at its top
+# clock, dropping to its lowest while too hot. Stop it to undo.
+[Unit]
+Description=Cycle trainer: NVIDIA chip at its top clock
+After=sys-kernel-debug.mount
+
+[Service]
+ExecStart=/usr/local/sbin/cycle-trainer-gpu-clock
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  echo "The game runs on the NVIDIA chip (nouveau) at its top clock."
+else
+  if [ -f "$unit" ]; then
+    if command -v systemctl >/dev/null; then systemctl disable --now cycle-trainer-gpu-clock.service || true; fi
+    rm -f "$unit" /usr/local/sbin/cycle-trainer-gpu-clock
+  fi
+  echo "The game runs on the built-in (Intel) graphics."
+fi
+
 say "Services"
 if command -v systemctl >/dev/null; then
   systemctl enable nftables.service bluetooth.service
@@ -179,9 +226,11 @@ if command -v systemctl >/dev/null; then
   for unit in NetworkManager-wait-online.service ifupdown-wait-online.service systemd-networkd-wait-online.service; do
     if systemctl is-enabled "$unit" >/dev/null 2>&1; then systemctl disable "$unit"; fi
   done
+  if [ "$gpu" = nvidia ]; then systemctl enable cycle-trainer-gpu-clock.service; fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl restart nftables.service
+    if [ "$gpu" = nvidia ]; then systemctl restart cycle-trainer-gpu-clock.service; fi
   fi
 fi
 

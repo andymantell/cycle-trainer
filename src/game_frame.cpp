@@ -2,6 +2,7 @@
 // (see game.h).
 #include "game.h"
 
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -312,6 +313,11 @@ void Game::timeFrame(double cpuEnd) {
     f.gpuMs = gpuTimer.lastMs();
     f.shadowTris = gDrawn[0] - drawnBefore[0], f.sceneTris = gDrawn[1] - drawnBefore[1];
     frameStats.add(f);
+    if (showFps && now - tempsAt >= 1.0) {
+      // TRAINER_HWMON: a made-up hwmon tree, to see the panel's temperature line.
+      const char* hw = std::getenv("TRAINER_HWMON");
+      temps = readTemps(hw && *hw ? hw : "/sys/class/hwmon"), tempsAt = now;
+    }
   } else {
     frameStats.clear();
   }

@@ -19,9 +19,11 @@ void Game::drawMenu() {
   float k = GetScreenHeight() / 1080.0f;
   // Look again now and then: only here, never during a ride.
   if (lookForUpdates && update::checkAgain(updater.state(), GetTime() - lookedAt)) lookForUpdate();
-  std::string note = updater.message();  // top left, clear of the menus' key hints
-  hud.text(note.empty() ? trainerVersion() : std::string(trainerVersion()) + "  \xC2\xB7  " + note, 24 * k,
-           20 * k, 24 * k, kSoft);
+  // Top left, clear of the menus' key hints, on a panel so it reads against
+  // the sky: shows at a glance which release the kiosk is running.
+  std::string line = update::versionLine(trainerVersion(), updater.message());
+  hud.panel({16 * k, 14 * k, hud.measure(line, 26 * k) + 32 * k, 42 * k});
+  hud.text(line, 32 * k, 22 * k, 26 * k, kInk);
   // The launcher (run.sh) starts the game again on exit code 42.
   if (updater.state() == update::Updater::State::Installed && IsKeyPressed(KEY_F5)) restart = true;
 }
@@ -97,7 +99,11 @@ void Game::drawRidingHud() {
     guide.step.progress = StepTimer::progress(stepTimer.elapsed(*seg, ride.time), guide.step.left);
   }
   hud.draw(stage->course, ride, stage->index, params.difficulty, ftp, note, &guide);
-  if (showFps) hud.framePanel(frameLines(frameStats.summary(GetMonitorRefreshRate(GetCurrentMonitor()))));
+  if (showFps) {
+    std::vector<std::string> lines = frameLines(frameStats.summary(GetMonitorRefreshRate(GetCurrentMonitor())));
+    if (std::string t = tempLine(temps); !t.empty()) lines.push_back(t);
+    hud.framePanel(lines);
+  }
   if (!ghost.empty()) drawGhostChip(hud, ghost, ride, stage->course, stageStart);
   if (confirmEnd) {
     float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());

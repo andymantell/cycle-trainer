@@ -48,6 +48,7 @@ add_library(trainer_core STATIC
   src/hud.cpp
   src/guidance.cpp
   src/frame_stats.cpp
+  src/temps.cpp
   src/gpu_timer.cpp
   src/msaa.cpp
   src/ride.cpp
@@ -136,6 +137,12 @@ target_link_libraries(frame_stats_test PRIVATE trainer_core)
 target_include_directories(frame_stats_test PRIVATE src)
 add_test(NAME frame_stats COMMAND frame_stats_test)
 
+# The panel's temperatures, from a made-up hwmon tree.
+add_executable(temps_test test/temps_test.cpp)
+target_link_libraries(temps_test PRIVATE trainer_core)
+target_include_directories(temps_test PRIVATE src)
+add_test(NAME temps COMMAND temps_test)
+
 add_executable(models_test test/models_test.cpp)
 target_include_directories(models_test PRIVATE src ${raylib_SOURCE_DIR}/src/external)
 target_link_libraries(models_test PRIVATE trainer_core)
@@ -181,6 +188,9 @@ add_test(NAME updater COMMAND updater_test)
 
 # The launcher's rollback, with stand-in game builds.
 add_test(NAME launcher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/launcher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/run.sh ${CMAKE_CURRENT_BINARY_DIR}/launcher_test.tmp)
+
+# The kiosk's NVIDIA clock and temperature fallback, against a stand-in /sys.
+add_test(NAME gpu_clock COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/gpu_clock_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/gpu-clock.sh ${CMAKE_CURRENT_BINARY_DIR}/gpu_clock_test.tmp)
 
 add_executable(ride_log_test test/ride_log_test.cpp)
 target_include_directories(ride_log_test PRIVATE src)

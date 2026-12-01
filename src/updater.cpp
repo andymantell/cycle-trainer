@@ -357,6 +357,11 @@ std::string Updater::error() const {
   return error_;
 }
 
+std::string versionLine(const std::string& running, const std::string& note) {
+  std::string line = parseVersion(running).valid ? "Version " + running : "Development build " + running;
+  return note.empty() ? line : line + "  \xC2\xB7  " + note;
+}
+
 std::string Updater::message() const {
   switch (state_.load()) {
     case State::Downloading: return "Downloading " + latest() + "...";

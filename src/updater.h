@@ -84,6 +84,11 @@ class Updater {
   std::thread t_;
 };
 
+// The line the menus show top left: "Version v1.2.0", or "Development
+// build dev-abc1234" for anything that isn't a release tag, then the
+// updater's note (message()) if it has one.
+std::string versionLine(const std::string& running, const std::string& note);
+
 // Whether to look again, `seconds` after the last look began: ten minutes
 // after one that failed (the wifi may have been slow to come up), six hours
 // after one that found nothing (the game may be left running for days).
