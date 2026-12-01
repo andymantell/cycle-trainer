@@ -6,6 +6,7 @@
 //           [--seed S] [--bike road|mtb] [--biome mixed|alpine|autumn|canyon|winter|coast|tuscany|moor|dunes|volcano|rainforest|savanna|fjord|provence|sakura|neon]
 //           [--view follow|overview|menu|results] [--camera diorama|chase|cockpit] [--zoom Z] [--size WxH]
 //   trainer --bench [secs]          ride a climb unattended and print frame times
+//   trainer --bench tour            the Graphics screen's benchmark: a tour of the heaviest places, timed
 //   trainer --windowed              a window instead of fullscreen
 //   trainer ... --quality low|medium|high  render quality for this run (the Graphics screen's is kept; --low is low)
 //   trainer ... --shading flat|smooth  the hills' shading for this run (the Graphics screen's is kept)

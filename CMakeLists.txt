@@ -84,6 +84,7 @@ add_executable(trainer
   src/sound.cpp
   src/sound_settings.cpp
   src/graphics.cpp
+  src/benchmark.cpp src/game_bench.cpp
   third_party/qrcodegen/qrcodegen.cpp)
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
@@ -296,6 +297,14 @@ target_include_directories(biomes_test PRIVATE src)
 target_link_libraries(biomes_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_definitions(biomes_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME biomes COMMAND biomes_test)
+
+# The benchmark tour: its sums, and that each leg's stage has what it's there to show (no window).
+add_executable(benchmark_test test/benchmark_test.cpp src/benchmark.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/course.cpp src/road.cpp
+               src/terrain.cpp src/landform.cpp src/scenery.cpp src/meshes.cpp src/biome.cpp src/workout.cpp src/paths.cpp src/profile.cpp)
+target_include_directories(benchmark_test PRIVATE src)
+target_link_libraries(benchmark_test PRIVATE raylib nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(benchmark_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME benchmark COMMAND benchmark_test)
 
 # A mountain bike's singletrack: narrow, winding, the woods right up to it (no window).
 add_executable(singletrack_test test/singletrack_test.cpp src/stage.cpp src/obstacle.cpp src/view.cpp src/camera.cpp src/course.cpp src/road.cpp src/terrain.cpp

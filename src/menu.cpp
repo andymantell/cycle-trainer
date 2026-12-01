@@ -62,6 +62,13 @@ MenuResult Menu::frame() {
     case Screen::Sound: soundScreen(); break;
     case Screen::Calibrate: calibrateScreen(); break;
     case Screen::Graphics: graphicsScreen(); break;
+    case Screen::Benchmark: benchmarkScreen(); break;
+  }
+  if (benchAsked_) {
+    benchAsked_ = false;
+    MenuResult r;
+    r.benchmark = true;
+    return r;
   }
   return {};
 }
@@ -534,7 +541,7 @@ void Menu::graphicsScreen() {
   float k = K(), W = float(GetScreenWidth());
   title("Graphics", "For this computer, whoever rides");
   Quality* quality_ = &graphics_->quality;
-  enum { Choice, Shading, Done, Count };
+  enum { Choice, Shading, Bench, Done, Count };
   if (pressed(KEY_DOWN) || pressed(KEY_TAB)) cursor_ = std::min(Count - 1, cursor_ + 1);
   if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
   int dir = (pressed(KEY_RIGHT) ? 1 : 0) - (pressed(KEY_LEFT) ? 1 : 0);
@@ -559,17 +566,79 @@ void Menu::graphicsScreen() {
       hud_.text(graphics_->smooth ? "Smooth, rolling land; trees and houses stay low-poly" : "Flat low-poly facets, as the game was made",
                 x + 24 * k, y + 52 * k, 22 * k, kSoft);
       hud_.text(graphics_->smooth ? "<  Smooth  >" : "<  Flat  >", x + 720 * k, y + 18 * k, 36 * k, kInk);
+    } else if (i == Bench) {
+      hud_.text("Benchmark", x + 24 * k, y + 12 * k, 34 * k, kInk);
+      hud_.text("A ride through the heaviest places, timing every frame: about " +
+                    std::to_string(int(std::lround(benchTourSeconds() / 60 + 0.5f))) + " minutes",
+                x + 24 * k, y + 52 * k, 22 * k, kSoft);
+      hud_.text("Enter: run", x + 720 * k, y + 18 * k, 36 * k, i == cursor_ ? kAccent : kSoft);
     } else {
       hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
     }
   }
   hud_.text("The picture behind changes as you choose; the trees and the hills from the next ride", W / 2,
             y0 + Count * rh + 8 * k, 22 * k, kSoft, 1);
-  hint("Left/Right: change   Up/Down: choose   Esc: done");
-  if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
+  hint("Left/Right: change   Up/Down: choose   Enter: run the benchmark   Esc: done");
+  if (IsKeyPressed(KEY_ENTER) && cursor_ == Bench) {
+    saveGraphicsSettings(graphicsDir_, *graphics_);
+    benchAsked_ = true;
+  } else if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_ENTER) && cursor_ == Done)) {
     saveGraphicsSettings(graphicsDir_, *graphics_);
     screen_ = Screen::Profiles;
     cursor_ = profiles_.last;
+  }
+}
+
+// The benchmark's results: each place, then the whole ride.
+void Menu::benchmarkScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  const BenchReport& r = bench_;
+  title("Benchmark", r.setup + (r.finished ? "" : "  \xC2\xB7  stopped part way"));
+  float cw = 1240 * k, rh = 50 * k, x = W / 2 - cw / 2, y0 = 240 * k;
+  size_t n = std::max<size_t>(r.legs.size(), 1);
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, float(n) * rh + 200 * k}, kCard);
+  // Columns: the place, its average fps, then average / 95th / worst frame times.
+  float cFps = x + 720 * k, cAvg = x + 880 * k, cP95 = x + 1030 * k, cWorst = x + 1220 * k;
+  hud_.text("fps", cFps, y0 - 6 * k, 22 * k, kSoft, -1);
+  hud_.text("average", cAvg, y0 - 6 * k, 22 * k, kSoft, -1);
+  hud_.text("95th", cP95, y0 - 6 * k, 22 * k, kSoft, -1);
+  hud_.text("worst frame", cWorst, y0 - 6 * k, 22 * k, kSoft, -1);
+  auto ms = [](float v) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%.1f ms", v);
+    return std::string(b);
+  };
+  int slow = r.slowest();
+  if (r.legs.empty()) hud_.text("Nothing timed", x + 24 * k, y0 + 26 * k, 30 * k, kSoft);
+  for (size_t i = 0; i < r.legs.size(); i++) {
+    const BenchStats& s = r.legs[i].stats;
+    float y = y0 + 26 * k + float(i) * rh;
+    Color col = int(i) == slow ? Color{196, 84, 40, 255} : kInk;
+    hud_.text(r.legs[i].name, x + 24 * k, y, 30 * k, col);
+    hud_.text(std::to_string(int(std::lround(s.fps))), cFps, y, 30 * k, col, -1);
+    hud_.text(ms(s.avgMs), cAvg, y, 30 * k, col, -1);
+    hud_.text(ms(s.p95Ms), cP95, y, 30 * k, col, -1);
+    hud_.text(ms(s.worstMs), cWorst, y, 30 * k, col, -1);
+  }
+  float y = y0 + 40 * k + float(n) * rh;
+  DrawRectangle(int(x), int(y), int(cw), std::max(1, int(2 * k)), {0, 0, 0, 40});
+  const BenchStats& a = r.all;
+  char big[96];
+  std::snprintf(big, sizeof big, "%.0f fps on average", a.fps);
+  hud_.text(a.frames ? big : "No frames timed", x + 24 * k, y + 20 * k, 48 * k, kAccent);
+  if (a.frames) {
+    char sub[200];
+    int m = std::snprintf(sub, sizeof sub, "%.1f ms a frame   \xC2\xB7   95th %.1f ms   \xC2\xB7   worst %.1f ms", a.avgMs, a.p95Ms, a.worstMs);
+    if (a.gpuMs >= 0) std::snprintf(sub + m, sizeof sub - size_t(m), "   \xC2\xB7   GPU %.1f ms", a.gpuMs);
+    hud_.text(sub, x + 24 * k, y + 84 * k, 26 * k, kSoft);
+    if (slow >= 0) hud_.text("Slowest: " + r.legs[size_t(slow)].name, x + cw - 24 * k, y + 32 * k, 26 * k, {196, 84, 40, 255}, -1);
+  }
+  hint("Enter: run it again   Esc: back to Graphics   Saved in benchmark.txt");
+  if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+    benchAsked_ = true;
+  } else if (IsKeyPressed(KEY_ESCAPE)) {
+    show(7);
+    cursor_ = 2;  // on Benchmark
   }
 }
 

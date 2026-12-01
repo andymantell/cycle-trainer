@@ -128,7 +128,8 @@ int Game::open(Clock::time_point t0) {
   if (!gpuTimer.init()) std::printf("No GPU timer queries: the frame panel shows CPU time only\n");
   frameStart = GetTime();
   tLoad = Clock::now();
-  if ((shotMode && args.view != "menu") || bench) startFromArgs();
+  if (bench && args.benchTour) startTour();
+  else if ((shotMode && args.view != "menu") || bench) startFromArgs();
   return -1;
 }
 
@@ -138,7 +139,7 @@ void Game::lookForUpdate() {
   lookedAt = GetTime();
 }
 
-void Game::startRide(const MenuResult& m) {
+void Game::startRide(const MenuResult& m, bool buildFirst) {
   const Profile& p = profiles.list[size_t(profiles.last)];
   params.mass = p.mass();
   young = p.young();
@@ -167,7 +168,7 @@ void Game::startRide(const MenuResult& m) {
   log.start(long(std::time(nullptr)), m.classic ? "Col des Marmottes" : rideName(m.spec), p.ftp);
   // Written to disk as it's ridden, in case the game never gets to end it
   // (see recoverRides).
-  if (!shotMode && !bench) {
+  if (!shotMode && !bench && !touring) {
     if (p.id.empty()) profiles.save();  // gives it an id for its ride folder
     log.journal(journalPath(profiles, p));
   }
@@ -204,7 +205,7 @@ void Game::startRide(const MenuResult& m) {
   ride.v = 4;
   fakeSeconds = 0;
   if (nextF.valid()) nextF.wait();
-  nextF = buildStageAsync(journey->nextCourse(), 0, gfx.treeDensity, graphics.smooth);
+  if (buildFirst) nextF = buildStageAsync(journey->nextCourse(), 0, gfx.treeDensity, graphics.smooth);
   tLoad = Clock::now();
   state = State::Loading;
   intro = 0;
