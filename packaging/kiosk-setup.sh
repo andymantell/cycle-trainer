@@ -73,8 +73,9 @@ log="$HOME/.cache/cycle-trainer-session.log"
 mkdir -p "$HOME/.cache"
 while :; do
   # X on this console (so logind counts the session as active and lets it
-  # at the screen, keyboard and sound), with no mouse pointer.
-  startx /usr/local/share/cycle-trainer/xinitrc -- :0 "vt${XDG_VTNR:-1}" -keeptty -nocursor >"$log" 2>&1
+  # at the screen, keyboard and sound). The mouse pointer shows: the game
+  # can be used with the mouse.
+  startx /usr/local/share/cycle-trainer/xinitrc -- :0 "vt${XDG_VTNR:-1}" -keeptty >"$log" 2>&1
   clear
   echo "Cycle trainer has closed."
   echo

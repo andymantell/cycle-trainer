@@ -39,7 +39,7 @@ none of it has run on the Dell itself. The list of things to check there is at t
 2. Linux logs the `rider` account in on the first console by itself, with
    no password and no login screen.
 3. That login starts a bare X server with the game full screen in it:
-   no desktop, no window manager, no mouse pointer, and the screen never
+   no desktop, no window manager, and the screen never
    blanks.
 4. The game updates itself from GitHub releases as it already does
    (`~/cycle-trainer/run.sh`, see the README).
