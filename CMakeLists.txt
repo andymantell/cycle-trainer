@@ -328,3 +328,9 @@ target_include_directories(camera_test PRIVATE src)
 target_link_libraries(camera_test PRIVATE trainer_core)
 target_compile_definitions(camera_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME camera COMMAND camera_test)
+
+# The rider leans into bends, by about the balancing angle (no window).
+add_executable(rider_lean_test test/rider_lean_test.cpp)
+target_include_directories(rider_lean_test PRIVATE src)
+target_link_libraries(rider_lean_test PRIVATE trainer_core)
+add_test(NAME rider_lean COMMAND rider_lean_test)
