@@ -220,6 +220,71 @@ struct Voice {
   }
 };
 
+// Plays a recording into a bus, looped or once, at a rate, with a gain that
+// glides to its target a block at a time (so fades never click).
+struct Player {
+  std::shared_ptr<const Recording> rec;
+  double pos = 0;
+  float rate = 1, gain = 0, target = 0, glide = 0.05f;
+  float gl = 1, gr = 1;
+  bool loop = false;
+  Bus bus = Amb;
+
+  void start(std::shared_ptr<const Recording> r, bool looped, double at, Bus b, float pan = 0) {
+    rec = std::move(r);
+    loop = looped;
+    pos = at;
+    bus = b;
+    float p = (std::clamp(pan, -1.0f, 1.0f) + 1) * kPi / 4;
+    gl = std::cos(p) * 1.41421f;
+    gr = std::sin(p) * 1.41421f;
+  }
+  bool busy() const { return rec && (gain > 1e-5f || target > 0); }
+  // Adds a block; false once a one-shot has played to its end.
+  bool render(float (*buses)[2][kBlock], int nf) {
+    float g0 = gain;
+    approach(gain, target, glide);
+    if (!rec) return false;
+    const auto& lr = rec->lr;
+    int n = rec->frames();
+    if (n < 2) return false;
+    if (g0 < 1e-5f && gain < 1e-5f) {  // silent: keep its place, skip the work
+      pos += rate * nf;
+      if (pos >= n) {
+        if (!loop) return false;
+        pos = std::fmod(pos, double(n));
+      }
+      return true;
+    }
+    float* L = buses[bus][0];
+    float* R = buses[bus][1];
+    constexpr float kS = 1.0f / 32768;
+    for (int i = 0; i < nf; i++) {
+      if (pos >= n) {
+        if (!loop) return false;
+        pos -= n;
+      }
+      int a = int(pos);
+      int b = a + 1 < n ? a + 1 : (loop ? 0 : a);
+      float f = float(pos - a);
+      float g = (g0 + (gain - g0) * (float(i) + 0.5f) / float(nf)) * kS;
+      float l = float(lr[size_t(2 * a)]) + float(lr[size_t(2 * b)] - lr[size_t(2 * a)]) * f;
+      float r = float(lr[size_t(2 * a + 1)]) + float(lr[size_t(2 * b + 1)] - lr[size_t(2 * a + 1)]) * f;
+      L[i] += l * g * gl;
+      R[i] += r * g * gr;
+      pos += rate;
+    }
+    return true;
+  }
+};
+
+// How loud each recording plays: the beds sit where the made-in-code beds
+// did; the cues a little above them.
+constexpr float kBedLevel = 0.5f;
+constexpr float kCrowdLevel = 0.9f;
+constexpr float kRoarLevel = 0.55f;
+constexpr float kGullLevel = 0.5f;
+
 // The continuous part of a biome.
 struct Bed {
   float wind, windHz, gusty, howl, howlHz, stream, waves, cicadas, crickets, leaves, echo;
@@ -272,7 +337,58 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::CarHorn, 15}, {Call::Siren, 50}, {Call::BoatHorn, 110}},  // Neon city
 };
 
+// With a recorded bed, only the callers that stand out from a field
+// recording still sound: bells and horns. The birds are in the recording.
+bool standsOut(Call c) {
+  return c == Call::Cowbells || c == Call::ChurchBell || c == Call::TempleBell || c == Call::BoatHorn ||
+         c == Call::CarHorn || c == Call::Siren;
+}
+
+// Cues that have a recording, and how loud.
+struct CueRec {
+  Rec rec;
+  float gain;
+};
+CueRec cueRec(Cue c) {
+  switch (c) {
+    case Cue::UiMove: return {Rec::UiMove, 0.25f};
+    case Cue::UiToggle: return {Rec::UiToggle, 0.25f};
+    case Cue::UiSelect: return {Rec::UiSelect, 0.22f};
+    case Cue::UiBack: return {Rec::UiBack, 0.22f};
+    case Cue::EffortStart: return {Rec::EffortStart, 0.35f};
+    case Cue::EffortEnd: return {Rec::EffortEnd, 0.3f};
+    case Cue::StageDone: return {Rec::StageDone, 0.3f};
+    case Cue::Obstacle: return {Rec::Obstacle, 0.45f};
+    default: return {Rec::Count, 0};
+  }
+}
+
 }  // namespace
+
+const char* recName(Rec r) {
+  static const char* const beds[kBedCount] = {"bed_alpine", "bed_autumn", "bed_canyon", "bed_winter", "bed_coast",
+                                              "bed_tuscany", "bed_moor", "bed_dunes", "bed_volcano", "bed_rainforest",
+                                              "bed_savanna", "bed_fjord", "bed_provence", "bed_sakura", "bed_neon"};
+  int i = int(r);
+  if (i >= 0 && i < kBedCount) return beds[i];
+  switch (r) {
+    case Rec::CrowdChatter: return "crowd_chatter";
+    case Rec::CrowdCheer: return "crowd_cheer";
+    case Rec::Cheer: return "cheer";
+    case Rec::Gull1: return "gull_1";
+    case Rec::Gull2: return "gull_2";
+    case Rec::Gull3: return "gull_3";
+    case Rec::UiMove: return "ui_move";
+    case Rec::UiToggle: return "ui_toggle";
+    case Rec::UiSelect: return "ui_select";
+    case Rec::UiBack: return "ui_back";
+    case Rec::EffortStart: return "effort_start";
+    case Rec::EffortEnd: return "effort_end";
+    case Rec::StageDone: return "stage_done";
+    case Rec::Obstacle: return "obstacle";
+    default: return "";
+  }
+}
 
 struct Engine::State {
   Rng rng;
@@ -306,6 +422,24 @@ struct Engine::State {
   float babbleEnv[4]{}, babbleTarget[4]{}, babbleNext[4]{};
   float clapEnv = 0, crowd = 0, boost = 0;
   float whistleNext = 1, shoutNext = 1, rattleNext = 1;
+
+  // Recordings, and what plays them.
+  std::array<std::shared_ptr<const Recording>, size_t(Rec::Count)> recs;
+  Player beds[2];          // [0] the biome's bed, [1] the last one fading out
+  float synthBed = 1;      // 1 the bed made in code, 0 a recording instead
+  Player chatter, cheering;
+  std::array<Player, 12> shots;
+  bool has(Rec r) const { return recs[size_t(r)] != nullptr; }
+  void play(Rec r, Bus b, float gain, float pan = 0, float rate = 1) {
+    if (!has(r)) return;
+    for (auto& p : shots)
+      if (!p.rec) {
+        p.start(recs[size_t(r)], false, 0, b, pan);
+        p.rate = rate;
+        p.gain = p.target = gain;
+        return;
+      }
+  }
 
   // Echo for canyon walls and the high mountains.
   std::vector<float> echoBuf[2] = {std::vector<float>(8192), std::vector<float>(8192)};
@@ -375,6 +509,12 @@ struct Engine::State {
 
   void call(Call c) {
     Rng& r = rng;
+    if (c == Call::Gull && has(Rec::Gull1)) {
+      Rec g = Rec(int(Rec::Gull1) + r.ri(0, 2));
+      play(has(g) ? g : Rec::Gull1, Amb, kGullLevel * r.r(0.4f, 1.0f), r.r(-0.8f, 0.8f), r.r(0.92f, 1.08f));
+      return;
+    }
+    if (synthBed < 0.5f && !standsOut(c)) return;
     switch (c) {
       case Call::Songbird: birdSong(2600, 4300, 4, 9, 0.04f, 0.11f, 0.03f, 0.12f, 5, 0.06f); break;
       case Call::Robin: birdSong(2000, 6000, 6, 12, 0.03f, 0.09f, 0.01f, 0.06f, 9, 0.05f, true); break;
@@ -726,6 +866,12 @@ struct Engine::State {
   }
 
   void cue(Cue c) {
+    CueRec cr = cueRec(c);
+    if (cr.rec != Rec::Count && has(cr.rec)) {
+      play(cr.rec, c == Cue::Obstacle ? BikeBus : Game, cr.gain);
+      return;
+    }
+    if (c == Cue::Summit) play(Rec::Cheer, Game, kRoarLevel);
     switch (c) {
       case Cue::UiMove: {
         Note n = blip(1320, 0, 0.01f, 0.10f);
@@ -961,6 +1107,11 @@ void Engine::cue(Cue c) {
   std::lock_guard<std::mutex> l(m_);
   if (pending_.size() < 64) pending_.push_back(c);
 }
+void Engine::setRecording(Rec r, std::shared_ptr<const Recording> rec) {
+  if (int(r) < 0 || r >= Rec::Count) return;
+  std::lock_guard<std::mutex> l(m_);
+  recs_.emplace_back(r, std::move(rec));
+}
 int Engine::voicesActive() const {
   int n = 0;
   for (auto& v : st_->voices) n += v.on;
@@ -975,6 +1126,8 @@ void Engine::render(float* lr, int frames) {
     S.sc = scene_;
     S.mix = mix_;
     cues.swap(pending_);
+    for (auto& [r, rec] : recs_) S.recs[size_t(r)] = std::move(rec);
+    recs_.clear();
   }
   for (Cue c : cues) S.cue(c);
   Rng& rng = S.rng;
@@ -994,7 +1147,22 @@ void Engine::render(float* lr, int frames) {
     float* bf = &S.bed.wind;
     const float* wf = &want.wind;
     for (int i = 0; i < int(sizeof(Bed) / sizeof(float)); i++) approach(bf[i], wf[i], 3.0f);  // a stage change crossfades
-    const Bed& bed = S.bed;
+
+    // A recorded bed, if there is one, crossfades in over the last and the
+    // one made in code fades out.
+    const auto& rec = S.recs[size_t(bedRec(b))];
+    if (rec && S.beds[0].rec != rec) {
+      S.beds[1] = S.beds[0];
+      S.beds[1].target = 0;
+      S.beds[0] = Player{};
+      S.beds[0].start(rec, true, double(rng.uni()) * rec->frames(), Amb);
+    }
+    if (S.beds[0].rec) S.beds[0].target = S.beds[0].rec == rec ? kBedLevel : 0.0f;
+    for (auto& p : S.beds) p.glide = 1.5f;
+    approach(S.synthBed, rec ? 0.0f : 1.0f, 1.5f);
+    Bed bed = S.bed;
+    for (float* level : {&bed.wind, &bed.howl, &bed.stream, &bed.waves, &bed.cicadas, &bed.crickets, &bed.leaves})
+      *level *= S.synthBed;
 
     const auto& callers = kCallers[size_t(b)];
     bool hearAmbient = !S.mix.muted && S.mix.ambient > 0 && S.mix.master > 0;  // no point making what can't be heard
@@ -1064,12 +1232,21 @@ void Engine::render(float* lr, int frames) {
         if ((S.babbleNext[i] -= kBlockDt) <= 0) S.babbleTarget[i] = rng.uni() * rng.uni(), S.babbleNext[i] = rng.r(0.08f, 0.2f);
         approach(S.babbleEnv[i], S.babbleTarget[i], 0.025f);
       }
+    bool recCrowd = S.has(Rec::CrowdChatter) && S.has(Rec::CrowdCheer);
+    if (recCrowd) {
+      for (auto [p, r] : {std::pair{&S.chatter, Rec::CrowdChatter}, std::pair{&S.cheering, Rec::CrowdCheer}})
+        if (p->rec != S.recs[size_t(r)]) p->start(S.recs[size_t(r)], true, double(rng.uni()) * S.recs[size_t(r)]->frames(), Game);
+      S.chatter.target = kCrowdLevel * babbleG / 0.45f;
+      S.cheering.target = kCrowdLevel * std::min(1.0f, cheer);
+      S.chatter.glide = S.cheering.glide = 0.4f;
+      babbleG = 0;
+    }
     if (cheer > 0.01f) {
-      if ((S.whistleNext -= kBlockDt) <= 0) S.crowdCall(0), S.whistleNext = rng.r(0.3f, 2.2f) / cheer;
-      if ((S.shoutNext -= kBlockDt) <= 0) S.crowdCall(1), S.shoutNext = rng.r(0.2f, 1.2f) / cheer;
+      if (!recCrowd && (S.whistleNext -= kBlockDt) <= 0) S.crowdCall(0), S.whistleNext = rng.r(0.3f, 2.2f) / cheer;
+      if (!recCrowd && (S.shoutNext -= kBlockDt) <= 0) S.crowdCall(1), S.shoutNext = rng.r(0.2f, 1.2f) / cheer;
       if (b == 0 && (S.rattleNext -= kBlockDt) <= 0) S.crowdCall(2), S.rattleNext = rng.r(0.8f, 3.0f) / cheer;
     }
-    float clapP = cheer * 14 * kDt;
+    float clapP = recCrowd ? 0.0f : cheer * 14 * kDt;
 
     // Levels.
     const Mix& mx = S.mix;
@@ -1089,6 +1266,11 @@ void Engine::render(float* lr, int frames) {
     float echoIn[2][kBlock] = {};
     for (auto& vc : S.voices)
       if (vc.on && !vc.render(rng, bus, echoIn)) vc.on = false;
+    for (Player* p : {&S.beds[0], &S.beds[1], &S.chatter, &S.cheering})
+      if (p->busy() && !p->render(bus, nf)) *p = Player{};
+    if (!S.beds[1].busy()) S.beds[1] = Player{};
+    for (auto& p : S.shots)
+      if (p.rec && !p.render(bus, nf)) p = Player{};
 
     float* aL = bus[Amb][0];
     float* aR = bus[Amb][1];

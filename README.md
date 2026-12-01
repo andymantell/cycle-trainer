@@ -56,9 +56,10 @@ to license or download.
   waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
   rider, and first person.
-- **Sound made in code.** Each biome's ambience, the bike (air, tyres,
-  chain, freewheel, gear shifts), countdown beeps into efforts, and a
-  roadside crowd and fanfare at a summit.
+- **Sound.** Each biome's ambience and the summit crowd from free field
+  recordings (CC0 and CC-BY, credited in `assets/sounds/CREDITS.md`); the
+  bike (air, tyres, chain, freewheel, gear shifts), countdown beeps into
+  efforts and the fanfare made in code.
 - **Guidance while you ride.** The power to hold and whether you're on it,
   3-second power with its zone, time left in this part and what's next, a
   cadence hint in ERG, and drink reminders.

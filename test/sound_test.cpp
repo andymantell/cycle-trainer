@@ -1,9 +1,11 @@
-// The sound engine, without a sound card: levels per biome, mute and the
-// volumes, the freewheel, gear shifts, interval cues, every cue, settings,
-// and what it costs a second.
+// The sound engine, without a sound card: the recordings (they load, loop
+// cleanly and match in loudness), levels per biome with and without them,
+// mute and the volumes, the freewheel, gear shifts, interval cues, every cue,
+// settings, and what it costs a second.
 //
 //   sound_test               run the checks
-//   sound_test --wav DIR     also write a WAV of each biome, bike and the cues to listen to
+//   sound_test --wav DIR     also write a WAV of each biome, bike and the cues to listen to,
+//                            as the game plays them (recordings where there are some)
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -15,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "paths.h"
+#include "sound.h"
 #include "sound_settings.h"
 #include "synth.h"
 
@@ -53,6 +57,14 @@ static Stats stats(const std::vector<float>& b, size_t from = 0) {
   return s;
 }
 
+// The recordings in assets/sounds, loaded once and given to an engine.
+static std::vector<std::shared_ptr<const Recording>> recs;
+static Engine& withRecs(Engine& e) {
+  for (size_t i = 0; i < recs.size(); i++)
+    if (recs[i]) e.setRecording(Rec(i), recs[i]);
+  return e;
+}
+
 static void writeWav(const std::string& path, const std::vector<float>& lr) {
   std::ofstream f(path, std::ios::binary);
   auto u32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), 4); };
@@ -70,20 +82,89 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--wav" && i + 1 < argc) wavDir = argv[++i];
   if (!wavDir.empty()) std::filesystem::create_directories(wavDir);
 
-  // Each biome on its own, from the menus (no bike): audible, never clipping.
-  for (int b = 0; b < kBiomeNameCount; b++) {
-    Engine e(100 + b);
+  // The recordings: every one there, at the engine's rate, the beds long
+  // enough to loop without it showing, and running on from their end into
+  // their start without a click.
+  {
+    std::string dir = dataRoot() + "/assets/sounds";
+    CHECK(sound::loadRecording(dir + "/no_such_sound.ogg") == nullptr);
+    for (int i = 0; i < int(Rec::Count); i++) {
+      auto r = sound::loadRecording(dir + "/" + recName(Rec(i)) + ".ogg");
+      if (!r) std::printf("FAIL missing recording %s\n", recName(Rec(i))), failures++;
+      recs.push_back(r);
+    }
+    Engine e(1);
+    CHECK(sound::loadRecordings(e, dir) == int(Rec::Count));
+    CHECK(kBedCount == kBiomeNameCount);
+    std::vector<double> bedRms;
+    for (int b = 0; b < kBedCount; b++) {
+      auto& r = recs[size_t(b)];
+      if (!r) continue;
+      CHECK(r->frames() >= 30 * kRate);
+      // Loudness, roughly as an ear hears it: rumble under 300 Hz counts for little.
+      double sum = 0, step = 0, low[2] = {0, 0};
+      const double a = 1 - std::exp(-2 * 3.14159265 * 300 / kRate);
+      for (size_t i = 0; i < r->lr.size(); i++) {
+        double x = r->lr[i], &lp = low[i & 1];
+        lp += a * (x - lp);
+        sum += (x - lp) * (x - lp);
+      }
+      for (size_t i = 2; i < r->lr.size(); i++) step += std::abs(r->lr[i] - r->lr[i - 2]);
+      step /= double(r->lr.size() - 2);
+      size_t n = r->lr.size();
+      double seam = 0.5 * (std::abs(r->lr[0] - r->lr[n - 2]) + std::abs(r->lr[1] - r->lr[n - 1]));
+      double rms = std::sqrt(sum / double(n)) / 32768;
+      bedRms.push_back(rms);
+      std::printf("%-8s recording level %.4f, loop seam %.0f (a typical step %.0f)\n", kBiomeNames[b], rms, seam, step);
+      CHECK(seam < 8 * step);
+    }
+    // Levelled to the same loudness when they were made: within 4 dB.
+    if (!bedRms.empty()) {
+      auto [lo, hi] = std::minmax_element(bedRms.begin(), bedRms.end());
+      std::printf("beds: level %.4f to %.4f\n", *lo, *hi);
+      CHECK(*hi / *lo < 1.6);
+    }
+  }
+
+  // Each biome on its own, from the menus (no bike): audible, never clipping,
+  // made in code and from the recordings, which sit at about the same level.
+  for (bool recorded : {false, true}) {
+    double sum = 0;
+    for (int b = 0; b < kBiomeNameCount; b++) {
+      Engine e(100 + b);
+      if (recorded) withRecs(e);
+      Scene sc;
+      sc.biome = b;
+      e.setScene(sc);
+      auto buf = renderSecs(e, 30);
+      Stats s = stats(buf, size_t(kRate) * 2 * 4);  // past the fade in
+      std::printf("%-8s ambient %s rms %.4f peak %.3f\n", kBiomeNames[b], recorded ? "recorded" : "in code ", s.rms, double(s.peak));
+      CHECK(s.finite);
+      CHECK(s.peak < 0.95f);
+      CHECK(s.rms > 0.004);
+      CHECK(s.rms < 0.2);
+      sum += s.rms;
+      if (recorded && !wavDir.empty()) writeWav(wavDir + "/ambient_" + kBiomeNames[b] + ".wav", buf);
+    }
+    std::printf("ambient %s: mean rms %.4f\n", recorded ? "recorded" : "in code", sum / kBiomeNameCount);
+    CHECK(sum / kBiomeNameCount > 0.015 && sum / kBiomeNameCount < 0.05);
+  }
+
+  // A recording arriving mid-stage fades in over the bed made in code; taking
+  // it away fades the made-in-code bed back.
+  {
+    Engine e(12);
     Scene sc;
-    sc.biome = b;
+    sc.biome = 14;
     e.setScene(sc);
-    auto buf = renderSecs(e, 30);
-    Stats s = stats(buf, size_t(kRate) * 2 * 3);  // past the fade in
-    std::printf("%-8s ambient rms %.4f peak %.3f\n", kBiomeNames[b], s.rms, double(s.peak));
-    CHECK(s.finite);
-    CHECK(s.peak < 0.95f);
-    CHECK(s.rms > 0.004);
-    CHECK(s.rms < 0.2);
-    if (!wavDir.empty()) writeWav(wavDir + "/ambient_" + kBiomeNames[b] + ".wav", buf);
+    renderSecs(e, 3);
+    e.setRecording(bedRec(14), recs[size_t(bedRec(14))]);
+    auto buf = renderSecs(e, 0.1f);
+    CHECK(stats(buf).rms > 0.004);  // no gap
+    renderSecs(e, 8);
+    e.setRecording(bedRec(14), nullptr);
+    buf = renderSecs(e, 8);
+    CHECK(stats(buf, buf.size() / 2).rms > 0.004);
   }
 
   // The same seed makes the same sound.
@@ -247,6 +328,7 @@ int main(int argc, char** argv) {
   // Every cue sounds, stays in range, and its voices end.
   {
     Engine e(9);
+    withRecs(e);
     Scene sc;
     e.setScene(sc);
     Mix m;
@@ -272,6 +354,7 @@ int main(int argc, char** argv) {
   {
     auto crowdRms = [&](float crowd, const char* wav) {
       Engine e(4);
+      withRecs(e);
       Scene sc;
       sc.biome = 0, sc.riding = true, sc.speed = 3, sc.cadence = 80, sc.power = 260, sc.crowd = crowd;
       e.setScene(sc);
@@ -290,6 +373,7 @@ int main(int argc, char** argv) {
   // A biome change crossfades rather than cutting.
   {
     Engine e(6);
+    withRecs(e);
     Scene sc;
     sc.biome = 4;
     e.setScene(sc);
@@ -303,6 +387,7 @@ int main(int argc, char** argv) {
   // Cost: a minute of the busiest scene (the moor, mountain bike, crowd).
   {
     Engine e(8);
+    withRecs(e);
     Scene sc;
     sc.biome = 6, sc.riding = true, sc.mtb = true, sc.speed = 8, sc.cadence = 85, sc.power = 280, sc.crowd = 1;
     e.setScene(sc);
