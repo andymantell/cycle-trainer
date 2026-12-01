@@ -63,7 +63,7 @@ add_library(trainer_core STATIC
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
-  src/menu.cpp src/menu_news.cpp src/whats_new.cpp
+  src/menu.cpp src/menu_news.cpp src/whats_new.cpp src/power.cpp
   src/ride_log.cpp
   src/ride_keep.cpp
   src/suggest.cpp
@@ -120,6 +120,11 @@ target_compile_definitions(workout_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY
 add_test(NAME workout COMMAND workout_test)
 
 # The models in assets/models, read with raylib's copy of cgltf (no window).
+add_executable(power_test test/power_test.cpp)
+target_include_directories(power_test PRIVATE src)
+target_link_libraries(power_test PRIVATE trainer_core)
+add_test(NAME power COMMAND power_test)
+
 add_executable(guidance_test test/guidance_test.cpp)
 target_include_directories(guidance_test PRIVATE src)
 target_link_libraries(guidance_test PRIVATE trainer_core)

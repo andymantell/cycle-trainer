@@ -66,6 +66,7 @@ MenuResult Menu::frame() {
     case Screen::Graphics: graphicsScreen(); break;
     case Screen::Benchmark: benchmarkScreen(); break;
     case Screen::WhatsNew: whatsNewScreen(); break;
+    case Screen::Power: powerScreen(); break;
   }
   if (benchAsked_) {
     benchAsked_ = false;
@@ -713,6 +714,46 @@ void Menu::calibrateScreen() {
   }
 }
 
+// Shut down, restart or close the game (the kiosk only: setPower). Nothing
+// is mid-ride here, and profiles and settings are saved as they change, so
+// the game can close straight away; main then asks logind.
+void Menu::powerScreen() {
+  float k = K(), W = float(GetScreenWidth());
+  title("Switch off?", "Everything is saved");
+  struct Row {
+    const char* name;
+    const char* sub;
+  };
+  const Row rows[] = {{"Shut down", "Turn the laptop off"},
+                      {"Restart", "Turn it off and on again"},
+                      {"Close the game", "Leave it on, at the text screen"}};
+  const int n = 3;
+  if (pressed(KEY_DOWN)) cursor_ = std::min(n - 1, cursor_ + 1);
+  if (pressed(KEY_UP)) cursor_ = std::max(0, cursor_ - 1);
+  float cw = 760 * k, ch = 104 * k, x = W / 2 - cw / 2, y0 = 250 * k;
+  Vector2 mouse = GetMousePosition();
+  bool click = false;
+  for (int i = 0; i < n; i++) {
+    Rectangle r{x, y0 + i * (ch + 18 * k), cw, ch};
+    bool hover = CheckCollisionPointRec(mouse, r);
+    if (hover && (GetMouseDelta().x != 0 || GetMouseDelta().y != 0)) cursor_ = i;
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, click = true;
+    bool on = i == cursor_;
+    hud_.panel(r, on ? kCardOn : kCard);
+    if (on) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
+    hud_.text(rows[i].name, r.x + 36 * k, r.y + 14 * k, 44 * k, i == 0 ? kAccent : kInk);
+    hud_.text(rows[i].sub, r.x + 36 * k, r.y + 64 * k, 24 * k, kSoft);
+  }
+  hint("Enter: choose   Esc: back");
+  if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || click) {
+    power = cursor_ == 0 ? PowerAction::ShutDown : cursor_ == 1 ? PowerAction::Restart : PowerAction::None;
+    quit = true;
+  } else if (IsKeyPressed(KEY_ESCAPE)) {
+    screen_ = Screen::Profiles;
+    cursor_ = powerBack_;
+  }
+}
+
 void Menu::profilesScreen() {
   auto& list = profiles_.list;
   float k = K(), W = float(GetScreenWidth());
@@ -756,11 +797,23 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   W: what's new   Delete: remove   Esc: quit");
+  else hint(std::string("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   W: what's new   Delete: remove   ") +
+            (powerOffered_ ? "Esc: switch off" : "Esc: quit"));
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
-  if (IsKeyPressed(KEY_ESCAPE)) quit = true;
+  if (IsKeyPressed(KEY_ESCAPE)) {
+    if (!powerOffered_) {
+      quit = true;
+    } else {
+      // In the kiosk, closing the game leaves a text console: ask first,
+      // and offer to switch the laptop off instead.
+      powerBack_ = cursor_;
+      screen_ = Screen::Power;
+      cursor_ = 0;
+      return;
+    }
+  }
   if ((IsKeyPressed(KEY_ENTER) || click) && cursor_ < n) {
     profiles_.last = cursor_;
     profiles_.save();

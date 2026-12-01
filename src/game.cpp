@@ -112,6 +112,7 @@ int Game::open(Clock::time_point t0) {
   menu.setSound(&mix, profiles.dir());
   menu.setGraphics(&graphics, profiles.dir());
   menu.setTrainer(hub.get());
+  menu.setPower(!shotMode && !bench ? powerOffered() : std::getenv("TRAINER_POWER") != nullptr);
   menu.show(args.screen);
   // Every release's notes, carried with the build (whats_new.h). The first
   // time a new version starts, its notes open by themselves.
