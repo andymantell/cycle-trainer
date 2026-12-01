@@ -41,6 +41,12 @@ constexpr float kDioramaFov = 18;
 constexpr float kChaseFov = 55;
 constexpr float kCockpitFov = 68;
 
+// First person looks the way the bike is going, turned into the bend over
+// the next few metres, but never more than this far off the bike's line
+// (degrees), however tight the switchback.
+constexpr float kCockpitLookAhead = 8;  // metres
+constexpr float kCockpitTurnIn = 30;
+
 // Where a camera on the road wants to be at this moment: the eye, what it
 // looks at, and its lens.
 struct CamShot {

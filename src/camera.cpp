@@ -18,10 +18,21 @@ CamShot roadShot(CamMode m, const Road& road, float s, Vector3 riderPos, float z
   };
   CamShot c;
   if (m == CamMode::Cockpit) {
-    // The rider's eyes: over the bars, looking down the road ahead (which
-    // also tips the view up the climbs and down the descents).
+    // The rider's eyes: over the bars, looking the way the bike is going,
+    // turned a little into the bend just ahead. Not at a point far down the
+    // road: round a singletrack switchback that is off to the side, or
+    // behind. The height of the road further on still tips the view up the
+    // climbs and down the descents.
     c.eye = Vector3Add(riderPos, Vector3Add(Vector3Scale(rp.forward, 0.35f), {0, 1.45f, 0}));
-    c.target = onRoad(s + 30, 1.1f);
+    Vector3 ahead{};
+    for (int k = 1; k <= int(kCockpitLookAhead); k++) ahead = Vector3Add(ahead, road.at(s + k).forward);
+    ahead.y = 0;
+    Vector3 dir = Vector3Length(ahead) > 1e-3f ? Vector3Normalize(ahead) : rp.forward;
+    float turn = std::atan2(Vector3DotProduct(dir, rp.right), Vector3DotProduct(dir, rp.forward));
+    turn = std::clamp(turn, -kCockpitTurnIn * DEG2RAD, kCockpitTurnIn * DEG2RAD);
+    dir = Vector3Add(Vector3Scale(rp.forward, std::cos(turn)), Vector3Scale(rp.right, std::sin(turn)));
+    c.target = Vector3Add(c.eye, Vector3Scale(dir, 30));
+    c.target.y = onRoad(s + 30, 1.1f).y;
     c.fovy = kCockpitFov;
   } else {
     // A few bike lengths back, a little above the rider's head, looking
@@ -42,10 +53,19 @@ void RoadRig::follow(const CamShot& want, CamMode m, float dt) {
     return;
   }
   // First person is the rider's head: it goes where the bike goes.
-  float eyeRate = m == CamMode::Cockpit ? 1.0f : 1 - std::exp(-dt * 6.0f);
+  float eyeRate = 1 - std::exp(-dt * 6.0f);
   float lookRate = 1 - std::exp(-dt * (m == CamMode::Cockpit ? 5.0f : 4.0f));
-  shot.eye = Vector3Lerp(shot.eye, want.eye, eyeRate);
-  shot.target = Vector3Lerp(shot.target, want.target, lookRate);
+  if (m == CamMode::Cockpit) {
+    // Turn the head, not chase a point: ease the direction it looks in.
+    // (Easing the point itself lags behind the bike, and round a tight
+    // bend swings the view across.)
+    Vector3 look = Vector3Lerp(Vector3Subtract(shot.target, shot.eye), Vector3Subtract(want.target, want.eye), lookRate);
+    shot.eye = want.eye;
+    shot.target = Vector3Add(want.eye, look);
+  } else {
+    shot.eye = Vector3Lerp(shot.eye, want.eye, eyeRate);
+    shot.target = Vector3Lerp(shot.target, want.target, lookRate);
+  }
   shot.fovy = want.fovy;
 }
 
