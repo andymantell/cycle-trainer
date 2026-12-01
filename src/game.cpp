@@ -114,6 +114,16 @@ int Game::open(Clock::time_point t0) {
   menu.setGraphics(&graphics, profiles.dir());
   menu.setTrainer(hub.get());
   menu.show(args.screen);
+  // Every release's notes, carried with the build (whats_new.h). The first
+  // time a new version starts, its notes open by themselves.
+  std::vector<news::Version> notes = news::loadChangelog(dataRoot() + "/changelog.json", trainerVersion());
+  bool fresh = !shotMode && !bench && args.screen == 0 &&
+               news::showAtStart(trainerVersion(), news::loadSeen(profiles.dir()), notes);
+  menu.setNews(std::move(notes));
+  if (fresh) {
+    menu.show(9);
+    news::saveSeen(profiles.dir(), trainerVersion());
+  }
   if (!bench && (!shotMode || args.view == "menu" || args.view == "results")) {
     // The ride behind the menus: a random biome and bike (for a --shot,
     // --biome and --bike say which).

@@ -85,7 +85,9 @@ to license or download.
   FTMS, older Wahoo KICKRs over Wahoo's own protocol, heart rate through
   the Hub or from a strap, and a spin-down calibration.
 - **Updates itself** from this repository's GitHub releases, and rolls back
-  a new version that fails to start.
+  a new version that fails to start. After an update, **What's new** says
+  what changed, in plain words; **W** on the profiles screen shows the
+  notes for every version.
 
 ## Installing on the laptop
 
@@ -123,6 +125,9 @@ so in the top left, and the new version starts the next time the game
 does, or straight away with **F5**. If a new version fails within 30
 seconds of its first start, `run.sh` goes back to the previous one and
 doesn't fetch that version again. `--no-update` skips the check.
+The first time a new version starts, its notes (the GitHub release's own
+text, carried with the build) open by themselves; **W** on the profiles
+screen shows them again, and those of every version before.
 
 ## Your first ride
 
@@ -171,7 +176,7 @@ wheel zooms the camera.
 
 | Screen | Keys |
 |---|---|
-| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, G graphics, C calibrate the trainer, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
+| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, G graphics, C calibrate the trainer, W what's new, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
 | Editing a profile | Up/Down (or Tab) field, Left/Right change a choice, Enter save, Esc cancel. On FTP, E uses the FTP your rides suggest. On Strava, Enter connects; once connected, Space turns uploads on or off and D disconnects |
 | Choosing a ride | Left/Right card (or setting), Up/Down settings, T today's ride, Enter start, Esc back |
 | Rides and history | Tab or Right next tab (Weeks, Rides, Bests, Stickers), Left previous, Up/Down scroll, Esc or R back |
@@ -699,11 +704,20 @@ models, the sound, the trainer protocol, and a map of the source) is in
 
 ## Making a release
 
-On GitHub: **Releases › Draft a new release**, create a new tag such as
-`v1.2.0` on `main`, and **Publish release**. The Release workflow
-(`.github/workflows/release.yml`) builds that tag, runs the tests, and
-attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256`, which
-takes a couple of minutes. Installed games pick it up at their next check.
+On GitHub: **Releases**, open the draft at the top, **Edit**, and
+**Publish release**. The draft is kept by the Release notes workflow
+(`.github/workflows/notes-draft.yml`, `tools/draft_notes.py`): each pull
+request merged to `main` adds a line to it, from the words under its
+**What's new** heading (or its title if it has none; "None" leaves it
+out). Read the notes over before publishing, since they're what the
+game's What's new screen shows, and edit them freely: a line is only
+ever added once. The draft's tag is the next minor version (`v0.3.0`
+after `v0.2.0`); change it for a bug-fix release.
+
+Publishing starts the Release workflow (`.github/workflows/release.yml`):
+it builds that tag, runs the tests, packs every release's notes with it
+(`tools/changelog.sh`), and attaches `cycle-trainer-linux-x86_64.tar.gz`
+and its `.sha256`, which takes a couple of minutes. Installed games pick it up at their next check.
 Tags must be `vMAJOR.MINOR.PATCH` and only go up; pre-releases are
 skipped.
 
