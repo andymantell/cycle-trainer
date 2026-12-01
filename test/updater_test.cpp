@@ -167,6 +167,10 @@ int main() {
       CHECK(u.state() == Updater::State::UpToDate);
     }
     // When to look again.
+    CHECK(versionLine("v0.2.0", "") == "Version v0.2.0");
+    CHECK(versionLine("dev-abc1234", "") == "Development build dev-abc1234");
+    CHECK(versionLine("dev", "") == "Development build dev");
+    CHECK(versionLine("v0.2.0", "v0.3.0 is out") == "Version v0.2.0  \xC2\xB7  v0.3.0 is out");
     CHECK(!checkAgain(Updater::State::Failed, 599) && checkAgain(Updater::State::Failed, 600));
     CHECK(!checkAgain(Updater::State::UpToDate, 3600) && checkAgain(Updater::State::UpToDate, 6 * 3600));
     CHECK(!checkAgain(Updater::State::Checking, 1e9) && !checkAgain(Updater::State::Downloading, 1e9));
