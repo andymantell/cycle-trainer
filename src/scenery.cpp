@@ -377,9 +377,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             if (!t.inside(px, pz, 4) || !clear(px, pz, 4) || t.roadDistAt(px, pz) > reach || !flat(px, pz, 0.9f)) continue;
             Vector3 p = ground(px, pz);
             if (p.y < t.waterY + 1) continue;
-            // (Lavender in full only close by: there's a lot of it.)
-            bool plain = crop == 4 && t.roadDistAt(px, pz) > hw + 24;
-            put(plain ? std::string(model) + "_far" : model, place({p.x, p.y - 0.05f, p.z}, alongYaw(rowDir)), p);
+            // (Lavender bush by bush only close by: there's a lot of it.)
+            bool plain = crop == 4 && t.roadDistAt(px, pz) > hw + 16;
+            put(plain ? std::string(model) + "_far" : model, layAlong(t, {p.x, p.y - 0.05f, p.z}, rowDir, 3.2f, 0.5f), p);
           }
       };
       rows("lavender", 4, 2.5f, 60);
@@ -1080,6 +1080,28 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
     }
 }
 }  // namespace
+
+// A long low model (a row of a crop: +X along it) laid on sloping ground:
+// turned along dir and tipped to the land's fall along its length (half
+// of it is `half` metres) and across its width, so neither end is left in
+// the air or under the ground.
+Matrix layAlong(const Terrain& t, Vector3 p, Vector3 dir, float half, float halfWidth) {
+  Vector3 side{-dir.z, 0, dir.x};
+  auto at = [&](Vector3 d, float k) { return Vector3{p.x + d.x * k, t.heightAt(p.x + d.x * k, p.z + d.z * k), p.z + d.z * k}; };
+  Vector3 a = at(dir, half), b = at(dir, -half);
+  Vector3 x = Vector3Normalize(Vector3Subtract(a, b));
+  Vector3 z = Vector3Normalize(Vector3Subtract(at(side, halfWidth), at(side, -halfWidth)));
+  Vector3 y = Vector3Normalize(Vector3CrossProduct(z, x));
+  z = Vector3CrossProduct(x, y);
+  // Between the ends' height and the middle's, where the land bends.
+  float lift = ((a.y + b.y) / 2 - t.heightAt(p.x, p.z)) / 2;
+  Matrix m = MatrixIdentity();
+  m.m0 = x.x, m.m1 = x.y, m.m2 = x.z;
+  m.m4 = y.x, m.m5 = y.y, m.m6 = y.z;
+  m.m8 = z.x, m.m9 = z.y, m.m10 = z.z;
+  m.m12 = p.x, m.m13 = p.y + lift, m.m14 = p.z;
+  return m;
+}
 
 void Scenery::upload() {
   UploadQueue q;
