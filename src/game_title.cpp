@@ -36,7 +36,9 @@ void Game::titleRide() {
       backdropNext = std::move(built);
     }
   }
-  if (!backdrop || state == State::Riding) return;
+  // Not during the benchmark either: its loading screens are brief, and
+  // the title ride's building and uploading would only get in its way.
+  if (!backdrop || state == State::Riding || touring) return;
   backdrop->uploadSome(kUploadBudget);
   if (!titleModelLoaded || titleModelBike != titlePick.bike) {
     if (titleModelLoaded) titleModel.unload();

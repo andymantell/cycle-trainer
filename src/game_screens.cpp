@@ -11,11 +11,13 @@ void Game::drawScreens() {
   else if (state == State::Loading) drawLoading();
   else if (state == State::Results) drawResults();
   else if (blend > 0.5f) drawRidingHud();
+  if (touring) drawTourBanner();
 }
 
 void Game::drawMenu() {
   MenuResult m = menu.frame();
-  if (m.start) startRide(m);
+  if (m.benchmark) startTour();
+  else if (m.start) startRide(m);
   float k = GetScreenHeight() / 1080.0f;
   // Look again now and then: only here, never during a ride.
   if (lookForUpdates && update::checkAgain(updater.state(), GetTime() - lookedAt)) lookForUpdate();

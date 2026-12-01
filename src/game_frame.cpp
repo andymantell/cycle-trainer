@@ -42,7 +42,7 @@ void drawPointer() {
 }  // namespace
 
 bool Game::frame() {
-  timing = (showFps || bench) && state == State::Riding;
+  timing = (showFps || bench || touring) && state == State::Riding;
   dt = shotMode ? 1.0f / 60 : std::min(GetFrameTime(), 0.05f);
   State frameState = state;  // for the menu sounds: not the key that ended a ride
   clock += dt;
@@ -59,11 +59,12 @@ bool Game::frame() {
   }
   titleRide();
 
-  if (state == State::Loading && nextF.valid() &&
+  if (state == State::Loading && touring) tourLoading();
+  else if (state == State::Loading && nextF.valid() &&
       (shotMode || bench || nextF.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
     firstStageReady();
 
-  if (state == State::Riding) rideKeys();
+  if (state == State::Riding && !touring) rideKeys();
   if (state == State::Riding) rideOn();
 
   placeCamera();
@@ -82,7 +83,8 @@ bool Game::frame() {
   EndDrawing();
   frames++;
   timeFrame(cpuEnd);
-  if (bench && state == State::Riding) {
+  if (touring && state == State::Riding && !tourFrame()) return false;
+  if (bench && !touring && state == State::Riding) {
     if (frameMs.empty()) gDrawn[0] = gDrawn[1] = drawnBefore[0] = drawnBefore[1] = 0;
     frameMs.push_back(GetFrameTime() * 1000);
     if (gpuTimer.lastMs() >= 0) gpuMs.push_back(gpuTimer.lastMs());

@@ -416,6 +416,21 @@ It is the same number of triangles, so it costs no frame rate, only a
 little more memory (about 8 MB a stage) and build time. It changes from the
 next stage built; `--shading flat|smooth` overrides it for one run.
 
+**Benchmark** rides a tour of the heaviest places the game draws, about
+three minutes unattended, and times every frame: the summit crowd on an
+alpine col, the rainforest canopy, the neon city at night, a canyon gorge,
+a Provence hill village, mountain bike singletrack through the autumn woods
+with things to ride over, a timber trail bridge, a fjord corniche from the
+rider's eyes, a cherry blossom village, and a volcanic island zoomed right
+out. Each place is a stage of its own with a fixed seed, so runs compare;
+the next one is built while the last is ridden, as on a real ride. It runs
+with vsync off, so a faster setting shows as more frames. The results show
+each place's frame rate, average, 95th percentile and worst frame (the
+slowest place picked out), and the whole tour's, with the GPU's time a
+frame; each run is added to `benchmark.txt` beside the profiles. Esc stops
+it part way. `--bench tour` runs the same tour from the command line and
+prints the results.
+
 ## Training: FTP, load and suggestions
 
 **FTP.** Every target power is a share of the profile's FTP. Two things set
@@ -606,6 +621,7 @@ without the game's window and saves what it prints in
 ~/cycle-trainer/current/trainer --ble-test E0:11:22:33:44:55   # one trainer, by address
 ~/cycle-trainer/current/trainer --hr-test           # 30 s of readings from a heart rate strap
 ~/cycle-trainer/current/trainer --bench 60          # ride a climb unattended for 60 s, print frame times and triangles drawn
+~/cycle-trainer/current/trainer --bench tour        # the Graphics screen's benchmark: a tour of the heaviest places, timed
 ~/cycle-trainer/current/trainer --version
 ```
 
@@ -614,7 +630,7 @@ without the game's window and saves what it prints in
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
 | The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
 | No heart rate | `--ble-test` prints any heart rate the Hub passes on and which way it came, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
-| Low frame rate | **G** on the profiles screen and Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera diorama` or `--camera cockpit`, or `--biome coast` and so on, to compare |
+| Low frame rate | **G** on the profiles screen, run the Benchmark to see which places are slow, and try Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera diorama` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
 | Sound problems | `--no-sound` leaves the sound card alone |
 | No internet, or don't want updates | `--no-update` |
@@ -644,6 +660,7 @@ CMake downloads raylib and nlohmann/json itself. The game's options:
 --no-sound        leave the sound card alone
 --no-update       don't check GitHub for a new release
 --bench [SECS]    ride a climb unattended (30 s by default), print frame times and triangles drawn
+--bench tour      the benchmark's tour of the heaviest places (as on the Graphics screen), print each place's frame times
 --version         print the version
 --ble-scan [SECS], --ble-test [ADDR], --hr-test    the Bluetooth checks above
 ```
