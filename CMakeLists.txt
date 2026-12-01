@@ -183,6 +183,9 @@ add_test(NAME updater COMMAND updater_test)
 # The launcher's rollback, with stand-in game builds.
 add_test(NAME launcher COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/launcher_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/run.sh ${CMAKE_CURRENT_BINARY_DIR}/launcher_test.tmp)
 
+# The kiosk's NVIDIA clock and temperature fallback, against a stand-in /sys.
+add_test(NAME gpu_clock COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test/gpu_clock_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/packaging/gpu-clock.sh ${CMAKE_CURRENT_BINARY_DIR}/gpu_clock_test.tmp)
+
 add_executable(ride_log_test test/ride_log_test.cpp src/ride_log.cpp src/ride.cpp src/course.cpp src/profile.cpp)
 target_include_directories(ride_log_test PRIVATE src)
 target_link_libraries(ride_log_test PRIVATE raylib nlohmann_json::nlohmann_json)

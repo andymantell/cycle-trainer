@@ -37,6 +37,17 @@ if [ "${1:-}" = --inside ]; then
   if id -nG rider | grep -qw sudo; then echo "FAIL: the rider can use sudo"; exit 1; fi
   test -f /etc/apt/apt.conf.d/20auto-upgrades
   unattended-upgrade --dry-run
+  test "$(cat /etc/cycle-trainer/gpu)" = intel
+
+  step "KIOSK_GPU=nvidia, then back to intel"
+  KIOSK_GPU=nvidia KIOSK_SKIP_GAME=1 sh /src/packaging/kiosk-setup.sh rider > /dev/null
+  grep -q DRI_PRIME /usr/local/share/cycle-trainer/xinitrc
+  systemctl is-enabled cycle-trainer-gpu-clock.service
+  test -x /usr/local/sbin/cycle-trainer-gpu-clock
+  KIOSK_SKIP_GAME=1 sh /src/packaging/kiosk-setup.sh rider > /dev/null   # the choice stays
+  test "$(cat /etc/cycle-trainer/gpu)" = nvidia
+  KIOSK_GPU=intel KIOSK_SKIP_GAME=1 sh /src/packaging/kiosk-setup.sh rider > /dev/null
+  test ! -e /etc/systemd/system/cycle-trainer-gpu-clock.service
 
   home=/home/rider/cycle-trainer
   if [ "$skip" = 1 ]; then
