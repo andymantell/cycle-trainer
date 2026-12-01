@@ -18,6 +18,7 @@
 #include "results.h"
 #include "rewards.h"
 #include "graphics.h"
+#include "legible.h"
 #include "sound_settings.h"
 #include "strava.h"
 #include "strava_login.h"
@@ -30,8 +31,9 @@ const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
 
 void Menu::title(const std::string& t, const std::string& sub) {
   float k = K(), W = float(GetScreenWidth());
-  hud_.text(t, W / 2, 70 * k, 84 * k, WHITE, 1);
-  hud_.text(sub, W / 2, 170 * k, 30 * k, {255, 255, 255, 220}, 1);
+  hud_.titleBand();
+  hud_.textOnScene(t, W / 2, 70 * k, 84 * k, WHITE, 1);
+  hud_.textOnScene(sub, W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
 }
 
 void Menu::hint(const std::string& h) {
@@ -402,7 +404,7 @@ void Menu::stickersView() {
   const auto& all = allStickers();
   char head[96];
   std::snprintf(head, sizeof head, "%zu of %zu stickers  \xC2\xB7  for riding, not for going fast", got.size(), all.size());
-  hud_.text(head, W / 2, 282 * k, 26 * k, WHITE, 1);
+  hud_.textOnPill(head, W / 2, 282 * k, 24 * k);
   // A column for each kind, its stickers top to bottom, easiest first.
   const int kinds = 6;
   const float cw = 290 * k, gap = 20 * k, x0 = W / 2 - (kinds * cw + (kinds - 1) * gap) / 2, y0 = 324 * k, rh = 100 * k;
