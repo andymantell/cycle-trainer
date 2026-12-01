@@ -47,11 +47,24 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
 
+      # Every release's notes, this one's included, for the game's What's
+      # new screen: it shows them without the internet.
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tools/changelog.sh changelog.json
+          if ! jq -e --arg t "$TAG" 'any(.[]; .tag == $t and (.body | test("[A-Za-z]")))' changelog.json > /dev/null; then
+            echo "::warning::$TAG has no notes: What's new will have nothing to show for it"
+          fi
+
       - name: Package
         run: |
           packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
           mkdir -p /tmp/packed && tar -xzf cycle-trainer-linux-x86_64.tar.gz -C /tmp/packed
           test "$(/tmp/packed/trainer --version)" = "${{ github.event.release.tag_name }}"
+          test -s /tmp/packed/changelog.json
 
       - name: Attach to the release
         env:

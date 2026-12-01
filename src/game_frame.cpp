@@ -20,6 +20,25 @@ float crowdAt(const Course& c, float s) {
   return s < top ? smoothstep(top - 480, top - 30, s) : 1 - smoothstep(top, top + 150, s);
 }
 
+// The mouse pointer, drawn by the game: on the kiosk (a bare X server, no
+// desktop) the system pointer didn't show. It appears when the mouse moves
+// and fades out of the way three seconds after it stops.
+void drawPointer() {
+  static bool hidSystemPointer = false;
+  static double lastMoved = -100;
+  if (!hidSystemPointer) HideCursor(), hidSystemPointer = true;  // not two of them
+  Vector2 d = GetMouseDelta();
+  if (d.x != 0 || d.y != 0 || IsMouseButtonDown(MOUSE_BUTTON_LEFT)) lastMoved = GetTime();
+  float a = 1 - smoothstep(3.0f, 3.5f, float(GetTime() - lastMoved));
+  if (a <= 0) return;
+  float k = std::max(1.0f, GetScreenHeight() / 1080.0f);
+  Vector2 p = GetMousePosition();
+  auto at = [&](float x, float y) { return Vector2{p.x + x * k, p.y + y * k}; };
+  Vector2 tip = at(0, 0), bottom = at(0, 22), side = at(15, 16);
+  DrawTriangle(tip, bottom, side, Fade(WHITE, a));
+  DrawTriangleLines(tip, bottom, side, Fade(BLACK, a));
+}
+
 }  // namespace
 
 bool Game::frame() {
@@ -60,6 +79,7 @@ bool Game::frame() {
     rlDrawRenderBatchActive();  // the HUD's 2D batch, so the GPU time covers it
     gpuTimer.end();
   }
+  if (!shotMode && !bench) drawPointer();
   double cpuEnd = GetTime();
   EndDrawing();
   frames++;

@@ -1,8 +1,10 @@
-// The game's sound, made in code: no recordings, so nothing to license and
-// nothing to load. An Engine is fed what is happening (where the rider is,
-// how fast, pedalling or not) and one-off cues (a menu move, an interval
-// countdown, a summit), and renders stereo on demand. It knows nothing of
-// raylib, so the tests can render it without a sound card; sound.h plays it.
+// The game's sound: free recordings where we have them (assets/sounds, see
+// CREDITS.md there), and the rest made in code. An Engine is fed what is
+// happening (where the rider is, how fast, pedalling or not) and one-off cues
+// (a menu move, an interval countdown, a summit), and renders stereo on
+// demand. It knows nothing of raylib or files, so the tests can render it
+// without a sound card; sound.h loads the recordings and plays it. Until a
+// recording arrives, or if it's missing, its part is synthesised instead.
 //
 // Three groups, each with its own volume:
 //   ambient  each biome's bed (wind, a stream, waves, cicadas, leaves) and
@@ -16,7 +18,9 @@
 // laptop (the tests measure it).
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace sfx {
@@ -41,6 +45,27 @@ enum class Cue {
   Harder,        // difficulty up
   Easier,        // difficulty down
 };
+
+// A recording decoded to kRate, interleaved stereo.
+struct Recording {
+  std::vector<int16_t> lr;
+  int frames() const { return int(lr.size() / 2); }
+};
+
+// The recordings the engine can use, each assets/sounds/<recName()>.ogg.
+enum class Rec {
+  Bed,                // each biome's ambience loop, in BiomeId order (Bed + biome)
+  CrowdChatter = 15,  // the summit fans talking, a loop
+  CrowdCheer,         // the fans cheering, a loop
+  Cheer,              // a roar at the summit
+  Gull1, Gull2, Gull3,
+  UiMove, UiToggle, UiSelect, UiBack,
+  EffortStart, EffortEnd, StageDone, Obstacle,
+  Count
+};
+constexpr int kBedCount = int(Rec::CrowdChatter);
+const char* recName(Rec r);
+inline Rec bedRec(int biome) { return Rec(int(Rec::Bed) + biome); }
 
 // What the world is doing, set once a frame.
 struct Scene {
@@ -101,6 +126,9 @@ class Engine {
   void setScene(const Scene& s);
   void setMix(const Mix& m);
   void cue(Cue c);
+  // Hand over a recording (from a loading thread, say); it is used from the
+  // next render on. Null takes it away again.
+  void setRecording(Rec r, std::shared_ptr<const Recording> rec);
 
   // The audio thread: `frames` interleaved stereo frames into lr, -1..1.
   void render(float* lr, int frames);
@@ -117,6 +145,7 @@ class Engine {
   Scene scene_;
   Mix mix_;
   std::vector<Cue> pending_;
+  std::vector<std::pair<Rec, std::shared_ptr<const Recording>>> recs_;
   State* st_;
   int shifts_ = 0, clicks_ = 0;
 };

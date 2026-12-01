@@ -1,0 +1,27 @@
+# Keeps a draft release with notes for the next version: each pull request
+# merged to main adds its line, from the words under its "What's new"
+# heading (see tools/draft_notes.py). To release, open the draft on the
+# Releases page, read the notes over, and Publish.
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: notes-draft
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the merged pull requests to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/draft_notes.py

@@ -68,10 +68,24 @@ the guided coast), including end to end against the stand-in Hub.
 
 ## Sound
 
-Every sound is made by the game as it plays (`src/synth.*`): filtered
-noise, oscillators and envelopes, no recordings. So there is nothing to
-license or download, and it all falls under this repository's MIT licence.
-It runs on raylib's audio device at 22 050 Hz in 32-frame blocks and
+The biomes' ambience, the summit crowd, gulls, menu clicks and a few cues
+are free recordings in `assets/sounds` (22 050 Hz Ogg Vorbis, about 4 MB).
+Each is CC0 or CC-BY 4.0, never non-commercial, no-derivatives or
+share-alike, so they can be bundled and shipped; `assets/sounds/CREDITS.md`
+says where each came from and gives the credit CC-BY asks for (those files
+are under their own licences, not this repository's MIT licence).
+`tools/sounds/build_sounds.py` rebuilds them from the sources: it layers
+recordings into each biome's bed, loops it with a crossfade so the join
+can't be heard, and levels every bed to -24 LUFS. To swap a sound, change
+its row there and run it again.
+
+Everything else is made by the game as it plays (`src/synth.*`): filtered
+noise, oscillators and envelopes, the bike above all, whose sound follows
+the speed, cadence and gears. The recordings load on a thread of their own
+when the game starts (`src/sound.cpp`); until one is in, or if a file is
+missing, its part is made in code instead. Over a recorded bed only the
+callers that stand out (bells and horns) are still made in code; the birds
+are in the recording. It runs on raylib's audio device at 22 050 Hz in 32-frame blocks and
 costs about 0.2% of one core here (the `sound` test measures it). Without
 a sound card, or with `--no-sound`, the game is simply silent;
 screenshots never open it.
@@ -95,13 +109,12 @@ laptop will say.
 | `src/stage_draw.*` | Drawing a stage for one renderer pass (tiles at their level of detail, horizon, water, clouds, rider, ghost), and the ghost chip |
 | `src/workout.*` | Workouts as a stream of segments, cut into stages |
 | `src/ftp.*` | FTP from the ramp test, or estimated from a ride's best 20 minutes |
-| `src/workout_file.*`, `workouts/` | Workout files (.zwo, .erg, .mrc) for the My workouts card, and the ones that come with the game |
 | `src/course.*` | A stage's course: grade and height every metre, changes eased over 40 m; or one from `courses/*.json` |
 | `src/road.*` | The turtle that lays the road out: meanders, arcs and hairpin stacks |
 | `src/biome.*` | The biome table (land, colours, props, light), Mixed biome order, climb names, trail grades and waymark colours |
 | `src/shapes.h` | The shapes particular biomes add to the land (sand dunes, a volcano's cone, a fjord's far shore) |
 | `src/landform.*` | What the road passes through on a stage: stretches of balcony, gorge, ridge, woods and village, streams and their bridges, and which side of the stage is open; chosen from the seed and the biome's odds |
-| `src/terrain.*` | The land round the road: cut and fill, hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
+| `src/terrain.*` | The land round the road: cut and fill (a trail leans with the hillside instead), hills, lakes, edge mountains, peaks, terraces, the sea, fields, colours, and the land beyond out to the horizon |
 | `src/scenery.*` | Road paint or the dirt trail, forests, rocks, ground cover, hamlets, animals, gantries, each biome's own things, trail furniture; on a climb km stones, fans, camper vans, marmots and the arch |
 | `src/stage.*` | Builds a stage on a worker thread, uploads it when it's needed |
 | `src/ride.*`, `src/trainer.h` | Speed from power (gravity, rolling resistance, drag); the Trainer interface and a fake trainer |
@@ -123,7 +136,7 @@ laptop will say.
 | `src/renderer.*` | Shadow map, lit scene, a half-resolution blur, then FXAA, the tilt-shift composite and grade |
 | `src/hud.*` | The numbers and the coloured course profile |
 | `src/guidance.*` | Mid-workout guidance: 3 s power, zones, time left and what's next, ERG cadence hint, drink reminders |
-| `src/synth.*`, `src/sound.*` | The sound, made in code; played through raylib's audio device |
+| `src/synth.*`, `src/sound.*` | The sound: recordings and sound made in code, mixed and played through raylib's audio device |
 | `src/paths.*`, `src/updater.*`, `packaging/` | Where the data is, the self-update from GitHub releases, packing and installing a release |
 | `shaders/` | Flat shading from screen-space derivatives, shadows, swaying trees, rippling lakes, blur, composite |
 | `src/meshes.*`, `src/view.*` | Models as GPU meshes, scenery tiles, their far stand-ins and view culling |

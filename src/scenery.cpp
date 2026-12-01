@@ -92,16 +92,19 @@ Color trailDirt(const Biome& b) { return b.trailDirt; }
 Color trailWorn(const Biome& b) { return b.trailWorn; }
 
 // Singletrack: a line of dirt worn about a foot wide, pale down the
-// middle where the tyres run and dark soil at its ragged edges, with the
-// ground coming right up to it. It is its own ribbon laid on the land (the
-// land's triangles are metres across, far too big to draw it), its
-// shoulders sloping down under the turf so no edge floats. The outside of
-// each switchback is banked up into a berm. Over a bridge the deck's
-// planks are the trail.
+// middle where the tyres run and dark soil at its ragged edges, worn a
+// little into the ground, which comes right up to it. It is its own ribbon
+// laid on the land (the land's triangles are metres across, far too big to
+// draw it): its edges stand a few centimetres proud of the ground
+// (Terrain keeps the ground kTrailSink under the centre line) and its
+// shoulders dip just under the turf, so it neither floats nor stands up
+// like a bank. Across a hillside it leans with the land (Terrain::crossFall).
+// The outside of each switchback is banked up into a berm. Over a bridge
+// the deck's planks are the trail.
 void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
   Color dirt = trailDirt(b), worn = trailWorn(b);
   // The shoulders: soil with the ground's own colour worked in.
-  Color turf = mix3(dirt, b.snowy ? b.snow : b.grassDark, b.terraces ? 0.25f : 0.6f);
+  Color turf = mix3(dirt, b.snowy ? b.snow : mix3(b.grassA, b.grassB, 0.5f), b.terraces ? 0.25f : 0.55f);
   // The cross-section at a road point, by offsets to the right of the centre line.
   struct Section {
     Vector3 p[8];  // left foot, left crest (a berm's), soil, worn | worn, soil, right crest, right foot
@@ -110,9 +113,10 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
   };
   auto section = [&](size_t k) {
     const RoadPoint& rp = road.pts[k];
+    const float fall = t.crossFall(float(k) - road.lead);
     auto at = [&](float off, float y) {
       Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
-      p.y += y;
+      p.y += y + fall * off;
       return p;
     };
     float f = float(k);
@@ -124,14 +128,15 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     sec.berm = rp.outside != 0 ? rp.hairpin : 0.0f;
     sec.outside = rp.outside;
     float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
-    sec.p[0] = at(-(mid + w + sl + 0.55f + 0.75f * bl), -0.22f);
-    sec.p[1] = at(-(mid + w + sl + 0.22f + 0.55f * bl), -0.05f + 0.5f * bl);
-    sec.p[2] = at(mid - w - sl, 0.015f);
-    sec.p[3] = at(mid - w, 0.04f);
-    sec.p[4] = at(mid + w, 0.04f);
-    sec.p[5] = at(mid + w + sr, 0.015f);
-    sec.p[6] = at(mid + w + sr + 0.22f + 0.55f * br, -0.05f + 0.5f * br);
-    sec.p[7] = at(mid + w + sr + 0.55f + 0.75f * br, -0.22f);
+    const float foot = -kTrailSink - 0.06f;  // just under the turf
+    sec.p[0] = at(-(mid + w + sl + 0.2f + 0.95f * bl), foot);
+    sec.p[1] = at(-(mid + w + sl + 0.08f + 0.6f * bl), foot + 0.03f + 0.5f * bl);
+    sec.p[2] = at(mid - w - sl, 0.01f);
+    sec.p[3] = at(mid - w, 0.0f);
+    sec.p[4] = at(mid + w, 0.0f);
+    sec.p[5] = at(mid + w + sr, 0.01f);
+    sec.p[6] = at(mid + w + sr + 0.08f + 0.6f * br, foot + 0.03f + 0.5f * br);
+    sec.p[7] = at(mid + w + sr + 0.2f + 0.95f * br, foot);
     return sec;
   };
   for (size_t i = 0; i + 1 < road.pts.size(); i++) {

@@ -37,11 +37,10 @@ to license or download.
 
 ## Features
 
-- **Workouts as road.** Fifteen kinds of ride: a big climb, rolling hills,
+- **Workouts as road.** Fourteen kinds of ride: a big climb, rolling hills,
   intervals, random hills, a hand-made course (the Col des Marmottes),
   sweet spot, pyramid, over-unders, 30/30s, tempo, sprints, endurance,
-  recovery, an FTP ramp test, and your own workout files (.zwo, .erg,
-  .mrc). The road goes on stage after stage for as long as you keep
+  recovery and an FTP ramp test. The road goes on stage after stage for as long as you keep
   pedalling.
 - **Three ways to use the trainer.** Hills (the trainer makes the road's
   grade, scaled by a difficulty from 0 to 150%), ERG (it holds the target
@@ -56,9 +55,10 @@ to license or download.
   waymarkers and boardwalks.
 - **Three cameras.** The tilt-shift diorama, a chase camera behind the
   rider, and first person.
-- **Sound made in code.** Each biome's ambience, the bike (air, tyres,
-  chain, freewheel, gear shifts), countdown beeps into efforts, and a
-  roadside crowd and fanfare at a summit.
+- **Sound.** Each biome's ambience and the summit crowd from free field
+  recordings (CC0 and CC-BY, credited in `assets/sounds/CREDITS.md`); the
+  bike (air, tyres, chain, freewheel, gear shifts), countdown beeps into
+  efforts and the fanfare made in code.
 - **Guidance while you ride.** The power to hold and whether you're on it,
   3-second power with its zone, time left in this part and what's next, a
   cadence hint in ERG, and drink reminders.
@@ -85,7 +85,9 @@ to license or download.
   FTMS, older Wahoo KICKRs over Wahoo's own protocol, heart rate through
   the Hub or from a strap, and a spin-down calibration.
 - **Updates itself** from this repository's GitHub releases, and rolls back
-  a new version that fails to start.
+  a new version that fails to start. After an update, **What's new** says
+  what changed, in plain words; **W** on the profiles screen shows the
+  notes for every version.
 
 ## Installing on the laptop
 
@@ -123,6 +125,9 @@ so in the top left, and the new version starts the next time the game
 does, or straight away with **F5**. If a new version fails within 30
 seconds of its first start, `run.sh` goes back to the previous one and
 doesn't fetch that version again. `--no-update` skips the check.
+The first time a new version starts, its notes (the GitHub release's own
+text, carried with the build) open by themselves; **W** on the profiles
+screen shows them again, and those of every version before.
 
 ## Your first ride
 
@@ -168,11 +173,29 @@ wheel zooms the camera.
 | F1 | Frame-time panel: frames a second, how long a frame takes on the CPU and on the GPU against one screen refresh (16.7 ms at 60 Hz), the headroom left, and triangles drawn. Off by default |
 | Esc | Ask to end the ride: Enter or Y ends it, Esc or N rides on |
 
+**Anywhere**
+
+These come with raylib, the library the game is built on, and work on every
+screen.
+
+| Key | What it does |
+|---|---|
+| F12 | Save a screenshot, `screenshot000.png`, `screenshot001.png` and so on |
+| Left Ctrl + F12 | Start recording an animated GIF (10 frames a second); press again to stop and save it as `screenrecNNN.gif` |
+
+Both land in the folder the game was started from. On the kiosk laptop
+that's the rider's home folder (`/home/rider`, next to `cycle-trainer/`).
+The numbering starts again from 000 each time the game starts and
+overwrites what's there, so copy pictures off before restarting the game. A
+GIF recording is held in memory until it is stopped, and it copies the
+screen back from the graphics chip ten times a second, which may cost some
+frames on the Dell.
+
 **Menus**
 
 | Screen | Keys |
 |---|---|
-| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, G graphics, C calibrate the trainer, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
+| Profiles | Enter ride, R rides and history, E edit, N new profile, S sound, G graphics, C calibrate the trainer, W what's new, Delete twice to remove a profile, Esc quit, F5 restart into a downloaded update |
 | Editing a profile | Up/Down (or Tab) field, Left/Right change a choice, Enter save, Esc cancel. On FTP, E uses the FTP your rides suggest. On Strava, Enter connects; once connected, Space turns uploads on or off and D disconnects |
 | Choosing a ride | Left/Right card (or setting), Up/Down settings, T today's ride, Enter start, Esc back |
 | Rides and history | Tab or Right next tab (Weeks, Rides, Bests, Stickers), Left previous, Up/Down scroll, Esc or R back |
@@ -205,7 +228,6 @@ road carries on as a free ride.
 | Endurance | One steady ride (60 min) at 65% of FTP on gentle road, with a 5 min warm-up and cool-down |
 | Recovery | A short, very easy spin (30 min) at 50% of FTP on flat road |
 | FTP ramp test | A 5 min warm-up, then one-minute steps from 100 W, 20 W more each minute, until you can't hold it |
-| My workouts | A workout file of your own (see below) |
 
 The sessions from Sweet spot to the ramp test are for adults (see
 [Young riders](#young-riders)). They follow the usual coaching recipes:
@@ -357,24 +379,6 @@ valley, others have mountains on one side and open country to the horizon
 on the other.
 
 ![A bridge over a stream, a canyon gorge, a balcony road, a Tuscan village, a trail bridge in the woods, a winter hillside](docs/shots/terrain.png)
-
-### Your own workouts
-
-The **My workouts** card rides workout files. Put them in
-`~/.config/cycle-trainer/workouts/` and they appear the next time you open
-the ride screen. Three examples come with the game (in `workouts/`).
-
-- **.zwo**, Zwift's format (from whatsonzwift.com or ZWOFactory): warm-up,
-  cool-down, ramp, steady, repeated intervals, free ride and max effort
-  parts, powers as shares of FTP. Text messages and cadence targets are
-  ignored.
-- **.mrc**: minutes against % of FTP.
-- **.erg**: minutes against watts, ridden as written whatever the rider's
-  FTP. TrainerRoad, Golden Cheetah and intervals.icu export these.
-
-Each part rides on a grade that matches its effort, so hills mode feels
-like the session; ERG holds the targets exactly. A file that won't read is
-left out of the list.
 
 ### Sound
 
@@ -599,7 +603,6 @@ Everything the game saves is in `~/.config/cycle-trainer/` (or
 | `config.json` | Your Strava API app, and optionally `"browser"` |
 | `sound.json` | Volume and sound levels |
 | `graphics.json` | Render quality (Low, Medium or High) |
-| `workouts/` | Your own workout files |
 | `rides/<profile id>/` | `rides.json` (the ride list), a FIT file per ride, `bests.json`, `ghosts/`, and `pending/` for uploads still to go |
 | `ble-scan.txt`, `ble-test.txt`, `hr-test.txt`, `calibrate.txt` | What the Bluetooth checks and the last calibration printed |
 
@@ -609,6 +612,10 @@ cut mid-ride is filed as a ride at the next start.
 The installed game itself is in `~/cycle-trainer/`: `run.sh`, `current`
 and `previous` (links into `versions/`), and `bad-version` if an update was
 rolled back.
+
+Screenshots (F12) and GIF recordings (Left Ctrl + F12) go into the folder
+the game was started from: the rider's home folder on the kiosk laptop. See
+[Controls](#controls).
 
 ## Troubleshooting
 
@@ -631,7 +638,7 @@ without the game's window and saves what it prints in
 | The trainer never connects | Check BlueZ is running (`systemctl status bluetooth`; `sudo apt install bluez`), wake the trainer, and disconnect it from Zwift or any other app. Then `--ble-scan` to see whether the computer sees it, and `--ble-test` while riding |
 | The wrong trainer connects | The game prefers the one it rode last, and only takes another if that one hasn't shown within 15 seconds. If two are in range the first time, switch the other one off until the right one has connected |
 | No heart rate | `--ble-test` prints any heart rate the Hub passes on and which way it came, `--hr-test` a strap's own readings. A strap connected to the Hub usually won't connect to the computer as well |
-| Low frame rate | **G** on the profiles screen, run the Benchmark to see which places are slow, and try Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera chase` or `--camera cockpit`, or `--biome coast` and so on, to compare |
+| Low frame rate | **G** on the profiles screen, run the Benchmark to see which places are slow, and try Low (or `--quality low` for one run). `--bench 60` measures it, and prints the quality; add `--camera diorama` or `--camera cockpit`, or `--biome coast` and so on, to compare |
 | A new version won't start | `run.sh` should have gone back to the previous one; `~/cycle-trainer/bad-version` names the version it skipped. Run `~/cycle-trainer/current/trainer --windowed` in a terminal to see what it prints |
 | Sound problems | `--no-sound` leaves the sound card alone |
 | No internet, or don't want updates | `--no-update` |
@@ -700,11 +707,20 @@ models, the sound, the trainer protocol, and a map of the source) is in
 
 ## Making a release
 
-On GitHub: **Releases › Draft a new release**, create a new tag such as
-`v1.2.0` on `main`, and **Publish release**. The Release workflow
-(`.github/workflows/release.yml`) builds that tag, runs the tests, and
-attaches `cycle-trainer-linux-x86_64.tar.gz` and its `.sha256`, which
-takes a couple of minutes. Installed games pick it up at their next check.
+On GitHub: **Releases**, open the draft at the top, **Edit**, and
+**Publish release**. The draft is kept by the Release notes workflow
+(`.github/workflows/notes-draft.yml`, `tools/draft_notes.py`): each pull
+request merged to `main` adds a line to it, from the words under its
+**What's new** heading (or its title if it has none; "None" leaves it
+out). Read the notes over before publishing, since they're what the
+game's What's new screen shows, and edit them freely: a line is only
+ever added once. The draft's tag is the next minor version (`v0.3.0`
+after `v0.2.0`); change it for a bug-fix release.
+
+Publishing starts the Release workflow (`.github/workflows/release.yml`):
+it builds that tag, runs the tests, packs every release's notes with it
+(`tools/changelog.sh`), and attaches `cycle-trainer-linux-x86_64.tar.gz`
+and its `.sha256`, which takes a couple of minutes. Installed games pick it up at their next check.
 Tags must be `vMAJOR.MINOR.PATCH` and only go up; pre-releases are
 skipped.
 

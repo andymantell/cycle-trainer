@@ -50,10 +50,14 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   Vector3 right = rp.right;
   // Lean into bends: the angle that balances the turn at this speed, from
   // how fast the road's heading changes over a few metres either side.
+  // turn > 0 is a right-hand bend; lean > 0 tips the top of the bike right.
   Vector3 f0 = road.at(ride.s - 4).forward, f1 = road.at(ride.s + 4).forward;
   float turn = std::atan2(f0.x * f1.z - f0.z * f1.x, f0.x * f1.x + f0.z * f1.z) / 8.0f;  // rad per metre
+  // No further than about 30 degrees, even flat out round a switchback.
   float lean = std::clamp(std::atan(ride.v * ride.v * turn / 9.81f), -0.5f, 0.5f);
-  right = Vector3RotateByAxisAngle(right, fwd, -lean);
+  // Rolling "right" about the direction of travel by +lean takes it below
+  // level, so "up" swings over to the inside of the bend.
+  right = Vector3RotateByAxisAngle(right, fwd, lean);
   Vector3 up = Vector3Normalize(Vector3CrossProduct(right, fwd));
   right = Vector3Normalize(Vector3CrossProduct(fwd, up));
   float lane = bike_ == Bike::Mtb ? trailOffset : laneOffset;  // singletrack: the middle, normally
