@@ -135,6 +135,7 @@ It is safe to run again; it rewrites its own files and nothing else. It:
 | Updates | `/etc/apt/apt.conf.d/20auto-upgrades`: turns on `unattended-upgrades` (the same file `dpkg-reconfigure unattended-upgrades` writes) |
 | Firewall | `/etc/nftables.conf`: drops everything coming in except replies to the laptop's own connections, ping and address set-up. The old file is kept as `/etc/nftables.conf.before-kiosk` |
 | Boot | `/etc/default/grub.d/cycle-trainer.cfg`: menu hidden, one second to press Esc, `quiet loglevel=3`, other systems such as Windows left out of the menu; then `update-grub` |
+| Graphics chip | Intel unless `KIOSK_GPU=nvidia` (see [Graphics](#graphics-the-hd-4000-and-the-gt-640m)): then `/etc/cycle-trainer/gpu`, `cycle-trainer-gpu-clock.service` and `/usr/local/sbin/cycle-trainer-gpu-clock` |
 | Services | Turns on `nftables` and `bluetooth`; turns off any "wait for the network" service, since nothing needs the network before the game starts |
 | The game | Runs [`packaging/install.sh`](../packaging/install.sh) as `rider`, into `/home/rider/cycle-trainer` |
 
@@ -170,20 +171,49 @@ the script installs.
   If the BIOS has an option to switch the NVIDIA chip off entirely, that
   is fine too; most Optimus laptops don't.
 
-**Optional experiment: the GT 640M through nouveau.** Mesa can run one
-program on the second GPU with `DRI_PRIME=1`. Nouveau runs Kepler cards
-at their low boot-time clock speed unless reclocked by hand (which is
-experimental), so it is likely to be slower than the HD 4000, but it is
-easy to compare from a shell on the laptop:
+**Using the GT 640M: `KIOSK_GPU=nvidia`.** Nouveau starts Kepler cards
+at their slow boot-time clock, where the GT 640M is slower than the HD
+4000. Raised by hand to the top level in the card's own firmware table,
+it is faster. On Andy's XPS 15 L521X (GT 640M, 2 GB GDDR5), `--bench 60`
+at 1920×1080 on 1 December 2026:
+
+| | fps | Average frame | Worst frame |
+|---|---|---|---|
+| GT 640M, top clock (`0f`: core up to 708 MHz, memory 4000 MHz) | 47 | 21.1 ms | 43.2 ms |
+| HD 4000 | 37 | 27.4 ms | 33.5 ms |
+| GT 640M, boot clock | 23 | 42.6 ms | 87.3 ms |
+
+The card reached 66 °C during that run and sat at about 71 °C idle at
+the top clock. To run the game on it:
 
 ```bash
-~/cycle-trainer/current/trainer --bench 60
-DRI_PRIME=1 ~/cycle-trainer/current/trainer --bench 60
+sudo KIOSK_GPU=nvidia sh kiosk-setup.sh
 ```
 
-Only if the second is clearly faster would it be worth adding
-`DRI_PRIME=1` to the session. **F1** in the game shows the frame-time
-panel either way.
+That adds `cycle-trainer-gpu-clock.service`, which runs
+[`packaging/gpu-clock.sh`](../packaging/gpu-clock.sh) at boot: it keeps
+the chip powered (asleep, it would wake at the boot clock), writes the
+highest level from `/sys/kernel/debug/dri/<n>/pstate`, and checks the
+temperature every 10 seconds, dropping to the lowest level at 90 °C and
+going back up at 80 °C (`journalctl -u cycle-trainer-gpu-clock` shows
+when it did). The X session then starts the game with `DRI_PRIME=1`. The
+choice is kept in `/etc/cycle-trainer/gpu`, so running the set-up again
+leaves it as it is; `sudo KIOSK_GPU=intel sh kiosk-setup.sh` goes back to
+the HD 4000.
+
+Nouveau's reclocking on Kepler is marked experimental: the risk is the
+driver hanging rather than damage, and a restart clears it. The card's
+pstate list and current clock: `sudo cat /sys/kernel/debug/dri/*/pstate`
+(the folder whose `name` says `nouveau`). **F1** in the game shows the
+frame-time panel.
+
+To compare for yourself, from the rider's shell (quit the game, then
+`s`):
+
+```bash
+startx ~/cycle-trainer/current/trainer --bench 60 -- :0 vt$XDG_VTNR -keeptty > ~/bench-intel.txt 2>&1
+DRI_PRIME=1 startx ~/cycle-trainer/current/trainer --bench 60 -- :0 vt$XDG_VTNR -keeptty > ~/bench-nvidia.txt 2>&1
+```
 
 ## Wi-Fi, sound and Bluetooth
 
@@ -341,21 +371,24 @@ later step, not done yet.
   the automatic login and Xorg on the HD 4000 to the game full screen,
   in 12 seconds. Still to check: that Esc in the first second shows the
   menu, and where the time goes (`systemd-analyze`).
-- Done on 1 December 2026: `--bench 60` at 1920×1080 gave **38 fps on
-  the HD 4000** (26.2 ms a frame on average, worst 28.9 ms) and **23 fps
-  on the GT 640M through nouveau** with `DRI_PRIME=1` (42.6 ms, worst
-  87.3 ms), so the kiosk stays on Intel. The card's `runtime_active_time`
-  rose by about 70 seconds over that run, so it really drew it. Run
-  benchmarks from the rider's shell (quit the game, then `s`), for
-  example `startx ~/cycle-trainer/current/trainer --bench 60 -- :0
-  vt$XDG_VTNR -keeptty > ~/bench.txt 2>&1`.
+- Done on 1 December 2026: `--bench 60` on both chips (see
+  [Graphics](#graphics-the-hd-4000-and-the-gt-640m)). At the top clock
+  the GT 640M won, 47 fps to 37. Still to check: temperatures and fan
+  noise over a whole ride with `KIOSK_GPU=nvidia`.
 - That the screen doesn't blank or sleep during a long ride with no key
   pressed.
 - Sound through ALSA from the laptop's speakers or headphone socket.
 - The power button shuts down cleanly from the game, and Ctrl+Alt+F2 /
   F1 switch consoles out of and back into the game.
-- Which Wi-Fi and Bluetooth chips this Dell has, and that the installer
-  found their firmware.
+- Done on 1 December 2026: the Wi-Fi is a Killer Wireless-N 1202
+  (Atheros AR9462, `ath9k`), with Bluetooth on the same chip. On 2.4 GHz
+  it kept timing out joining the router even at a strong signal, and once
+  stopped seeing 2.4 GHz networks at all. It has been solid on the
+  router's 5 GHz network with the Wi-Fi country set
+  (`/etc/modprobe.d/cfg80211.conf`: `options cfg80211
+  ieee80211_regdom=GB`; some 5 GHz channels need it) and the chip's
+  Bluetooth/Wi-Fi sharing turned on (`/etc/modprobe.d/ath9k.conf`:
+  `options ath9k btcoex_enable=1`). Network names are case-sensitive.
 - Whether background updates are noticeable during a ride.
 
 ## Sources
