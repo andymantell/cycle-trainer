@@ -64,7 +64,7 @@ add_library(trainer_core STATIC
   src/profile.cpp
   src/strava.cpp
   src/strava_login.cpp
-  src/menu.cpp
+  src/menu.cpp src/menu_news.cpp src/whats_new.cpp
   src/ride_log.cpp
   src/ride_keep.cpp
   src/suggest.cpp
@@ -342,3 +342,15 @@ add_executable(rider_lean_test test/rider_lean_test.cpp)
 target_include_directories(rider_lean_test PRIVATE src)
 target_link_libraries(rider_lean_test PRIVATE trainer_core)
 add_test(NAME rider_lean COMMAND rider_lean_test)
+
+add_executable(whats_new_test test/whats_new_test.cpp)
+target_include_directories(whats_new_test PRIVATE src)
+target_link_libraries(whats_new_test PRIVATE trainer_core)
+target_compile_definitions(whats_new_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME whats_new COMMAND whats_new_test)
+
+# The release notes draft (tools/draft_notes.py), without GitHub.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME draft_notes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/draft_notes_test.py)
+endif()

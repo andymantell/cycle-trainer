@@ -59,6 +59,12 @@ jobs:
           python3 test/fit_decode.py sample.fit
           python3 test/fit_decode.py --paused paused.fit
 
+      # Packed as a release packs them, so What's new is in the screenshots.
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/changelog.sh changelog.json
+
       - name: Package
         run: packaging/package.sh build "$PWD/cycle-trainer-linux-x86_64.tar.gz"
 
@@ -69,7 +75,8 @@ jobs:
           cd /tmp/shots
           xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot menu.png --view menu --size 1280x720
           xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot ride.png --mode climb --secs 60 --size 1280x720
-          test -s menu.png && test -s ride.png
+          xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot whats-new.png --view menu --screen 9 --size 1280x720
+          test -s menu.png && test -s ride.png && test -s whats-new.png
           # A screenshot of the results screen shows a made-up ride: it must not
           # be written to the rider's history (or queued for Strava).
           XDG_CONFIG_HOME=/tmp/shotcfg xvfb-run -a -s "-screen 0 1280x720x24" /tmp/packed/trainer --shot results.png --view results --secs 300 --size 1280x720

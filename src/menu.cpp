@@ -63,6 +63,7 @@ MenuResult Menu::frame() {
     case Screen::Calibrate: calibrateScreen(); break;
     case Screen::Graphics: graphicsScreen(); break;
     case Screen::Benchmark: benchmarkScreen(); break;
+    case Screen::WhatsNew: whatsNewScreen(); break;
   }
   if (benchAsked_) {
     benchAsked_ = false;
@@ -93,6 +94,7 @@ void Menu::show(int screen) {
   rides_.clear();  // a ride may have been added since
   workoutsRead_ = false;
   if (screen_ == Screen::Calibrate) startCalibration();
+  newsAt_ = 0, newsScroll_ = 0;
   mode_ = profile().lastCard;
   cursor_ = 0;
   if (screen_ == Screen::Workout) planToday();
@@ -754,7 +756,7 @@ void Menu::profilesScreen() {
     if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cursor_ = i, confirmDelete_ = false;
   }
   if (confirmDelete_) hint("Press Delete again to remove " + list[size_t(cursor_)].name);
-  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   Delete: remove   Esc: quit");
+  else hint("Enter: ride   R: rides   E: edit   N: new   S: sound   G: graphics   C: calibrate   W: what's new   Delete: remove   Esc: quit");
 
   bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                CheckCollisionPointRec(mouse, {x, y0 + cursor_ * (ch + 18 * k), cw, ch});
@@ -792,6 +794,10 @@ void Menu::profilesScreen() {
   }
   if (IsKeyPressed(KEY_G) && graphics_) {
     show(7);
+    return;
+  }
+  if (IsKeyPressed(KEY_W)) {
+    show(9);
     return;
   }
   if (IsKeyPressed(KEY_E) && cursor_ < n) {

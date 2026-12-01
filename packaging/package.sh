@@ -12,6 +12,8 @@ cp "$BUILD/trainer" "$STAGE/"
 strip "$STAGE/trainer"
 cp -r "$SRC/assets" "$SRC/shaders" "$SRC/courses" "$SRC/workouts" "$STAGE/"
 cp "$SRC/packaging/run.sh" "$STAGE/"
+# Every release's notes, for What's new (tools/changelog.sh makes it).
+if [ -f "$SRC/changelog.json" ]; then cp "$SRC/changelog.json" "$STAGE/"; fi
 chmod +x "$STAGE/run.sh" "$STAGE/trainer"
 "$STAGE/trainer" --version > "$STAGE/VERSION"
 tar -czf "$OUT" -C "$STAGE" .
