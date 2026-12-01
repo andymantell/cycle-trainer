@@ -281,8 +281,6 @@ struct Player {
 // How loud each recording plays: the beds sit where the made-in-code beds
 // did; the cues a little above them.
 constexpr float kBedLevel = 0.5f;
-constexpr float kCrowdLevel = 0.9f;
-constexpr float kRoarLevel = 0.55f;
 constexpr float kGullLevel = 0.5f;
 
 // The continuous part of a biome.
@@ -372,9 +370,6 @@ const char* recName(Rec r) {
   int i = int(r);
   if (i >= 0 && i < kBedCount) return beds[i];
   switch (r) {
-    case Rec::CrowdChatter: return "crowd_chatter";
-    case Rec::CrowdCheer: return "crowd_cheer";
-    case Rec::Cheer: return "cheer";
     case Rec::Gull1: return "gull_1";
     case Rec::Gull2: return "gull_2";
     case Rec::Gull3: return "gull_3";
@@ -417,17 +412,10 @@ struct Engine::State {
   Svf air[2], whoosh, hiss, rumble, crunch, thud, click1, click2, chain, knobLp;
   float speed = 0, cadence = 0, power = 0, bikeOn = 0, freewheel = 0, knobPh = 0, linkPh = 0, hubPh = 0;
 
-  // Crowd.
-  Svf babble[4], clapF;
-  float babbleEnv[4]{}, babbleTarget[4]{}, babbleNext[4]{};
-  float clapEnv = 0, crowd = 0, boost = 0;
-  float whistleNext = 1, shoutNext = 1, rattleNext = 1;
-
   // Recordings, and what plays them.
   std::array<std::shared_ptr<const Recording>, size_t(Rec::Count)> recs;
   Player beds[2];          // [0] the biome's bed, [1] the last one fading out
   float synthBed = 1;      // 1 the bed made in code, 0 a recording instead
-  Player chatter, cheering;
   std::array<Player, 12> shots;
   bool has(Rec r) const { return recs[size_t(r)] != nullptr; }
   void play(Rec r, Bus b, float gain, float pan = 0, float rate = 1) {
@@ -446,8 +434,6 @@ struct Engine::State {
   int echoPos = 0;
 
   explicit State(uint32_t seed) : rng(seed) {
-    for (int i = 0; i < 4; i++) babble[i].set(std::array<float, 4>{430, 800, 1250, 1900}[size_t(i)], 2.5f);
-    clapF.set(1300, 0.9f);
     hiss.set(3000, 0.8f);
     whoosh.set(800, 0.5f);
     rumble.set(170, 0.7f);
@@ -871,7 +857,6 @@ struct Engine::State {
       play(cr.rec, c == Cue::Obstacle ? BikeBus : Game, cr.gain);
       return;
     }
-    if (c == Cue::Summit) play(Rec::Cheer, Game, kRoarLevel);
     switch (c) {
       case Cue::UiMove: {
         Note n = blip(1320, 0, 0.01f, 0.10f);
@@ -941,7 +926,7 @@ struct Engine::State {
         break;
       }
       case Cue::Summit: {
-        // A little brass fanfare, and the fans go up.
+        // A little brass fanfare.
         const float run[] = {392, 523, 659, 784};
         for (int i = 0; i < 4; i++) {
           Note n = blip(run[i], 0.15f * float(i), 0.1f, 0.075f, Shape::Saw);
@@ -953,7 +938,6 @@ struct Engine::State {
           n.attack = 0.03f, n.release = 0.6f, n.tone = 2600, n.toneEnv = 0.7f, n.vibHz = 5, n.vib = 0.006f;
           add(n);
         }
-        boost = 1;
         break;
       }
       case Cue::StageDone:
@@ -996,40 +980,6 @@ struct Engine::State {
     ping.attack = 0.001f, ping.hold = 0.2f, ping.release = 0.02f, ping.decay = 40;
     ping.gain = 0.04f;
     add(ping);
-  }
-
-  void crowdCall(int kind) {
-    Rng& r = rng;
-    Note n;
-    n.bus = Game;
-    n.pan = r.r(-0.9f, 0.9f);
-    if (kind == 0) {  // a whistle, sometimes a wolf whistle
-      n.freq = r.r(1900, 2800);
-      n.attack = 0.02f, n.hold = r.r(0.2f, 0.45f), n.release = 0.05f;
-      n.glide = r.uni() < 0.4f ? 2.5f : r.r(-0.5f, 0.5f), n.glideFor = 0.15f, n.glide2 = -1.5f;
-      n.gain = 0.045f;
-      add(n);
-    } else if (kind == 1) {  // a shout: "allez!", "go on!"
-      n.shape = Shape::Saw;
-      n.freq = r.r(170, 330);
-      n.attack = 0.04f, n.hold = r.r(0.25f, 0.55f), n.release = 0.12f;
-      n.glide = r.r(-0.6f, 0.8f), n.vibHz = 6, n.vib = 0.03f;
-      n.tone = r.r(900, 1500), n.toneEnv = 0.5f;
-      n.gain = 0.07f;
-      add(n);
-    } else {  // a cowbell, shaken
-      float f = r.r(650, 950), t = 0;
-      for (int i = r.ri(6, 10); i > 0; i--) {
-        Note b = n;
-        b.shape = Shape::Bell;
-        b.partials = kCowbell, b.nPartials = 4;
-        b.freq = f * r.r(0.98f, 1.02f), b.delay = t;
-        b.attack = 0.001f, b.hold = 0.3f, b.release = 0.05f, b.decay = 12;
-        b.gain = 0.05f * r.r(0.6f, 1.0f);
-        add(b);
-        t += r.r(0.09f, 0.14f);
-      }
-    }
   }
 };
 
@@ -1222,32 +1172,6 @@ void Engine::render(float* lr, int frames) {
     float knobRate = v / 0.04f;
     float grainP = sc.mtb ? 70 * v * kDt : 0;
 
-    // The crowd.
-    approach(S.crowd, sc.riding ? sc.crowd : 0.0f, 1.0f);
-    S.boost *= std::exp(-kBlockDt / 4);
-    float cheer = std::clamp(S.crowd * 1.2f + S.boost - 0.3f, 0.0f, 1.5f);
-    float babbleG = std::min(1.0f, S.crowd + S.boost * 0.6f) * 0.45f;
-    if (babbleG > 1e-3f)
-      for (int i = 0; i < 4; i++) {
-        if ((S.babbleNext[i] -= kBlockDt) <= 0) S.babbleTarget[i] = rng.uni() * rng.uni(), S.babbleNext[i] = rng.r(0.08f, 0.2f);
-        approach(S.babbleEnv[i], S.babbleTarget[i], 0.025f);
-      }
-    bool recCrowd = S.has(Rec::CrowdChatter) && S.has(Rec::CrowdCheer);
-    if (recCrowd) {
-      for (auto [p, r] : {std::pair{&S.chatter, Rec::CrowdChatter}, std::pair{&S.cheering, Rec::CrowdCheer}})
-        if (p->rec != S.recs[size_t(r)]) p->start(S.recs[size_t(r)], true, double(rng.uni()) * S.recs[size_t(r)]->frames(), Game);
-      S.chatter.target = kCrowdLevel * babbleG / 0.45f;
-      S.cheering.target = kCrowdLevel * std::min(1.0f, cheer);
-      S.chatter.glide = S.cheering.glide = 0.4f;
-      babbleG = 0;
-    }
-    if (cheer > 0.01f) {
-      if (!recCrowd && (S.whistleNext -= kBlockDt) <= 0) S.crowdCall(0), S.whistleNext = rng.r(0.3f, 2.2f) / cheer;
-      if (!recCrowd && (S.shoutNext -= kBlockDt) <= 0) S.crowdCall(1), S.shoutNext = rng.r(0.2f, 1.2f) / cheer;
-      if (b == 0 && (S.rattleNext -= kBlockDt) <= 0) S.crowdCall(2), S.rattleNext = rng.r(0.8f, 3.0f) / cheer;
-    }
-    float clapP = recCrowd ? 0.0f : cheer * 14 * kDt;
-
     // Levels.
     const Mix& mx = S.mix;
     auto curve = [](float x) { x = clamp01(x); return x * x; };
@@ -1266,7 +1190,7 @@ void Engine::render(float* lr, int frames) {
     float echoIn[2][kBlock] = {};
     for (auto& vc : S.voices)
       if (vc.on && !vc.render(rng, bus, echoIn)) vc.on = false;
-    for (Player* p : {&S.beds[0], &S.beds[1], &S.chatter, &S.cheering})
+    for (Player* p : {&S.beds[0], &S.beds[1]})
       if (p->busy() && !p->render(bus, nf)) *p = Player{};
     if (!S.beds[1].busy()) S.beds[1] = Player{};
     for (auto& p : S.shots)
@@ -1370,22 +1294,6 @@ void Engine::render(float* lr, int frames) {
         }
         kL[i] += ck + chainX;
         kR[i] += ck + chainX;
-      }
-
-      // The crowd.
-      if (babbleG > 1e-3f) {
-        float x[4];
-        for (int k = 0; k < 4; k++) x[k] = S.babble[k].bp(rng.noise()) * S.babbleEnv[k];
-        gL[i] += babbleG * (0.6f * x[0] + 0.45f * x[1] + 0.3f * x[2] + 0.15f * x[3]);
-        gR[i] += babbleG * (0.15f * x[0] + 0.3f * x[1] + 0.45f * x[2] + 0.6f * x[3]);
-      }
-      if (clapP > 0) {
-        if (rng.uni() < clapP) S.clapEnv = rng.r(0.4f, 1);
-        S.clapEnv *= 0.9965f;  // about 13 ms
-        float c = S.clapF.bp(rng.noise()) * S.clapEnv * 0.12f;
-        float p = rng.uni();
-        gL[i] += c * p;
-        gR[i] += c * (1 - p);
       }
     }
 

@@ -1381,7 +1381,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   for (const Bridge& b : F.bridges) bridgeOver(b, road, t, B, trail, soup);
 
   // A named route's stage: its landmarks, its runs of things along the
-  // road, the banner it starts under and the finish line with its crowd.
+  // road, the banner it starts under and the finish line.
   if (c.plan.on) {
     const Curation& plan = c.plan;
     for (const Landmark& lm : plan.landmarks) {
@@ -1430,29 +1430,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const float fin = std::min(plan.finish, c.length - 2);
       RoadPoint rp = road.at(fin);
       if (hasPart("route_finish")) put("route_finish", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
-      // The crowd: thicker towards the line, behind barriers on a road.
-      for (float s = std::max(5.0f, fin - 160); s < fin + 14; s += 1.1f) {
-        float near = smoothstep(fin - 160, fin - 30, s);
-        for (int side = -1; side <= 1; side += 2) {
-          if (u(rng) > 0.12f + 0.7f * near) continue;
-          RoadPoint q = road.at(s);
-          if (F.bridgeAt(s, 2)) continue;
-          Vector3 p = Vector3Add(Vector3Add(q.pos, Vector3Scale(q.right, float(side) * (hw + (trail ? 1.3f : 1.5f) + u(rng) * (1 + 2.2f * near)))),
-                                 Vector3Scale(q.forward, (u(rng) - 0.5f) * 0.8f));
-          p.y = t.heightAt(p.x, p.z);
-          static const int kFans[] = {0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 3};
-          put("fan_" + std::to_string(kFans[int(u(rng) * 16) % 16]),
-              place(p, alongYaw(Vector3Scale(q.right, float(-side))) + (u(rng) - 0.5f) * 0.8f, 0.95f + 0.12f * u(rng)), p);
-        }
-      }
-      if (!trail)
-        for (float s = fin - 72; s <= fin + 12; s += 4)
-          for (int side = -1; side <= 1; side += 2) {
-            RoadPoint q = road.at(s);
-            Vector3 p = Vector3Add(q.pos, Vector3Scale(q.right, float(side) * (hw + 0.7f)));
-            p.y = q.pos.y - 0.05f;
-            put("barrier", place(p, alongYaw(q.forward)), p);
-          }
     }
   }
 
@@ -1489,7 +1466,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
   }
 
-  // A climb gets its kilometre stones, fans, camper vans, marmots and arch.
+  // A climb gets its kilometre stones, camper vans, marmots and arch.
   if (c.isClimb()) {
     const float top = c.summitAt();
     for (int k = 1; k <= 9; k++) {
@@ -1500,21 +1477,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, hw + (F.bridgeAt(s, 2) ? 0.3f : 0.9f)));
       p.y = F.bridgeAt(s, 2) ? rp.pos.y : std::min(t.heightAt(p.x, p.z), rp.pos.y);
       put("marker_" + std::to_string(k), place(p, faceYaw(Vector3Negate(rp.right)) + 0.5f, 1.3f), p);
-    }
-    for (float s = std::max(5.0f, top - 450); s < top - 4; s += 1.1f) {
-      float near = smoothstep(top - 450, top - 40, s);
-      for (int side = -1; side <= 1; side += 2) {
-        if (u(rng) > 0.15f + 0.75f * near) continue;
-        RoadPoint rp = road.at(s);
-        if (rp.hairpin > 0.3f && side == rp.outside) continue;
-        float off = hw + 0.9f + u(rng) * (1.2f + 2.5f * near);
-        Vector3 p = Vector3Add(Vector3Add(rp.pos, Vector3Scale(rp.right, side * off)), Vector3Scale(rp.forward, (u(rng) - 0.5f) * 0.8f));
-        p.y = t.heightAt(p.x, p.z);
-        // Each kind as often as the others, but for the one holding a sign up.
-        static const int kFans[] = {0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 0, 1, 2, 4, 5, 3};
-        put("fan_" + std::to_string(kFans[int(u(rng) * 16) % 16]),
-            place(p, alongYaw(Vector3Scale(rp.right, float(-side))) + (u(rng) - 0.5f) * 0.8f, 0.95f + 0.12f * u(rng)), p);
-      }
     }
     for (float s : {top - 900, top - 620, top - 300}) {
       if (s < 20) continue;

@@ -350,26 +350,6 @@ int main(int argc, char** argv) {
     if (!wavDir.empty()) writeWav(wavDir + "/game_cues.wav", all);
   }
 
-  // The summit crowd: louder than the road without it.
-  {
-    auto crowdRms = [&](float crowd, const char* wav) {
-      Engine e(4);
-      withRecs(e);
-      Scene sc;
-      sc.biome = 0, sc.riding = true, sc.speed = 3, sc.cadence = 80, sc.power = 260, sc.crowd = crowd;
-      e.setScene(sc);
-      auto buf = renderSecs(e, 10);
-      if (wav && !wavDir.empty()) writeWav(wavDir + "/" + wav, buf);
-      Stats s = stats(buf, size_t(kRate) * 2 * 3);
-      CHECK(s.finite);
-      CHECK(s.peak < 0.95f);
-      return s.rms;
-    };
-    double quiet = crowdRms(0, nullptr), loud = crowdRms(1, "crowd_summit.wav");
-    std::printf("crowd: rms without %.4f, among the fans %.4f\n", quiet, loud);
-    CHECK(loud > quiet * 1.3);
-  }
-
   // A biome change crossfades rather than cutting.
   {
     Engine e(6);
@@ -384,12 +364,12 @@ int main(int argc, char** argv) {
     CHECK(stats(buf).rms > 0.004);
   }
 
-  // Cost: a minute of the busiest scene (the moor, mountain bike, crowd).
+  // Cost: a minute of the busiest scene (the moor, mountain bike, the summit fanfare).
   {
     Engine e(8);
     withRecs(e);
     Scene sc;
-    sc.biome = 6, sc.riding = true, sc.mtb = true, sc.speed = 8, sc.cadence = 85, sc.power = 280, sc.crowd = 1;
+    sc.biome = 6, sc.riding = true, sc.mtb = true, sc.speed = 8, sc.cadence = 85, sc.power = 280;
     e.setScene(sc);
     e.cue(Cue::Summit);
     auto t0 = std::chrono::steady_clock::now();

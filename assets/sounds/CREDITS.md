@@ -19,7 +19,6 @@ rebuilds them from the sources below. Anything not listed is made in code
 | [Ambient Bird Sounds](https://opengameart.org/content/ambient-bird-sounds) | isaiah658 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [AMB Morning Sounds (Perfect Loop)](https://opengameart.org/content/amb-morning-sounds-perfect-loop) | Kresiek The Furry | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [High traffic road sounds](https://opengameart.org/content/high-traffic-road-sounds) | IgnasD | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [Free Crowd Cheering Sounds](https://opengameart.org/content/free-crowd-cheering-sounds) | Gregor Quendel | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Solo Seagull Sound Effects](https://opengameart.org/content/solo-seagull-sound-effects) | Rango Mango | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [51 UI sound effects (buttons, switches and clicks)](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) | Kenney (www.kenney.nl) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [UI Sound Effects (Button Clicks, User Feedback, Notifications)](https://opengameart.org/content/ui-sound-effects-button-clicks-user-feedback-notifications) | Robin Lamb | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
@@ -44,9 +43,6 @@ rebuilds them from the sources below. Anything not listed is made in code
 | `bed_provence.ogg` | loud cicadas in the heat, birds | syncopika, 082526-cicadasounds2_0.ogg (CC0); Kresiek The Furry, amb_morning_0.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
 | `bed_sakura.ogg` | a river through the valley, birds in the blossom | Thimras, park_ambience_river.wav (CC0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
 | `bed_neon.ogg` | city traffic | IgnasD, gatve Varniu_2.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `crowd_chatter.ogg` | the crowd at the summit, talking | Gregor Quendel, Gregor Quendel - Crowd Cheering Sounds - 10 - Ambience.mp3 (CC-BY 4.0) | looped (2 s crossfade), -24 LUFS, 22.05 kHz |
-| `crowd_cheer.ogg` | the crowd cheering | Gregor Quendel, Gregor Quendel - Crowd Cheering Sounds - 07 - Soft cheering and chatter.mp3 (CC-BY 4.0) | looped (2 s crossfade), -24 LUFS, 22.05 kHz |
-| `cheer.ogg` | a roar as the rider reaches the summit | Gregor Quendel, Gregor Quendel - Crowd Cheering Sounds - 03 - Strong cheering - I.mp3 (CC-BY 4.0) | trimmed, peak -3 dBFS, 22.05 kHz, faded out |
 | `gull_1.ogg` | a gull | Rango Mango, Seagull Ambient 1.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
 | `gull_2.ogg` | a gull | Rango Mango, Seagull Ambient 3.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
 | `gull_3.ogg` | a gull | Rango Mango, Seagull Ambient 5.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |

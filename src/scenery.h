@@ -1,6 +1,6 @@
 // Everything that stands on the land: the road surface and its paint,
 // trees, rocks, flowers, hamlets, cows, marmots, gantries where efforts
-// start and end, and on a climb the km stones, fans, camper vans and the
+// start and end, and on a climb the km stones, camper vans and the
 // summit arch; merged into static tiles. Clouds are kept apart to drift.
 // Building is CPU only (worker thread safe once parts are preloaded);
 // upload() needs the GL context.

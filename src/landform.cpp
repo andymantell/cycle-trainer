@@ -109,7 +109,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   if (plan.on && plan.relief >= 0) f.relief = plan.relief;
 
   // Where the road is busy with something else: stacks of hairpins (the
-  // legs between the bends too), and the last of a climb with its fans,
+  // legs between the bends too), and the last of a climb with its
   // arch and peaks.
   const int n = int(road.pts.size());
   std::vector<int> pinGap(size_t(n), 1 << 20);  // metres along the road to the nearest hairpin

@@ -8,7 +8,7 @@
 const std::vector<BenchLeg>& benchTour() {
   // name, biome, bike, mode, stage, seed, seek, camera, overview
   static const std::vector<BenchLeg> kTour = {
-      {"Alpine col: the summit crowd", BiomeId::Alpine, Bike::Road, Mode::Climb, 1, 7, Seek::Summit, CamMode::Diorama},
+      {"Alpine col: the last climb to the summit", BiomeId::Alpine, Bike::Road, Mode::Climb, 1, 7, Seek::Summit, CamMode::Diorama},
       {"Rainforest under the canopy", BiomeId::Rainforest, Bike::Road, Mode::Rolling, 0, 3, Seek::Woods, CamMode::Chase},
       {"Neon city streets at night", BiomeId::Neon, Bike::Road, Mode::Rolling, 0, 5, Seek::Village, CamMode::Chase},
       {"Canyon gorge", BiomeId::Canyon, Bike::Road, Mode::Rolling, 0, 2, Seek::Gorge, CamMode::Diorama},
@@ -59,7 +59,7 @@ float benchPlace(const BenchLeg& leg, const Course& c, const Landform& form, boo
   switch (leg.seek) {
     case Seek::Anywhere: break;
     case Seek::Summit:
-      // Up through the fans, the last few hundred metres to the top.
+      // Up the few hundred metres to the top.
       if (c.isClimb()) s = c.summitAt() - 150;
       break;
     case Seek::Village: s = stretch(Setting::Village); break;

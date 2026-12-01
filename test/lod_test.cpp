@@ -88,7 +88,7 @@ void testStandIns() {
 
   // The real models: every stand-in no bigger than its model, inside it.
   preloadParts();
-  for (const char* name : {"pine_0", "pine_0_far", "chalet", "vines", "fan_0", "rock_0", "summit_arch", "olive_1"}) {
+  for (const char* name : {"pine_0", "pine_0_far", "chalet", "vines", "camper", "rock_0", "summit_arch", "olive_1"}) {
     const Soup &full = part(name), &far = partFar(name), &fol = partFar(name, true);
     CHECK(!far.pos.empty() && far.pos.size() <= full.pos.size(), "%s: far %zu of %zu", name, far.pos.size(), full.pos.size());
     CHECK(fol.pos.size() <= far.pos.size(), "%s: the foliage stand-in is no bigger", name);

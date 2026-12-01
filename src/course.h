@@ -65,7 +65,7 @@ struct Landmark {
   bool over = false;  // astride the road, like a gantry (an arch, a gate): side and off don't count
 };
 // A run of things along the road: an avenue of cypresses, lanterns up a
-// trail, a crowd at the finish, stalls in a market square.
+// trail, stalls in a market square.
 struct PropRow {
   std::vector<std::string> models;  // taken in turn
   float from = 0, to = 0, every = 10;

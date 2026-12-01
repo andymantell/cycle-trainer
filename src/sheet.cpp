@@ -17,7 +17,7 @@ namespace {
 const char* kAll =
     "pine_0,pine_1,pine_2,tree_0,tree_1,tree_2,chalet;"
     "rock_0,rock_1,rock_2,bush_0,bush_1,cow,camper,barrier;"
-    "fan_0,fan_1,fan_2,fan_3,fan_4,fan_5,rider,marker_3,marmot,flowers_0,flowers_1;"
+    "rider,marker_3,marmot,flowers_0,flowers_1;"
     "summit_arch,gantry_red,gantry_blue,cloud_0,cloud_1";
 
 struct Box {

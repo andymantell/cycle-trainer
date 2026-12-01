@@ -12,14 +12,6 @@
 
 namespace {
 
-// How thick the summit crowd is at s: building over the last 450 m, where
-// the fans stand, and thinning on the way down.
-float crowdAt(const Course& c, float s) {
-  if (!c.isClimb()) return 0;
-  float top = c.summitAt();
-  return s < top ? smoothstep(top - 480, top - 30, s) : 1 - smoothstep(top, top + 150, s);
-}
-
 // The mouse pointer, drawn by the game: on the kiosk (a bare X server, no
 // desktop) the system pointer didn't show. It appears when the mouse moves
 // and fades out of the way three seconds after it stops.
@@ -324,7 +316,6 @@ void Game::playSound(State frameState) {
     sc.mtb = stage->course.bike == Bike::Mtb;
     sc.speed = ride.v, sc.cadence = ride.cadence, sc.power = ride.power;
     sc.grade = stage->course.gradeAt(ride.s);
-    sc.crowd = crowdAt(stage->course, ride.s);
   }
   sound::scene(sc);
   sound::mix(mix);

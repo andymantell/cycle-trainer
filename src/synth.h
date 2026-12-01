@@ -11,7 +11,7 @@
 //            its callers (cowbells, birds, gulls, a church bell, sheep...)
 //   bike     air rush, tyres (tarmac hiss, or a dirt trail's crunch on the
 //            mountain bike), the chain, the freewheel ticking, gear shifts
-//   game     menu blips, interval cues, the summit fanfare and the crowds
+//   game     menu blips, interval cues and the summit fanfare
 //
 // It runs at 22 050 Hz in blocks of 32 frames, with filters and envelopes
 // updated once a block, so it costs well under 1% of one core of an old
@@ -38,7 +38,7 @@ enum class Cue {
   EndCountdown,  // 3, 2, 1 before an effort ends
   EffortEnd,     // recover
   EffortChange,  // a new target inside an effort (over-unders)
-  Summit,        // a fanfare, and the crowd goes up
+  Summit,        // a fanfare
   StageDone,     // off one diorama, on to the next
   RideEnd,       // the results screen
   Obstacle,      // the wheels thumping up onto something on a trail
@@ -54,16 +54,13 @@ struct Recording {
 
 // The recordings the engine can use, each assets/sounds/<recName()>.ogg.
 enum class Rec {
-  Bed,                // each biome's ambience loop, in BiomeId order (Bed + biome)
-  CrowdChatter = 15,  // the summit fans talking, a loop
-  CrowdCheer,         // the fans cheering, a loop
-  Cheer,              // a roar at the summit
-  Gull1, Gull2, Gull3,
+  Bed,        // each biome's ambience loop, in BiomeId order (Bed + biome)
+  Gull1 = 15, Gull2, Gull3,
   UiMove, UiToggle, UiSelect, UiBack,
   EffortStart, EffortEnd, StageDone, Obstacle,
   Count
 };
-constexpr int kBedCount = int(Rec::CrowdChatter);
+constexpr int kBedCount = int(Rec::Gull1);
 const char* recName(Rec r);
 inline Rec bedRec(int biome) { return Rec(int(Rec::Bed) + biome); }
 
@@ -77,7 +74,6 @@ struct Scene {
   float cadence = 0;      // rpm, 0 freewheeling
   float power = 0;        // W
   float grade = 0;        // percent
-  float crowd = 0;        // 0 nobody, 1 in among the summit fans
 };
 
 // Volumes 0..1. Muted fades everything out without losing the levels.
